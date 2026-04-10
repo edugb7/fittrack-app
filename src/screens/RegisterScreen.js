@@ -1,71 +1,108 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator } from 'react-native';
+import {
+  View, Text, TextInput, TouchableOpacity, StyleSheet,
+  Alert, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../services/api';
-import { Colors } from '../theme/colors';
+import { useThemeStore } from '../store/useThemeStore';
 
 export default function RegisterScreen({ navigation, setUserToken }) {
-  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
+  const theme  = useThemeStore((s) => s.theme);
+  const insets = useSafeAreaInsets();
+  const [form, setForm]       = useState({ name: '', email: '', password: '', confirm: '' });
   const [loading, setLoading] = useState(false);
+  const [showPass, setShowPass] = useState(false);
+  const s = makeStyles(theme);
 
-  const update = (k, v) => setForm(prev => ({ ...prev, [k]: v }));
+  const update = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
   const handleRegister = async () => {
-    if (!form.name || !form.email || !form.password) return Alert.alert('Error', 'Completa todos los campos');
-    if (form.password !== form.confirmPassword) return Alert.alert('Error', 'Las contraseñas no coinciden');
+    if (!form.name.trim() || !form.email.trim() || !form.password)
+      return Alert.alert('Error', 'Completa todos los campos');
+    if (form.password.length < 6)
+      return Alert.alert('Error', 'La contraseña debe tener al menos 6 caracteres');
+    if (form.password !== form.confirm)
+      return Alert.alert('Error', 'Las contraseñas no coinciden');
+
     setLoading(true);
     try {
-      const res = await api.post('/auth/register', { name: form.name, email: form.email, password: form.password });
-      const token = res.data?.token;
+      const res = await api.post('/auth/register', {
+        name: form.name.trim(),
+        email: form.email.trim().toLowerCase(),
+        password: form.password,
+      });
+      const { token, user } = res.data;
       if (token) {
         await AsyncStorage.setItem('token', token);
-        await AsyncStorage.setItem('user', JSON.stringify(res.data?.user || { name: form.name, email: form.email }));
+        await AsyncStorage.setItem('user', JSON.stringify(user || { name: form.name, email: form.email }));
         setUserToken(token);
       }
     } catch (e) {
-      Alert.alert('Error', e.response?.data?.message || 'No se pudo crear la cuenta');
+      Alert.alert('Error al registrarse', e.response?.data?.message || 'No se pudo crear la cuenta');
     } finally {
       setLoading(false);
     }
   };
 
-  const Field = ({ icon, placeholder, field, secure, keyboard }) => (
-    <View style={styles.inputContainer}>
-      <Ionicons name={icon} size={20} color={Colors.textSecondary} style={styles.inputIcon} />
+  const Field = ({ icon, placeholder, field, secure, keyboard, show, toggle }) => (
+    <View style={s.inputWrap}>
+      <Ionicons name={icon} size={19} color={theme.textSecondary} style={s.inputIcon} />
       <TextInput
-        style={styles.input} placeholder={placeholder} placeholderTextColor={Colors.textMuted}
-        value={form[field]} onChangeText={v => update(field, v)}
-        secureTextEntry={secure} keyboardType={keyboard || 'default'} autoCapitalize="none"
-        color={Colors.textPrimary}
+        style={s.input}
+        placeholder={placeholder}
+        placeholderTextColor={theme.textMuted}
+        value={form[field]}
+        onChangeText={(v) => update(field, v)}
+        secureTextEntry={secure && !show}
+        keyboardType={keyboard || 'default'}
+        autoCapitalize="none"
+        autoCorrect={false}
+        color={theme.textPrimary}
       />
+      {toggle && (
+        <TouchableOpacity onPress={toggle} style={s.eyeBtn}>
+          <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={19} color={theme.textSecondary} />
+        </TouchableOpacity>
+      )}
     </View>
   );
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={s.container}
+    >
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <TouchableOpacity
+          style={[s.backBtn, { marginTop: insets.top + 16 }]}
+          onPress={() => navigation.goBack()}
+        >
+          <Ionicons name="arrow-back" size={22} color={theme.textPrimary} />
         </TouchableOpacity>
 
-        <View style={styles.header}>
-          <Text style={styles.title}>Crear cuenta</Text>
-          <Text style={styles.subtitle}>Únete a la comunidad</Text>
+        <View style={s.header}>
+          <Text style={s.title}>Crear cuenta</Text>
+          <Text style={s.subtitle}>Únete a la comunidad FitTrack</Text>
         </View>
 
-        <View style={styles.form}>
-          <Field icon="person-outline" placeholder="Nombre completo" field="name" />
-          <Field icon="mail-outline" placeholder="Correo electrónico" field="email" keyboard="email-address" />
-          <Field icon="lock-closed-outline" placeholder="Contraseña" field="password" secure />
-          <Field icon="lock-closed-outline" placeholder="Confirmar contraseña" field="confirmPassword" secure />
+        <View style={s.form}>
+          <Field icon="person-outline"      placeholder="Nombre completo"    field="name" />
+          <Field icon="mail-outline"        placeholder="Correo electrónico" field="email"   keyboard="email-address" />
+          <Field icon="lock-closed-outline" placeholder="Contraseña (mín. 6 caracteres)" field="password" secure show={showPass} toggle={() => setShowPass(!showPass)} />
+          <Field icon="lock-closed-outline" placeholder="Confirmar contraseña" field="confirm" secure show={showPass} />
 
-          <TouchableOpacity style={styles.registerBtn} onPress={handleRegister} disabled={loading}>
-            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.registerBtnText}>Crear cuenta</Text>}
+          <TouchableOpacity style={s.registerBtn} onPress={handleRegister} disabled={loading} activeOpacity={0.85}>
+            {loading ? <ActivityIndicator color="#fff" /> : <Text style={s.registerBtnText}>Crear mi cuenta</Text>}
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-            <Text style={styles.loginLink}>¿Ya tienes cuenta? <Text style={{ color: Colors.primary }}>Inicia sesión</Text></Text>
+          <TouchableOpacity style={s.loginLink} onPress={() => navigation.navigate('Login')}>
+            <Text style={s.loginLinkText}>
+              ¿Ya tienes cuenta?{' '}
+              <Text style={{ color: theme.primary, fontWeight: '700' }}>Inicia sesión</Text>
+            </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -73,23 +110,34 @@ export default function RegisterScreen({ navigation, setUserToken }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background, paddingHorizontal: 24 },
-  back: { marginTop: 60, width: 40 },
-  header: { marginTop: 20, marginBottom: 30 },
-  title: { fontSize: 32, fontWeight: '800', color: Colors.textPrimary },
-  subtitle: { fontSize: 15, color: Colors.textSecondary, marginTop: 6 },
-  form: { gap: 14 },
-  inputContainer: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.surface,
-    borderRadius: 12, paddingHorizontal: 16, borderWidth: 1, borderColor: Colors.surfaceBorder,
+const makeStyles = (theme) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background, paddingHorizontal: 24 },
+  backBtn: {
+    width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface,
+    justifyContent: 'center', alignItems: 'center',
+  },
+  header: { marginTop: 28, marginBottom: 32 },
+  title:    { fontSize: 30, fontWeight: '900', color: theme.textPrimary },
+  subtitle: { fontSize: 14, color: theme.textSecondary, marginTop: 6 },
+
+  form: { gap: 13, paddingBottom: 40 },
+  inputWrap: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: theme.surface, borderRadius: 14,
+    paddingHorizontal: 16, borderWidth: 1, borderColor: theme.surfaceBorder,
+    height: 56,
   },
   inputIcon: { marginRight: 10 },
-  input: { flex: 1, paddingVertical: 16, fontSize: 16 },
+  input:     { flex: 1, fontSize: 15, color: theme.textPrimary },
+  eyeBtn:    { padding: 4 },
+
   registerBtn: {
-    backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 16,
-    alignItems: 'center', marginTop: 10,
+    backgroundColor: theme.primary, borderRadius: 14, height: 56,
+    justifyContent: 'center', alignItems: 'center', marginTop: 8,
+    shadowColor: theme.primary, shadowOpacity: 0.35, shadowRadius: 10, elevation: 6,
   },
-  registerBtnText: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  loginLink: { textAlign: 'center', color: Colors.textSecondary, fontSize: 15, marginBottom: 30 },
+  registerBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+
+  loginLink: { alignItems: 'center', paddingVertical: 8 },
+  loginLinkText: { fontSize: 14, color: theme.textSecondary },
 });

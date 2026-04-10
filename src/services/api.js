@@ -1,25 +1,30 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+// ─── Cambia esta IP por la de tu máquina en la red local ───
+// En producción usa tu dominio o IP pública
+const BASE_URL = 'http://192.168.1.210:8080';
+
 export const api = axios.create({
-  baseURL: 'http://192.168.1.210:8080'
+  baseURL: BASE_URL,
+  timeout: 15000,
+  headers: { 'Content-Type': 'application/json' },
 });
 
-api.interceptors.request.use(async config => {
+// Inyecta el token automáticamente en cada petición
+api.interceptors.request.use(async (config) => {
   const token = await AsyncStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+  if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
-export const login = async (email, password) => {
-  const response = await api.post('/auth/login', { email, password });
-  await AsyncStorage.setItem('token', response.data.token);
-  return response.data;
-};
-
-export const register = async (email, password) => {
-  const response = await api.post('/auth/register', { email, password });
-  return response.data;
-};
+// Manejo global de errores 401 (token expirado)
+api.interceptors.response.use(
+  (res) => res,
+  async (err) => {
+    if (err.response?.status === 401) {
+      await AsyncStorage.multiRemove(['token', 'user']);
+    }
+    return Promise.reject(err);
+  }
+);

@@ -1,54 +1,87 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../theme/colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useThemeStore } from '../store/useThemeStore';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
+
+const FEATURES = [
+  { icon: 'navigate',      text: 'GPS en tiempo real',         sub: 'Rutas precisas al instante' },
+  { icon: 'heart',         text: 'Datos de salud integrados',  sub: 'Sincroniza con Apple Salud' },
+  { icon: 'trophy',        text: 'Rankings y comunidad',       sub: 'Compite con tus amigos' },
+];
 
 export default function WelcomeScreen({ navigation }) {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(50)).current;
+  const insets = useThemeStore((s) => s.theme);
+  const theme  = useThemeStore((s) => s.theme);
+  const insetsSafe = { top: 60 };
+
+  const fadeAnim  = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(40)).current;
+  const scaleAnim = useRef(new Animated.Value(0.8)).current;
 
   useEffect(() => {
     Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: 0, duration: 800, useNativeDriver: true }),
+      Animated.timing(fadeAnim,  { toValue: 1, duration: 900, useNativeDriver: true }),
+      Animated.spring(slideAnim, { toValue: 0, tension: 60, friction: 8, useNativeDriver: true }),
+      Animated.spring(scaleAnim, { toValue: 1, tension: 60, friction: 8, useNativeDriver: true }),
     ]).start();
   }, []);
 
+  const s = makeStyles(theme);
+
   return (
-    <View style={styles.container}>
-      <View style={styles.bgDecor}>
-        <View style={styles.circle1} />
-        <View style={styles.circle2} />
-      </View>
+    <View style={s.container}>
+      {/* Decorative blobs */}
+      <View style={s.blob1} />
+      <View style={s.blob2} />
+      <View style={s.blob3} />
 
-      <Animated.View style={[styles.content, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-        <View style={styles.logoContainer}>
-          <Ionicons name="flash" size={60} color={Colors.primary} />
-          <Text style={styles.appName}>FitTrack</Text>
-          <Text style={styles.tagline}>Entrena. Registra. Supérate.</Text>
-        </View>
+      <Animated.View
+        style={[s.content, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}
+      >
+        {/* Logo */}
+        <Animated.View style={[s.logoWrap, { transform: [{ scale: scaleAnim }] }]}>
+          <View style={s.logoCircle}>
+            <Ionicons name="flash" size={44} color="#fff" />
+          </View>
+          <Text style={s.appName}>FitTrack</Text>
+          <Text style={s.tagline}>Entrena · Registra · Supérate</Text>
+        </Animated.View>
 
-        <View style={styles.features}>
-          {[
-            { icon: 'map', text: 'GPS en tiempo real' },
-            { icon: 'heart', text: 'Integración con Salud' },
-            { icon: 'trophy', text: 'Rankings y desafíos' },
-          ].map((f, i) => (
-            <View key={i} style={styles.featureItem}>
-              <Ionicons name={f.icon} size={22} color={Colors.primary} />
-              <Text style={styles.featureText}>{f.text}</Text>
+        {/* Features */}
+        <View style={s.features}>
+          {FEATURES.map((f, i) => (
+            <View key={i} style={s.featureRow}>
+              <View style={s.featureIcon}>
+                <Ionicons name={f.icon} size={20} color={theme.primary} />
+              </View>
+              <View style={s.featureText}>
+                <Text style={s.featureTitle}>{f.text}</Text>
+                <Text style={s.featureSub}>{f.sub}</Text>
+              </View>
             </View>
           ))}
         </View>
 
-        <View style={styles.buttons}>
-          <TouchableOpacity style={styles.primaryBtn} onPress={() => navigation.navigate('Register')}>
-            <Text style={styles.primaryBtnText}>Crear cuenta gratis</Text>
+        {/* Buttons */}
+        <View style={s.buttons}>
+          <TouchableOpacity
+            style={s.primaryBtn}
+            onPress={() => navigation.navigate('Register')}
+            activeOpacity={0.85}
+          >
+            <Text style={s.primaryBtnText}>Crear cuenta gratis</Text>
+            <Ionicons name="arrow-forward" size={18} color="#fff" />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.secondaryBtn} onPress={() => navigation.navigate('Login')}>
-            <Text style={styles.secondaryBtnText}>Iniciar sesión</Text>
+
+          <TouchableOpacity
+            style={s.secondaryBtn}
+            onPress={() => navigation.navigate('Login')}
+            activeOpacity={0.85}
+          >
+            <Text style={s.secondaryBtnText}>Ya tengo cuenta</Text>
           </TouchableOpacity>
         </View>
       </Animated.View>
@@ -56,33 +89,58 @@ export default function WelcomeScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  bgDecor: { ...StyleSheet.absoluteFillObject },
-  circle1: {
-    position: 'absolute', width: 300, height: 300, borderRadius: 150,
-    backgroundColor: Colors.primary + '15', top: -100, right: -80,
+const makeStyles = (theme) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+
+  blob1: {
+    position: 'absolute', width: 340, height: 340, borderRadius: 170,
+    backgroundColor: theme.primary + '20', top: -120, right: -100,
   },
-  circle2: {
-    position: 'absolute', width: 200, height: 200, borderRadius: 100,
-    backgroundColor: Colors.primary + '10', bottom: 50, left: -60,
+  blob2: {
+    position: 'absolute', width: 220, height: 220, borderRadius: 110,
+    backgroundColor: theme.secondary + '18', bottom: 100, left: -80,
   },
-  content: { flex: 1, paddingHorizontal: 30, justifyContent: 'center' },
-  logoContainer: { alignItems: 'center', marginBottom: 50 },
-  appName: { fontSize: 48, fontWeight: '900', color: Colors.textPrimary, letterSpacing: 2, marginTop: 10 },
-  tagline: { fontSize: 16, color: Colors.textSecondary, marginTop: 8, textAlign: 'center' },
-  features: { marginBottom: 50 },
-  featureItem: { flexDirection: 'row', alignItems: 'center', marginBottom: 20 },
-  featureText: { color: Colors.textPrimary, fontSize: 16, marginLeft: 15, fontWeight: '500' },
-  buttons: { gap: 15 },
+  blob3: {
+    position: 'absolute', width: 150, height: 150, borderRadius: 75,
+    backgroundColor: theme.accent + '15', top: height * 0.3, right: -40,
+  },
+
+  content: { flex: 1, paddingHorizontal: 28, justifyContent: 'center' },
+
+  logoWrap: { alignItems: 'center', marginBottom: 52 },
+  logoCircle: {
+    width: 90, height: 90, borderRadius: 28, marginBottom: 16,
+    backgroundColor: theme.primary,
+    justifyContent: 'center', alignItems: 'center',
+    shadowColor: theme.primary, shadowOpacity: 0.5, shadowRadius: 20, elevation: 10,
+  },
+  appName: {
+    fontSize: 42, fontWeight: '900', color: theme.textPrimary,
+    letterSpacing: 1.5,
+  },
+  tagline: { fontSize: 14, color: theme.textSecondary, marginTop: 6, letterSpacing: 0.5 },
+
+  features: { marginBottom: 44, gap: 18 },
+  featureRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  featureIcon: {
+    width: 46, height: 46, borderRadius: 14, backgroundColor: theme.primary + '20',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  featureText: { flex: 1 },
+  featureTitle: { fontSize: 15, fontWeight: '700', color: theme.textPrimary },
+  featureSub:   { fontSize: 12, color: theme.textSecondary, marginTop: 2 },
+
+  buttons: { gap: 14 },
   primaryBtn: {
-    backgroundColor: Colors.primary, borderRadius: 14, paddingVertical: 16,
-    alignItems: 'center',
+    backgroundColor: theme.primary,
+    borderRadius: 16, paddingVertical: 17,
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8,
+    shadowColor: theme.primary, shadowOpacity: 0.4, shadowRadius: 12, elevation: 6,
   },
-  primaryBtnText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  primaryBtnText:   { color: '#fff', fontSize: 17, fontWeight: '800' },
   secondaryBtn: {
-    borderColor: Colors.primary, borderWidth: 1.5, borderRadius: 14, paddingVertical: 16,
-    alignItems: 'center',
+    borderRadius: 16, paddingVertical: 17,
+    alignItems: 'center', borderWidth: 1.5, borderColor: theme.surfaceBorder,
   },
-  secondaryBtnText: { color: Colors.primary, fontSize: 17, fontWeight: '600' },
+  secondaryBtnText: { color: theme.textSecondary, fontSize: 16, fontWeight: '600' },
 });

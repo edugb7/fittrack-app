@@ -1,181 +1,286 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View, Text, StyleSheet, ScrollView, TouchableOpacity,
+  RefreshControl, Dimensions,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Colors, ACTIVITY_COLORS, ACTIVITY_ICONS } from '../theme/colors';
+import { useThemeStore } from '../store/useThemeStore';
 import { useActivityStore } from '../store/useActivityStore';
-import { formatDistance, formatDuration } from '../utils/format';
+import { ACTIVITIES_LIST, ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
+import { formatDistance, formatDuration, formatDateTime } from '../utils/format';
 
-const ACTIVITIES = [
-  { name: 'Correr', icon: 'walk', color: '#FC4C02' },
-  { name: 'Caminar', icon: 'footsteps', color: '#4CAF50' },
-  { name: 'Bicicleta', icon: 'bicycle', color: '#00A8E8' },
-  { name: 'Nadar', icon: 'water', color: '#2196F3' },
-  { name: 'CrossFit', icon: 'barbell', color: '#FF5722' },
-];
+const { width } = Dimensions.get('window');
 
 export default function HomeScreen() {
-  const [userName, setUserName] = useState('Atleta');
-  const [selectedActivity, setSelectedActivity] = useState(ACTIVITIES[0]);
-  const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
-  const activities = useActivityStore(s => s.activities);
+  const theme       = useThemeStore((s) => s.theme);
+  const navigation  = useNavigation();
+  const insets      = useSafeAreaInsets();
+  const { activities, stats, fetchActivities, fetchStats, loading } = useActivityStore();
+
+  const [userName, setUserName]           = useState('');
+  const [selectedActivity, setSelected]   = useState(ACTIVITIES_LIST[0]);
+  const [refreshing, setRefreshing]       = useState(false);
+
+  const s = makeStyles(theme);
 
   useEffect(() => {
-    AsyncStorage.getItem('user').then(u => {
-      if (u) setUserName(JSON.parse(u)?.name?.split(' ')[0] || 'Atleta');
+    AsyncStorage.getItem('user').then((u) => {
+      if (u) setUserName(JSON.parse(u)?.name?.split(' ')[0] || '');
     });
   }, []);
 
-  const weekStats = activities.slice(0, 7).reduce((acc, a) => ({
-    distance: acc.distance + (a.distance || 0),
-    duration: acc.duration + (a.duration || 0),
-    count: acc.count + 1,
-  }), { distance: 0, duration: 0, count: 0 });
+  useFocusEffect(useCallback(() => {
+    fetchActivities();
+    fetchStats();
+  }, []));
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([fetchActivities(), fetchStats()]);
+    setRefreshing(false);
+  };
+
+  const greeting = () => {
+    const h = new Date().getHours();
+    if (h < 12) return 'Buenos días';
+    if (h < 20) return 'Buenas tardes';
+    return 'Buenas noches';
+  };
+
+  const weekActivities = activities.slice(0, 7);
+  const weekStats = weekActivities.reduce(
+    (acc, a) => ({
+      distance: acc.distance + (a.distance || 0),
+      duration: acc.duration + (a.duration || 0),
+      count: acc.count + 1,
+    }),
+    { distance: 0, duration: 0, count: 0 }
+  );
 
   const today = new Date().toLocaleDateString('es-ES', { weekday: 'long', month: 'long', day: 'numeric' });
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={s.container}
+      contentContainerStyle={{ paddingBottom: 30 }}
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />}
+    >
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
+      <View style={[s.header, { paddingTop: insets.top + 16 }]}>
         <View>
-          <Text style={styles.greeting}>Hola, {userName} 👋</Text>
-          <Text style={styles.date}>{today}</Text>
+          <Text style={s.greeting}>{greeting()}{userName ? `, ${userName}` : ''} 👋</Text>
+          <Text style={s.date}>{today}</Text>
         </View>
-        <TouchableOpacity onPress={() => navigation.navigate('Settings')} style={styles.settingsBtn}>
-          <Ionicons name="settings-outline" size={24} color={Colors.textPrimary} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Weekly Stats */}
-      <View style={styles.weekCard}>
-        <Text style={styles.sectionTitle}>Esta semana</Text>
-        <View style={styles.statsRow}>
-          <View style={styles.statItem}>
-            <Text style={styles.statValue}>{formatDistance(weekStats.distance)}</Text>
-            <Text style={styles.statLabel}>Distancia</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <Text style={styles.statValue}>{formatDuration(weekStats.duration)}</Text>
-            <Text style={styles.statLabel}>Tiempo</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <Text style={styles.statValue}>{weekStats.count}</Text>
-            <Text style={styles.statLabel}>Actividades</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Activity Selection */}
-      <Text style={[styles.sectionTitle, { marginHorizontal: 20, marginTop: 24 }]}>¿Qué harás hoy?</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.activityList} contentContainerStyle={{ paddingHorizontal: 20 }}>
-        {ACTIVITIES.map((act) => (
-          <TouchableOpacity
-            key={act.name}
-            style={[styles.activityCard, selectedActivity.name === act.name && { borderColor: act.color, borderWidth: 2 }]}
-            onPress={() => setSelectedActivity(act)}
-          >
-            <View style={[styles.activityIconBg, { backgroundColor: act.color + '20' }]}>
-              <Ionicons name={act.icon} size={28} color={act.color} />
-            </View>
-            <Text style={[styles.activityName, selectedActivity.name === act.name && { color: act.color }]}>{act.name}</Text>
+        <View style={s.headerActions}>
+          <TouchableOpacity style={s.iconBtn} onPress={() => navigation.navigate('Ranking')}>
+            <Ionicons name="trophy-outline" size={22} color={theme.textPrimary} />
           </TouchableOpacity>
-        ))}
+          <TouchableOpacity style={s.iconBtn} onPress={() => navigation.navigate('Settings')}>
+            <Ionicons name="settings-outline" size={22} color={theme.textPrimary} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Weekly Stats Card */}
+      <View style={s.weekCard}>
+        <View style={s.weekCardHeader}>
+          <Text style={s.sectionTitle}>Esta semana</Text>
+          <View style={[s.dot, { backgroundColor: theme.success }]} />
+        </View>
+        <View style={s.statsRow}>
+          {[
+            { label: 'Distancia', value: formatDistance(weekStats.distance) },
+            { label: 'Tiempo',    value: formatDuration(weekStats.duration) },
+            { label: 'Sesiones', value: `${weekStats.count}` },
+          ].map((item, i) => (
+            <React.Fragment key={item.label}>
+              {i > 0 && <View style={s.divider} />}
+              <View style={s.statItem}>
+                <Text style={s.statValue}>{item.value}</Text>
+                <Text style={s.statLabel}>{item.label}</Text>
+              </View>
+            </React.Fragment>
+          ))}
+        </View>
+      </View>
+
+      {/* Activity Type Selector */}
+      <Text style={[s.sectionTitle, s.sectionPad]}>¿Qué harás hoy?</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}
+        style={{ marginBottom: 4 }}
+      >
+        {ACTIVITIES_LIST.map((act) => {
+          const active = selectedActivity.name === act.name;
+          return (
+            <TouchableOpacity
+              key={act.name}
+              style={[s.actCard, active && { borderColor: act.color, borderWidth: 2 }]}
+              onPress={() => setSelected(act)}
+              activeOpacity={0.8}
+            >
+              <View style={[s.actIconWrap, { backgroundColor: act.color + (active ? '30' : '18') }]}>
+                <Ionicons name={act.icon} size={24} color={act.color} />
+              </View>
+              <Text style={[s.actName, active && { color: act.color }]}>{act.name}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
       {/* Start Button */}
       <TouchableOpacity
-        style={[styles.startBtn, { backgroundColor: selectedActivity.color }]}
-        onPress={() => navigation.navigate('Track', { activityType: selectedActivity.name })}
+        style={[s.startBtn, { backgroundColor: selectedActivity.color }]}
+        onPress={() => navigation.navigate('Track', { activityType: selectedActivity.name, backendType: selectedActivity.backendType })}
+        activeOpacity={0.88}
       >
-        <Ionicons name="play" size={24} color="#fff" />
-        <Text style={styles.startBtnText}>Iniciar {selectedActivity.name}</Text>
+        <View style={s.startBtnInner}>
+          <Ionicons name="play-circle" size={28} color="#fff" />
+          <Text style={s.startBtnText}>Iniciar {selectedActivity.name}</Text>
+        </View>
       </TouchableOpacity>
 
       {/* Quick Actions */}
-      <View style={styles.quickActions}>
-        <TouchableOpacity style={styles.quickAction} onPress={() => navigation.navigate('WorkoutBuilder')}>
-          <Ionicons name="add-circle-outline" size={26} color={Colors.primary} />
-          <Text style={styles.quickActionText}>Crear entrenamiento</Text>
+      <View style={s.quickRow}>
+        <TouchableOpacity style={s.quickCard} onPress={() => navigation.navigate('WorkoutBuilder')} activeOpacity={0.8}>
+          <View style={[s.quickIcon, { backgroundColor: theme.accent + '20' }]}>
+            <Ionicons name="barbell-outline" size={22} color={theme.accent} />
+          </View>
+          <Text style={s.quickLabel}>Entrenamientos</Text>
+          <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.quickAction} onPress={() => navigation.navigate('History')}>
-          <Ionicons name="time-outline" size={26} color={Colors.primary} />
-          <Text style={styles.quickActionText}>Ver historial</Text>
+
+        <TouchableOpacity style={s.quickCard} onPress={() => navigation.navigate('History')} activeOpacity={0.8}>
+          <View style={[s.quickIcon, { backgroundColor: theme.secondary + '20' }]}>
+            <Ionicons name="time-outline" size={22} color={theme.secondary} />
+          </View>
+          <Text style={s.quickLabel}>Historial</Text>
+          <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
         </TouchableOpacity>
       </View>
 
       {/* Recent Activities */}
       {activities.length > 0 && (
-        <View style={styles.recentSection}>
-          <Text style={styles.sectionTitle}>Actividades recientes</Text>
-          {activities.slice(0, 3).map((act, i) => (
-            <TouchableOpacity key={i} style={styles.recentCard} onPress={() => navigation.navigate('ActivityDetail', { activity: act })}>
-              <View style={[styles.recentIcon, { backgroundColor: (ACTIVITY_COLORS[act.activityType] || Colors.primary) + '20' }]}>
-                <Ionicons name={ACTIVITY_ICONS[act.activityType] || 'flash'} size={20} color={ACTIVITY_COLORS[act.activityType] || Colors.primary} />
-              </View>
-              <View style={styles.recentInfo}>
-                <Text style={styles.recentType}>{act.activityType || 'Actividad'}</Text>
-                <Text style={styles.recentDate}>{new Date(act.date).toLocaleDateString('es-ES')}</Text>
-              </View>
-              <View style={styles.recentStats}>
-                <Text style={styles.recentDistance}>{formatDistance(act.distance)}</Text>
-                <Text style={styles.recentDuration}>{formatDuration(act.duration)}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
+        <View style={s.recentSection}>
+          <View style={s.recentHeader}>
+            <Text style={s.sectionTitle}>Recientes</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('History')}>
+              <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '600' }}>Ver todo</Text>
             </TouchableOpacity>
-          ))}
+          </View>
+          {activities.slice(0, 4).map((act, i) => {
+            const typeName = act.activityType ? (ACTIVITY_TYPE_MAP[act.activityType] || act.activityType) : 'Actividad';
+            const color = ACTIVITY_COLORS[typeName] || theme.primary;
+            const icon  = ACTIVITY_ICONS[typeName]  || 'flash';
+            return (
+              <TouchableOpacity
+                key={act.id || i}
+                style={s.recentCard}
+                onPress={() => navigation.navigate('ActivityDetail', { activity: act })}
+                activeOpacity={0.8}
+              >
+                <View style={[s.recentIcon, { backgroundColor: color + '20' }]}>
+                  <Ionicons name={icon} size={20} color={color} />
+                </View>
+                <View style={s.recentInfo}>
+                  <Text style={s.recentType}>{typeName}</Text>
+                  <Text style={s.recentDate}>{formatDateTime(act.date)}</Text>
+                </View>
+                <View style={s.recentStats}>
+                  <Text style={s.recentDist}>{formatDistance(act.distance)}</Text>
+                  <Text style={s.recentDur}>{formatDuration(act.duration)}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+
+      {activities.length === 0 && !loading && (
+        <View style={s.emptyState}>
+          <Ionicons name="footsteps-outline" size={64} color={theme.textMuted} />
+          <Text style={s.emptyTitle}>¡Empieza tu primera actividad!</Text>
+          <Text style={s.emptySub}>Selecciona un deporte y pulsa Iniciar</Text>
         </View>
       )}
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 20 },
-  greeting: { fontSize: 24, fontWeight: '800', color: Colors.textPrimary },
-  date: { fontSize: 13, color: Colors.textSecondary, marginTop: 2, textTransform: 'capitalize' },
-  settingsBtn: { width: 40, height: 40, backgroundColor: Colors.surface, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  weekCard: { marginHorizontal: 20, backgroundColor: Colors.surface, borderRadius: 16, padding: 20, borderWidth: 1, borderColor: Colors.surfaceBorder },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary, marginBottom: 14 },
-  statsRow: { flexDirection: 'row', justifyContent: 'space-around' },
-  statItem: { alignItems: 'center', flex: 1 },
-  statValue: { fontSize: 22, fontWeight: '800', color: Colors.primary },
-  statLabel: { fontSize: 12, color: Colors.textSecondary, marginTop: 4 },
-  statDivider: { width: 1, backgroundColor: Colors.surfaceBorder, height: '100%' },
-  activityList: { marginTop: 12 },
-  activityCard: {
-    backgroundColor: Colors.surface, borderRadius: 16, padding: 16, marginRight: 12,
-    alignItems: 'center', width: 100, borderWidth: 1, borderColor: Colors.surfaceBorder,
+const makeStyles = (theme) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  header: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',
+    paddingHorizontal: 20, paddingBottom: 20,
   },
-  activityIconBg: { width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
-  activityName: { fontSize: 12, fontWeight: '600', color: Colors.textSecondary, textAlign: 'center' },
+  greeting: { fontSize: 22, fontWeight: '800', color: theme.textPrimary },
+  date:     { fontSize: 12, color: theme.textSecondary, marginTop: 3, textTransform: 'capitalize' },
+  headerActions: { flexDirection: 'row', gap: 8 },
+  iconBtn: {
+    width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface,
+    justifyContent: 'center', alignItems: 'center',
+  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+
+  weekCard: {
+    marginHorizontal: 20, backgroundColor: theme.surface, borderRadius: 18,
+    padding: 20, borderWidth: 1, borderColor: theme.surfaceBorder, marginBottom: 24,
+  },
+  weekCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  sectionTitle:  { fontSize: 16, fontWeight: '700', color: theme.textPrimary },
+  sectionPad:    { marginHorizontal: 20, marginBottom: 12 },
+  statsRow: { flexDirection: 'row' },
+  statItem: { flex: 1, alignItems: 'center' },
+  statValue: { fontSize: 20, fontWeight: '900', color: theme.primary },
+  statLabel: { fontSize: 11, color: theme.textSecondary, marginTop: 4 },
+  divider:   { width: 1, backgroundColor: theme.surfaceBorder },
+
+  actCard: {
+    backgroundColor: theme.surface, borderRadius: 14, padding: 14, alignItems: 'center',
+    width: 88, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  actIconWrap: { width: 50, height: 50, borderRadius: 15, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
+  actName: { fontSize: 11, fontWeight: '600', color: theme.textSecondary, textAlign: 'center' },
+
   startBtn: {
-    marginHorizontal: 20, marginTop: 20, borderRadius: 14, paddingVertical: 18,
-    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10,
+    marginHorizontal: 20, marginTop: 16, borderRadius: 16, paddingVertical: 18,
+    shadowOpacity: 0.35, shadowRadius: 12, elevation: 8,
   },
-  startBtnText: { color: '#fff', fontSize: 18, fontWeight: '700' },
-  quickActions: { flexDirection: 'row', marginHorizontal: 20, marginTop: 16, gap: 12 },
-  quickAction: {
-    flex: 1, backgroundColor: Colors.surface, borderRadius: 14, padding: 16,
-    flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: Colors.surfaceBorder,
+  startBtnInner: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10 },
+  startBtnText:  { color: '#fff', fontSize: 17, fontWeight: '800' },
+
+  quickRow: { flexDirection: 'row', marginHorizontal: 20, marginTop: 14, gap: 12 },
+  quickCard: {
+    flex: 1, backgroundColor: theme.surface, borderRadius: 14, padding: 14,
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    borderWidth: 1, borderColor: theme.surfaceBorder,
   },
-  quickActionText: { color: Colors.textPrimary, fontSize: 13, fontWeight: '600', flex: 1 },
+  quickIcon:  { width: 38, height: 38, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  quickLabel: { flex: 1, fontSize: 13, fontWeight: '600', color: theme.textPrimary },
+
   recentSection: { marginHorizontal: 20, marginTop: 24 },
+  recentHeader:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   recentCard: {
-    backgroundColor: Colors.surface, borderRadius: 14, padding: 16, marginBottom: 10,
-    flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: Colors.surfaceBorder,
+    backgroundColor: theme.surface, borderRadius: 14, padding: 14, marginBottom: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    borderWidth: 1, borderColor: theme.surfaceBorder,
   },
-  recentIcon: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  recentIcon: { width: 44, height: 44, borderRadius: 13, justifyContent: 'center', alignItems: 'center' },
   recentInfo: { flex: 1 },
-  recentType: { fontSize: 15, fontWeight: '600', color: Colors.textPrimary },
-  recentDate: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
-  recentStats: { alignItems: 'flex-end', marginRight: 8 },
-  recentDistance: { fontSize: 14, fontWeight: '700', color: Colors.textPrimary },
-  recentDuration: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
+  recentType: { fontSize: 14, fontWeight: '700', color: theme.textPrimary },
+  recentDate: { fontSize: 11, color: theme.textSecondary, marginTop: 2 },
+  recentStats:{ alignItems: 'flex-end' },
+  recentDist: { fontSize: 14, fontWeight: '700', color: theme.textPrimary },
+  recentDur:  { fontSize: 11, color: theme.textSecondary, marginTop: 2 },
+
+  emptyState: { alignItems: 'center', paddingTop: 40, paddingHorizontal: 40, gap: 10 },
+  emptyTitle: { fontSize: 17, fontWeight: '700', color: theme.textSecondary, textAlign: 'center' },
+  emptySub:   { fontSize: 13, color: theme.textMuted, textAlign: 'center' },
 });
