@@ -1,0 +1,102 @@
+[
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/i18n.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/utils/format.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/store/useThemeStore.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/store/useActivityStore.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/screens/WelcomeScreen.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/screens/TrackingScreen.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/screens/RegisterScreen.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/screens/RankingScreen.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/screens/ProfileScreen.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/screens/MapScreen.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/screens/LoginScreen.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/screens/HomeScreen.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/screens/HistoryScreen.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/screens/FeedScreen.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/screens/ActivityScreen.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/navigation/TabNavigator.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/navigation/AuthStack.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/services/healthService.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/services/gpsService.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/services/api.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/services/activityService.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/components/StatsPanel.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/components/Login.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/components/CustomButton.js",
+    "analysis": "No se recibió respuesta de Claude"
+  },
+  {
+    "file": "/home/egonzalez/Workspace/strava-clone/src/components/ActivityCard.js",
+    "analysis": "No se recibió respuesta de Claude"
+  }
+]

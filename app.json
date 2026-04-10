@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "MiApp",
+    "slug": "miapp",
+    "platforms": ["ios", "android"],
+    "version": "1.0.0",
+    "ios": {
+      "bundleIdentifier": "com.tuempresa.miapp",
+      "infoPlist": {
+        "NSHealthShareUsageDescription": "Necesitamos acceder a tus datos de Salud para registrar actividades",
+        "NSHealthUpdateUsageDescription": "Necesitamos actualizar tus datos de Salud para registrar actividades"
+      }
+    }
+  }
+}
