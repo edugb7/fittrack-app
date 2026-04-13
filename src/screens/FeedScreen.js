@@ -1,99 +1,164 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, Image } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View, Text, StyleSheet, FlatList, TouchableOpacity,
+  RefreshControl, TextInput, Modal, KeyboardAvoidingView, Platform,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api } from '../services/api';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Colors, ACTIVITY_COLORS, ACTIVITY_ICONS } from '../theme/colors';
-import { formatDistance, formatDuration } from '../utils/format';
-
-const MOCK_FEED = [
-  { id: '1', user: { name: 'Carlos M.', avatar: null }, activityType: 'Correr', distance: 5200, duration: 1620, date: new Date(Date.now() - 3600000).toISOString(), kudos: 12, comment_count: 3 },
-  { id: '2', user: { name: 'Ana García', avatar: null }, activityType: 'Bicicleta', distance: 22000, duration: 3600, date: new Date(Date.now() - 7200000).toISOString(), kudos: 8, comment_count: 1 },
-  { id: '3', user: { name: 'Luis R.', avatar: null }, activityType: 'Caminar', distance: 4100, duration: 2400, date: new Date(Date.now() - 86400000).toISOString(), kudos: 5, comment_count: 0 },
-];
+import { useNavigation } from '@react-navigation/native';
+import { useThemeStore } from '../store/useThemeStore';
+import { getFeed, getPublicFeed, toggleLike, addComment } from '../services/activityService';
+import { ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
+import { formatDistance, formatDuration, formatPace, timeAgo } from '../utils/format';
 
 export default function FeedScreen() {
-  const [feed, setFeed] = useState(MOCK_FEED);
-  const [loading, setLoading] = useState(false);
-  const [kudoed, setKudoed] = useState({});
-  const insets = useSafeAreaInsets();
+  const theme    = useThemeStore((s) => s.theme);
+  const insets   = useSafeAreaInsets();
+  const navigation = useNavigation();
 
-  const loadFeed = async () => {
+  const [feed, setFeed]           = useState([]);
+  const [loading, setLoading]     = useState(false);
+  const [tab, setTab]             = useState('social'); // social | explore
+  const [likedIds, setLikedIds]   = useState({});
+  const [commentModal, setCommentModal] = useState(null); // activity object
+  const [commentText, setCommentText]   = useState('');
+  const [sendingComment, setSendingComment] = useState(false);
+
+  const s = makeStyles(theme);
+
+  const loadFeed = useCallback(async () => {
     setLoading(true);
     try {
-      const token = await AsyncStorage.getItem('token');
-      const res = await api.get('/feed', { headers: { Authorization: `Bearer ${token}` } });
-      if (res.data?.length > 0) setFeed(res.data);
+      const data = tab === 'social' ? await getFeed() : await getPublicFeed();
+      setFeed(data || []);
+      // Init liked state
+      const init = {};
+      (data || []).forEach((a) => { init[a.id] = a.likedByMe; });
+      setLikedIds(init);
     } catch {
-      // use mock data
+      setFeed([]);
     } finally {
       setLoading(false);
     }
+  }, [tab]);
+
+  useEffect(() => { loadFeed(); }, [loadFeed]);
+
+  const handleLike = async (activity) => {
+    const prev = likedIds[activity.id];
+    setLikedIds((s) => ({ ...s, [activity.id]: !prev }));
+    setFeed((f) =>
+      f.map((a) =>
+        a.id === activity.id
+          ? { ...a, likesCount: prev ? a.likesCount - 1 : a.likesCount + 1, likedByMe: !prev }
+          : a
+      )
+    );
+    try {
+      await toggleLike(activity.id);
+    } catch {
+      // rollback
+      setLikedIds((s) => ({ ...s, [activity.id]: prev }));
+    }
   };
 
-  useEffect(() => { loadFeed(); }, []);
-
-  const timeAgo = (dateStr) => {
-    const diff = (Date.now() - new Date(dateStr).getTime()) / 1000;
-    if (diff < 3600) return `hace ${Math.floor(diff / 60)} min`;
-    if (diff < 86400) return `hace ${Math.floor(diff / 3600)} h`;
-    return `hace ${Math.floor(diff / 86400)} d`;
+  const handleComment = async () => {
+    if (!commentText.trim() || !commentModal) return;
+    setSendingComment(true);
+    try {
+      const newComment = await addComment(commentModal.id, commentText.trim());
+      setFeed((f) =>
+        f.map((a) =>
+          a.id === commentModal.id
+            ? { ...a, comments: [...(a.comments || []), newComment] }
+            : a
+        )
+      );
+      setCommentText('');
+    } catch {}
+    finally { setSendingComment(false); }
   };
 
-  const toggleKudo = (id) => setKudoed(prev => ({ ...prev, [id]: !prev[id] }));
+  const Avatar = ({ name, size = 42, color }) => {
+    const initials = (name || 'U').split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
+    return (
+      <View style={[s.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: (color || theme.primary) + '30' }]}>
+        <Text style={[s.avatarText, { fontSize: size * 0.36, color: color || theme.primary }]}>{initials}</Text>
+      </View>
+    );
+  };
 
   const renderItem = ({ item }) => {
-    const color = ACTIVITY_COLORS[item.activityType] || Colors.primary;
-    const icon = ACTIVITY_ICONS[item.activityType] || 'flash';
-    const initials = item.user.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-    const isKudoed = kudoed[item.id];
+    const typeName = item.activityType ? (ACTIVITY_TYPE_MAP[item.activityType] || item.activityType) : 'Actividad';
+    const color    = ACTIVITY_COLORS[typeName] || theme.primary;
+    const icon     = ACTIVITY_ICONS[typeName]  || 'flash';
+    const liked    = likedIds[item.id] ?? item.likedByMe;
+    const likesCount = item.likesCount + (liked !== item.likedByMe ? (liked ? 1 : -1) : 0);
 
     return (
-      <View style={styles.card}>
-        <View style={styles.cardHeader}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
-          <View style={styles.cardHeaderInfo}>
-            <Text style={styles.userName}>{item.user.name}</Text>
-            <View style={styles.activityBadge}>
-              <Ionicons name={icon} size={12} color={color} />
-              <Text style={[styles.activityBadgeText, { color }]}>{item.activityType}</Text>
+      <View style={s.card}>
+        {/* Card header */}
+        <View style={s.cardHeader}>
+          <Avatar name={item.user?.name} color={color} />
+          <View style={s.cardHeaderInfo}>
+            <Text style={s.userName}>{item.user?.name || 'Usuario'}</Text>
+            <View style={s.badgeRow}>
+              <View style={[s.badge, { backgroundColor: color + '20' }]}>
+                <Ionicons name={icon} size={11} color={color} />
+                <Text style={[s.badgeText, { color }]}>{typeName}</Text>
+              </View>
+              <Text style={s.timeAgo}>{timeAgo(item.date)}</Text>
             </View>
           </View>
-          <Text style={styles.timeAgo}>{timeAgo(item.date)}</Text>
+          <TouchableOpacity
+            style={s.moreBtn}
+            onPress={() => navigation.navigate('ActivityDetail', { activity: item })}
+          >
+            <Ionicons name="chevron-forward" size={18} color={theme.textMuted} />
+          </TouchableOpacity>
         </View>
 
-        <View style={styles.statsRow}>
-          <View style={styles.statItem}>
-            <Text style={styles.statValue}>{formatDistance(item.distance)}</Text>
-            <Text style={styles.statLabel}>Distancia</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={styles.statValue}>{formatDuration(item.duration)}</Text>
-            <Text style={styles.statLabel}>Tiempo</Text>
-          </View>
-          {item.distance > 0 && item.duration > 0 && (
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>
-                {((item.duration / 60) / (item.distance / 1000)).toFixed(1)} /km
-              </Text>
-              <Text style={styles.statLabel}>Ritmo</Text>
-            </View>
-          )}
+        {/* Stats */}
+        <View style={s.statsRow}>
+          {[
+            { label: 'Distancia', value: formatDistance(item.distance) },
+            { label: 'Tiempo',    value: formatDuration(item.duration) },
+            item.distance > 100 && item.duration > 0
+              ? { label: 'Ritmo', value: formatPace(item.distance, item.duration) }
+              : item.calories
+              ? { label: 'Calorías', value: `${item.calories} kcal` }
+              : null,
+          ]
+            .filter(Boolean)
+            .map((stat, i, arr) => (
+              <React.Fragment key={stat.label}>
+                {i > 0 && <View style={s.statDivider} />}
+                <View style={s.statItem}>
+                  <Text style={s.statValue}>{stat.value}</Text>
+                  <Text style={s.statLabel}>{stat.label}</Text>
+                </View>
+              </React.Fragment>
+            ))}
         </View>
 
-        <View style={styles.actions}>
-          <TouchableOpacity style={styles.actionBtn} onPress={() => toggleKudo(item.id)}>
-            <Ionicons name={isKudoed ? 'heart' : 'heart-outline'} size={20} color={isKudoed ? '#E91E63' : Colors.textSecondary} />
-            <Text style={[styles.actionText, isKudoed && { color: '#E91E63' }]}>
-              {item.kudos + (isKudoed ? 1 : 0)} Kudos
+        {/* Actions */}
+        <View style={s.actions}>
+          <TouchableOpacity style={s.actionBtn} onPress={() => handleLike(item)}>
+            <Ionicons
+              name={liked ? 'heart' : 'heart-outline'}
+              size={20}
+              color={liked ? '#FF6B6B' : theme.textSecondary}
+            />
+            <Text style={[s.actionText, liked && { color: '#FF6B6B' }]}>
+              {likesCount > 0 ? likesCount : ''} {liked ? 'Dado' : 'Dar'} kudos
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionBtn}>
-            <Ionicons name="chatbubble-outline" size={18} color={Colors.textSecondary} />
-            <Text style={styles.actionText}>{item.comment_count} Comentarios</Text>
+
+          <TouchableOpacity style={s.actionBtn} onPress={() => setCommentModal(item)}>
+            <Ionicons name="chatbubble-outline" size={19} color={theme.textSecondary} />
+            <Text style={s.actionText}>
+              {item.comments?.length > 0 ? `${item.comments.length} ` : ''}Comentar
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -101,58 +166,165 @@ export default function FeedScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Feed</Text>
-        <TouchableOpacity>
-          <Ionicons name="search-outline" size={24} color={Colors.textPrimary} />
+    <View style={[s.container, { paddingTop: insets.top }]}>
+      {/* Header */}
+      <View style={s.header}>
+        <Text style={s.title}>Feed</Text>
+        <TouchableOpacity style={s.iconBtn}>
+          <Ionicons name="search-outline" size={22} color={theme.textPrimary} />
         </TouchableOpacity>
       </View>
+
+      {/* Tabs */}
+      <View style={s.tabs}>
+        {[
+          { key: 'social',  label: 'Siguiendo' },
+          { key: 'explore', label: 'Explorar' },
+        ].map((t) => (
+          <TouchableOpacity
+            key={t.key}
+            style={[s.tab, tab === t.key && s.tabActive]}
+            onPress={() => setTab(t.key)}
+          >
+            <Text style={[s.tabText, tab === t.key && s.tabTextActive]}>{t.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
       <FlatList
         data={feed}
-        keyExtractor={item => item.id}
+        keyExtractor={(item) => String(item.id)}
         renderItem={renderItem}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={s.list}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={loadFeed} tintColor={Colors.primary} />}
+        refreshControl={
+          <RefreshControl refreshing={loading} onRefresh={loadFeed} tintColor={theme.primary} />
+        }
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Ionicons name="people-outline" size={60} color={Colors.textMuted} />
-            <Text style={styles.emptyText}>No hay actividades en tu feed</Text>
-          </View>
+          !loading && (
+            <View style={s.empty}>
+              <Ionicons name="people-outline" size={64} color={theme.textMuted} />
+              <Text style={s.emptyTitle}>
+                {tab === 'social' ? 'Sigue a otros atletas' : 'No hay actividades públicas'}
+              </Text>
+              <Text style={s.emptySub}>
+                {tab === 'social' ? 'Su actividad aparecerá aquí' : 'Sé el primero en publicar'}
+              </Text>
+            </View>
+          )
         }
       />
+
+      {/* Comment Modal */}
+      <Modal visible={!!commentModal} transparent animationType="slide" onRequestClose={() => setCommentModal(null)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={s.modalOverlay}>
+          <TouchableOpacity style={{ flex: 1 }} onPress={() => setCommentModal(null)} />
+          <View style={s.commentSheet}>
+            <View style={s.sheetHandle} />
+            <Text style={s.sheetTitle}>Comentarios</Text>
+
+            {(commentModal?.comments || []).map((c, i) => (
+              <View key={i} style={s.commentRow}>
+                <Avatar name={c.user?.name} size={32} />
+                <View style={s.commentBubble}>
+                  <Text style={s.commentUser}>{c.user?.name}</Text>
+                  <Text style={s.commentText}>{c.text}</Text>
+                </View>
+              </View>
+            ))}
+
+            <View style={s.commentInput}>
+              <TextInput
+                style={s.commentField}
+                placeholder="Escribe un comentario..."
+                placeholderTextColor={theme.textMuted}
+                value={commentText}
+                onChangeText={setCommentText}
+                color={theme.textPrimary}
+                multiline
+              />
+              <TouchableOpacity
+                style={[s.sendBtn, { backgroundColor: commentText.trim() ? theme.primary : theme.surfaceBorder }]}
+                onPress={handleComment}
+                disabled={sendingComment || !commentText.trim()}
+              >
+                <Ionicons name="send" size={18} color="#fff" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 16 },
-  title: { fontSize: 28, fontWeight: '800', color: Colors.textPrimary },
-  list: { paddingHorizontal: 20, paddingBottom: 20 },
+const makeStyles = (theme) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  header: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 20, paddingBottom: 12,
+  },
+  title:   { fontSize: 28, fontWeight: '900', color: theme.textPrimary },
+  iconBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center' },
+
+  tabs: { flexDirection: 'row', marginHorizontal: 20, backgroundColor: theme.surface, borderRadius: 12, padding: 4, marginBottom: 14 },
+  tab:  { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 9 },
+  tabActive:     { backgroundColor: theme.primary },
+  tabText:       { fontSize: 13, fontWeight: '600', color: theme.textSecondary },
+  tabTextActive: { color: '#fff' },
+
+  list: { paddingHorizontal: 20, paddingBottom: 20, gap: 12 },
+
   card: {
-    backgroundColor: Colors.surface, borderRadius: 16, padding: 16, marginBottom: 12,
-    borderWidth: 1, borderColor: Colors.surfaceBorder,
+    backgroundColor: theme.surface, borderRadius: 18, padding: 16,
+    borderWidth: 1, borderColor: theme.surfaceBorder,
   },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
-  avatar: {
-    width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.primary + '30',
-    justifyContent: 'center', alignItems: 'center', marginRight: 12,
-  },
-  avatarText: { fontSize: 16, fontWeight: '700', color: Colors.primary },
+  cardHeader:     { flexDirection: 'row', alignItems: 'center', marginBottom: 14, gap: 12 },
+  avatar:         { justifyContent: 'center', alignItems: 'center' },
+  avatarText:     { fontWeight: '800' },
   cardHeaderInfo: { flex: 1 },
-  userName: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
-  activityBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  activityBadgeText: { fontSize: 12, fontWeight: '600' },
-  timeAgo: { fontSize: 12, color: Colors.textMuted },
-  statsRow: { flexDirection: 'row', backgroundColor: Colors.surfaceElevated, borderRadius: 10, padding: 12, marginBottom: 14 },
-  statItem: { flex: 1, alignItems: 'center' },
-  statValue: { fontSize: 15, fontWeight: '800', color: Colors.textPrimary },
-  statLabel: { fontSize: 11, color: Colors.textSecondary, marginTop: 2 },
-  actions: { flexDirection: 'row', gap: 20, borderTopWidth: 1, borderTopColor: Colors.surfaceBorder, paddingTop: 12 },
-  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  actionText: { fontSize: 13, color: Colors.textSecondary, fontWeight: '600' },
-  empty: { alignItems: 'center', paddingTop: 80, gap: 10 },
-  emptyText: { fontSize: 16, color: Colors.textSecondary, textAlign: 'center' },
+  userName:       { fontSize: 15, fontWeight: '700', color: theme.textPrimary },
+  badgeRow:       { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
+  badgeText:      { fontSize: 11, fontWeight: '700' },
+  timeAgo:        { fontSize: 11, color: theme.textMuted },
+  moreBtn:        { padding: 4 },
+
+  statsRow: {
+    flexDirection: 'row', backgroundColor: theme.surfaceElevated,
+    borderRadius: 12, padding: 14, marginBottom: 14,
+  },
+  statItem:    { flex: 1, alignItems: 'center' },
+  statValue:   { fontSize: 15, fontWeight: '800', color: theme.textPrimary },
+  statLabel:   { fontSize: 11, color: theme.textSecondary, marginTop: 3 },
+  statDivider: { width: 1, backgroundColor: theme.surfaceBorder },
+
+  actions: {
+    flexDirection: 'row', gap: 20,
+    borderTopWidth: 1, borderTopColor: theme.surfaceBorder, paddingTop: 12,
+  },
+  actionBtn:  { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  actionText: { fontSize: 13, color: theme.textSecondary, fontWeight: '600' },
+
+  empty:      { alignItems: 'center', paddingTop: 80, gap: 10 },
+  emptyTitle: { fontSize: 17, fontWeight: '700', color: theme.textSecondary },
+  emptySub:   { fontSize: 13, color: theme.textMuted, textAlign: 'center' },
+
+  modalOverlay:  { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0008' },
+  commentSheet: {
+    backgroundColor: theme.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    padding: 20, paddingBottom: 34, gap: 12, maxHeight: '70%',
+  },
+  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: theme.surfaceBorder, alignSelf: 'center', marginBottom: 6 },
+  sheetTitle:  { fontSize: 17, fontWeight: '800', color: theme.textPrimary, marginBottom: 4 },
+  commentRow:  { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  commentBubble: { flex: 1, backgroundColor: theme.surfaceElevated, borderRadius: 12, padding: 10 },
+  commentUser: { fontSize: 12, fontWeight: '700', color: theme.primary, marginBottom: 2 },
+  commentText: { fontSize: 14, color: theme.textPrimary },
+  commentInput: { flexDirection: 'row', gap: 10, alignItems: 'flex-end', marginTop: 4 },
+  commentField: {
+    flex: 1, backgroundColor: theme.surfaceElevated, borderRadius: 12,
+    padding: 12, fontSize: 14, maxHeight: 100, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  sendBtn: { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
 });

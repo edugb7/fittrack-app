@@ -1,8 +1,6 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// ─── Cambia esta IP por la de tu máquina en la red local ───
-// En producción usa tu dominio o IP pública
 const BASE_URL = 'http://192.168.1.210:8080';
 
 export const api = axios.create({
@@ -11,20 +9,32 @@ export const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-// Inyecta el token automáticamente en cada petición
+// 🔥 FIX: evitar race conditions
 api.interceptors.request.use(async (config) => {
   const token = await AsyncStorage.getItem('token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+
+  if (!token || token === 'undefined' || token === 'null') {
+    console.log('❌ NO TOKEN → abort request:', config.url);
+    return Promise.reject('NO TOKEN');
+  }
+
+  config.headers.Authorization = `Bearer ${token.trim()}`;
   return config;
 });
 
-// Manejo global de errores 401 (token expirado)
+// 🔥 LOG RESPONSES
 api.interceptors.response.use(
-  (res) => res,
-  async (err) => {
-    if (err.response?.status === 401) {
-      await AsyncStorage.multiRemove(['token', 'user']);
-    }
+  (res) => {
+    console.log('✅ RESPONSE:', res.config.url);
+    return res;
+  },
+  (err) => {
+    console.log('❌ API ERROR:', {
+      url: err.config?.url,
+      status: err.response?.status,
+      data: err.response?.data,
+    });
+
     return Promise.reject(err);
   }
 );

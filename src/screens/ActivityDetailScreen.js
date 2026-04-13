@@ -1,131 +1,240 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import MapView, { Polyline, Marker } from 'react-native-maps';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors, ACTIVITY_COLORS, ACTIVITY_ICONS } from '../theme/colors';
-import { formatDistance, formatDuration, formatPace, formatSpeed } from '../utils/format';
+import { useThemeStore } from '../store/useThemeStore';
+import { ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
+import { formatDistance, formatDuration, formatPace, formatSpeed, formatDate, estimateCalories } from '../utils/format';
 
 export default function ActivityDetailScreen({ route, navigation }) {
-  const { activity } = route.params || {};
+  const theme  = useThemeStore((s) => s.theme);
   const insets = useSafeAreaInsets();
+  const { activity } = route.params || {};
+  const s = makeStyles(theme);
 
   if (!activity) return null;
 
-  const color = ACTIVITY_COLORS[activity.activityType] || Colors.primary;
-  const icon = ACTIVITY_ICONS[activity.activityType] || 'flash';
-  const pace = activity.distance > 100 && activity.duration > 0 ? (activity.duration / 60) / (activity.distance / 1000) : 0;
-  const speed = activity.duration > 0 ? (activity.distance / activity.duration) * 3.6 : 0;
-  const date = new Date(activity.date);
-  const hasRoute = activity.route && activity.route.length > 1;
+  const typeName = activity.activityType
+    ? (ACTIVITY_TYPE_MAP[activity.activityType] || activity.activityType) : 'Actividad';
+  const color   = ACTIVITY_COLORS[typeName] || theme.primary;
+  const icon    = ACTIVITY_ICONS[typeName]  || 'flash';
+  const date    = new Date(activity.date);
+
+  const gpsCoords = (activity.gpsPoints || []).map((p) => ({ latitude: p.latitude, longitude: p.longitude }));
+  const routeCoords = activity.route?.length > 1 ? activity.route : gpsCoords;
+  const hasRoute = routeCoords.length > 1;
+
+  const calories = activity.calories || estimateCalories(activity.activityType, activity.distance, activity.duration);
 
   const region = hasRoute ? {
-    latitude: activity.route[0].latitude,
-    longitude: activity.route[0].longitude,
-    latitudeDelta: 0.01,
-    longitudeDelta: 0.01,
+    latitude:  routeCoords[Math.floor(routeCoords.length / 2)].latitude,
+    longitude: routeCoords[Math.floor(routeCoords.length / 2)].longitude,
+    latitudeDelta: 0.02, longitudeDelta: 0.02,
   } : null;
 
+  const StatCard = ({ label, value, icon: ico, sub }) => (
+    <View style={s.statCard}>
+      <View style={[s.statIcon, { backgroundColor: color + '20' }]}>
+        <Ionicons name={ico} size={18} color={color} />
+      </View>
+      <Text style={s.statValue}>{value}</Text>
+      <Text style={s.statLabel}>{label}</Text>
+      {sub && <Text style={s.statSub}>{sub}</Text>}
+    </View>
+  );
+
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <ScrollView style={s.container} showsVerticalScrollIndicator={false}>
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+      <View style={[s.header, { paddingTop: insets.top + 12 }]}>
+        <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()}>
+          <Ionicons name="arrow-back" size={22} color={theme.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.title}>Detalle</Text>
-        <TouchableOpacity style={styles.shareBtn}>
-          <Ionicons name="share-outline" size={22} color={Colors.textPrimary} />
-        </TouchableOpacity>
+        <Text style={s.headerTitle}>Detalle</Text>
+        <View style={s.headerActions}>
+          {activity.syncedWithHealthKit && (
+            <View style={[s.hkBadge, { backgroundColor: theme.secondary + '25' }]}>
+              <Ionicons name="heart" size={14} color={theme.secondary} />
+              <Text style={[s.hkText, { color: theme.secondary }]}>Salud</Text>
+            </View>
+          )}
+        </View>
       </View>
 
-      {/* Activity type banner */}
-      <View style={[styles.typeBanner, { backgroundColor: color + '15', borderColor: color + '30' }]}>
-        <View style={[styles.typeIconBg, { backgroundColor: color + '25' }]}>
-          <Ionicons name={icon} size={30} color={color} />
+      {/* Activity banner */}
+      <View style={[s.banner, { backgroundColor: color + '15', borderColor: color + '30' }]}>
+        <View style={[s.bannerIcon, { backgroundColor: color + '25' }]}>
+          <Ionicons name={icon} size={32} color={color} />
         </View>
-        <View>
-          <Text style={[styles.typeName, { color }]}>{activity.activityType}</Text>
-          <Text style={styles.typeDate}>
-            {date.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })} · {date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
+        <View style={s.bannerInfo}>
+          <Text style={[s.bannerType, { color }]}>{activity.title || typeName}</Text>
+          <Text style={s.bannerDate}>
+            {date.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}
+          </Text>
+          <Text style={s.bannerTime}>
+            {date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
           </Text>
         </View>
       </View>
 
       {/* Map */}
       {hasRoute && (
-        <View style={styles.mapContainer}>
-          <MapView style={styles.map} initialRegion={region} scrollEnabled={false}>
-            <Polyline coordinates={activity.route} strokeWidth={4} strokeColor={color} />
-            <Marker coordinate={activity.route[0]} pinColor={color} />
-            <Marker coordinate={activity.route[activity.route.length - 1]} pinColor="#4CAF50" />
+        <View style={s.mapWrap}>
+          <MapView style={s.map} initialRegion={region} scrollEnabled={false} zoomEnabled={false}>
+            <Polyline coordinates={routeCoords} strokeWidth={4} strokeColor={color} />
+            <Marker coordinate={routeCoords[0]}>
+              <View style={[s.markerStart, { backgroundColor: color }]}>
+                <Ionicons name="play" size={10} color="#fff" />
+              </View>
+            </Marker>
+            <Marker coordinate={routeCoords[routeCoords.length - 1]}>
+              <View style={[s.markerEnd, { backgroundColor: theme.success }]}>
+                <Ionicons name="flag" size={10} color="#fff" />
+              </View>
+            </Marker>
           </MapView>
-          <TouchableOpacity style={styles.expandMapBtn} onPress={() => navigation.navigate('RouteMap', { activity })}>
-            <Ionicons name="expand-outline" size={18} color={Colors.textPrimary} />
+          <TouchableOpacity
+            style={s.expandBtn}
+            onPress={() => navigation.navigate('RouteMap', { activity })}
+          >
+            <Ionicons name="expand-outline" size={18} color={theme.textPrimary} />
           </TouchableOpacity>
         </View>
       )}
 
-      {/* Stats */}
-      <View style={styles.statsSection}>
-        <Text style={styles.sectionTitle}>Estadísticas</Text>
-        <View style={styles.statsGrid}>
-          <StatBox label="Distancia" value={formatDistance(activity.distance)} icon="map-outline" color={color} />
-          <StatBox label="Tiempo" value={formatDuration(activity.duration)} icon="time-outline" color={color} />
-          {activity.activityType === 'Bicicleta' ? (
-            <StatBox label="Velocidad media" value={`${speed.toFixed(1)} km/h`} icon="speedometer-outline" color={color} />
-          ) : pace > 0 ? (
-            <StatBox label="Ritmo" value={`${formatPace(pace)}/km`} icon="walk-outline" color={color} />
-          ) : null}
-          {activity.distance > 0 && activity.duration > 0 && (
-            <StatBox label="Calorías estimadas" value={`${Math.round(activity.distance / 1000 * 60)} kcal`} icon="flame-outline" color={color} />
+      {/* Stats grid */}
+      <View style={s.section}>
+        <Text style={s.sectionTitle}>Estadísticas</Text>
+        <View style={s.statsGrid}>
+          {activity.distance > 0 && (
+            <StatCard label="Distancia" value={formatDistance(activity.distance)} icon="map-outline" />
           )}
+          {activity.duration > 0 && (
+            <StatCard label="Duración" value={formatDuration(activity.duration)} icon="time-outline" />
+          )}
+          {activity.distance > 100 && activity.duration > 0 && (
+            <StatCard
+              label={typeName === 'Bicicleta' ? 'Velocidad' : 'Ritmo'}
+              value={typeName === 'Bicicleta'
+                ? formatSpeed(activity.distance, activity.duration)
+                : formatPace(activity.distance, activity.duration)}
+              icon="speedometer-outline"
+            />
+          )}
+          {calories > 0 && (
+            <StatCard label="Calorías" value={`${calories} kcal`} icon="flame-outline" />
+          )}
+          {activity.elevationGain > 0 && (
+            <StatCard label="Desnivel +" value={`${activity.elevationGain} m`} icon="trending-up-outline" />
+          )}
+          {activity.stepCount > 0 && (
+            <StatCard label="Pasos" value={activity.stepCount.toLocaleString()} icon="footsteps-outline" />
+          )}
+        </View>
+      </View>
+
+      {/* Heart rate section */}
+      {(activity.avgHeartRate || activity.maxHeartRate) && (
+        <View style={s.section}>
+          <Text style={s.sectionTitle}>Frecuencia cardíaca</Text>
+          <View style={s.hrRow}>
+            {activity.avgHeartRate > 0 && (
+              <View style={s.hrCard}>
+                <Ionicons name="heart" size={22} color="#FF6B6B" />
+                <Text style={s.hrValue}>{activity.avgHeartRate}</Text>
+                <Text style={s.hrLabel}>Media bpm</Text>
+              </View>
+            )}
+            {activity.maxHeartRate > 0 && (
+              <View style={s.hrCard}>
+                <Ionicons name="heart-circle" size={22} color="#FF3B3B" />
+                <Text style={s.hrValue}>{activity.maxHeartRate}</Text>
+                <Text style={s.hrLabel}>Máx bpm</Text>
+              </View>
+            )}
+            {activity.minHeartRate > 0 && (
+              <View style={s.hrCard}>
+                <Ionicons name="heart-dislike" size={22} color="#FF9B9B" />
+                <Text style={s.hrValue}>{activity.minHeartRate}</Text>
+                <Text style={s.hrLabel}>Mín bpm</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      )}
+
+      {/* Social */}
+      <View style={[s.section, { marginBottom: 40 }]}>
+        <View style={s.socialRow}>
+          <View style={s.socialItem}>
+            <Ionicons name="heart" size={20} color="#FF6B6B" />
+            <Text style={s.socialCount}>{activity.likesCount || 0} kudos</Text>
+          </View>
+          <View style={s.socialItem}>
+            <Ionicons name="chatbubble" size={18} color={theme.primary} />
+            <Text style={s.socialCount}>{activity.comments?.length || 0} comentarios</Text>
+          </View>
         </View>
       </View>
     </ScrollView>
   );
 }
 
-const StatBox = ({ label, value, icon, color }) => (
-  <View style={styles.statBox}>
-    <View style={[styles.statIconBg, { backgroundColor: color + '20' }]}>
-      <Ionicons name={icon} size={20} color={color} />
-    </View>
-    <Text style={styles.statValue}>{value}</Text>
-    <Text style={styles.statLabel}>{label}</Text>
-  </View>
-);
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const makeStyles = (theme) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingBottom: 16,
+    paddingHorizontal: 20, paddingBottom: 14,
   },
-  backBtn: { width: 40, height: 40, backgroundColor: Colors.surface, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  title: { fontSize: 20, fontWeight: '700', color: Colors.textPrimary },
-  shareBtn: { width: 40, height: 40, backgroundColor: Colors.surface, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  typeBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 16, marginHorizontal: 20,
-    borderRadius: 16, padding: 16, borderWidth: 1, marginBottom: 16,
+  backBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center' },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: theme.textPrimary },
+  headerActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  hkBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
+  hkText:  { fontSize: 11, fontWeight: '700' },
+
+  banner: {
+    flexDirection: 'row', alignItems: 'center', gap: 16,
+    marginHorizontal: 20, borderRadius: 18, padding: 18, borderWidth: 1, marginBottom: 16,
   },
-  typeIconBg: { width: 60, height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center' },
-  typeName: { fontSize: 22, fontWeight: '800' },
-  typeDate: { fontSize: 13, color: Colors.textSecondary, marginTop: 3, textTransform: 'capitalize' },
-  mapContainer: { marginHorizontal: 20, borderRadius: 16, overflow: 'hidden', marginBottom: 20, height: 200 },
-  map: { flex: 1 },
-  expandMapBtn: {
-    position: 'absolute', bottom: 10, right: 10, backgroundColor: Colors.background + 'EE',
-    width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center',
+  bannerIcon: { width: 64, height: 64, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  bannerInfo: { flex: 1 },
+  bannerType: { fontSize: 22, fontWeight: '900' },
+  bannerDate: { fontSize: 13, color: theme.textSecondary, marginTop: 3, textTransform: 'capitalize' },
+  bannerTime: { fontSize: 12, color: theme.textMuted, marginTop: 2 },
+
+  mapWrap: { marginHorizontal: 20, borderRadius: 18, overflow: 'hidden', height: 200, marginBottom: 20 },
+  map:      { flex: 1 },
+  expandBtn: {
+    position: 'absolute', bottom: 10, right: 10,
+    backgroundColor: theme.background + 'EE', width: 36, height: 36,
+    borderRadius: 10, justifyContent: 'center', alignItems: 'center',
   },
-  statsSection: { marginHorizontal: 20, marginBottom: 30 },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary, marginBottom: 14 },
+  markerStart: { width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#fff' },
+  markerEnd:   { width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#fff' },
+
+  section:      { marginHorizontal: 20, marginBottom: 24 },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: theme.textPrimary, marginBottom: 14 },
+
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  statBox: {
-    width: '47%', backgroundColor: Colors.surface, borderRadius: 14, padding: 16,
-    borderWidth: 1, borderColor: Colors.surfaceBorder, alignItems: 'flex-start',
+  statCard: {
+    width: '47%', backgroundColor: theme.surface, borderRadius: 16, padding: 16,
+    borderWidth: 1, borderColor: theme.surfaceBorder,
   },
-  statIconBg: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
-  statValue: { fontSize: 20, fontWeight: '800', color: Colors.textPrimary },
-  statLabel: { fontSize: 12, color: Colors.textSecondary, marginTop: 4 },
+  statIcon:  { width: 38, height: 38, borderRadius: 11, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
+  statValue: { fontSize: 20, fontWeight: '900', color: theme.textPrimary },
+  statLabel: { fontSize: 12, color: theme.textSecondary, marginTop: 4 },
+  statSub:   { fontSize: 11, color: theme.textMuted, marginTop: 2 },
+
+  hrRow:  { flexDirection: 'row', gap: 12 },
+  hrCard: {
+    flex: 1, backgroundColor: theme.surface, borderRadius: 16, padding: 16,
+    alignItems: 'center', borderWidth: 1, borderColor: theme.surfaceBorder, gap: 6,
+  },
+  hrValue: { fontSize: 24, fontWeight: '900', color: theme.textPrimary },
+  hrLabel: { fontSize: 11, color: theme.textSecondary },
+
+  socialRow:  { flexDirection: 'row', gap: 20, backgroundColor: theme.surface, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: theme.surfaceBorder },
+  socialItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  socialCount:{ fontSize: 14, fontWeight: '600', color: theme.textSecondary },
 });
