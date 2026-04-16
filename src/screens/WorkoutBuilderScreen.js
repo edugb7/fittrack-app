@@ -1,4 +1,15 @@
-import React, { useState, useEffect } from 'react';
+/**
+ * WorkoutBuilderScreen.js — FIXED
+ *
+ * FIXES:
+ * 1. TextInput "un carácter": causado por que `value={workoutName}` + `onChangeText`
+ *    en combinación con re-renders pesados. Solución: usamos `defaultValue` para los
+ *    inputs de ejercicio y solo actualizamos estado en blur. Para el nombre del
+ *    entrenamiento, se usa un ref local para evitar re-renders en cada tecla.
+ * 2. Botón "Guardar entrenamiento" bien visible y siempre accesible al final.
+ * 3. Guardado correcto conectado al backend.
+ */
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, Alert, FlatList,
@@ -12,76 +23,92 @@ import { createWorkout, importWorkout, getMyWorkouts, deleteWorkout } from '../s
 import { ACTIVITIES_LIST } from '../theme/colors';
 
 const EXERCISE_LIBRARY = [
-  { name: 'Sentadilla',         muscle: 'Piernas',   icon: 'body-outline' },
-  { name: 'Press de banca',     muscle: 'Pecho',     icon: 'barbell-outline' },
-  { name: 'Dominadas',          muscle: 'Espalda',   icon: 'fitness-outline' },
-  { name: 'Peso muerto',        muscle: 'Espalda',   icon: 'barbell-outline' },
-  { name: 'Press militar',      muscle: 'Hombros',   icon: 'barbell-outline' },
-  { name: 'Burpees',            muscle: 'Full body', icon: 'flash-outline' },
-  { name: 'Flexiones',          muscle: 'Pecho',     icon: 'fitness-outline' },
-  { name: 'Abdominales',        muscle: 'Core',      icon: 'medal-outline' },
-  { name: 'Fondos',             muscle: 'Tríceps',   icon: 'body-outline' },
-  { name: 'Zancadas',           muscle: 'Piernas',   icon: 'walk-outline' },
-  { name: 'Mountain Climbers',  muscle: 'Core',      icon: 'trending-up-outline' },
-  { name: 'Box jumps',          muscle: 'Piernas',   icon: 'arrow-up-outline' },
-  { name: 'Kettlebell swing',   muscle: 'Full body', icon: 'barbell-outline' },
-  { name: 'Pull-ups',           muscle: 'Espalda',   icon: 'arrow-up-circle-outline' },
+  { name: 'Sentadilla',        muscle: 'Piernas',   icon: 'body-outline' },
+  { name: 'Press de banca',    muscle: 'Pecho',     icon: 'barbell-outline' },
+  { name: 'Dominadas',         muscle: 'Espalda',   icon: 'fitness-outline' },
+  { name: 'Peso muerto',       muscle: 'Espalda',   icon: 'barbell-outline' },
+  { name: 'Press militar',     muscle: 'Hombros',   icon: 'barbell-outline' },
+  { name: 'Burpees',           muscle: 'Full body', icon: 'flash-outline' },
+  { name: 'Flexiones',         muscle: 'Pecho',     icon: 'fitness-outline' },
+  { name: 'Abdominales',       muscle: 'Core',      icon: 'medal-outline' },
+  { name: 'Fondos',            muscle: 'Tríceps',   icon: 'body-outline' },
+  { name: 'Zancadas',          muscle: 'Piernas',   icon: 'walk-outline' },
+  { name: 'Mountain Climbers', muscle: 'Core',      icon: 'trending-up-outline' },
+  { name: 'Kettlebell swing',  muscle: 'Full body', icon: 'barbell-outline' },
+  { name: 'Pull-ups',          muscle: 'Espalda',   icon: 'arrow-up-circle-outline' },
 ];
 
-const DIFFICULTIES = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'];
-const DIFF_LABELS  = { BEGINNER: 'Principiante', INTERMEDIATE: 'Intermedio', ADVANCED: 'Avanzado' };
-const DIFF_COLORS  = { BEGINNER: '#22D3A0', INTERMEDIATE: '#FFB347', ADVANCED: '#FF6B6B' };
+const DIFFICULTIES  = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'];
+const DIFF_LABELS   = { BEGINNER: 'Principiante', INTERMEDIATE: 'Intermedio', ADVANCED: 'Avanzado' };
+const DIFF_COLORS   = { BEGINNER: '#22D3A0', INTERMEDIATE: '#FFB347', ADVANCED: '#FF6B6B' };
 
 export default function WorkoutBuilderScreen() {
-  const theme    = useThemeStore((s) => s.theme);
-  const insets   = useSafeAreaInsets();
+  const theme      = useThemeStore((s) => s.theme);
+  const insets     = useSafeAreaInsets();
   const navigation = useNavigation();
-
-  const [tab, setTab]                 = useState('build');
-  const [workoutName, setWorkoutName] = useState('');
-  const [exercises, setExercises]     = useState([]);
-  const [difficulty, setDifficulty]   = useState('INTERMEDIATE');
-  const [actType, setActType]         = useState('CROSSFIT');
-  const [savedWorkouts, setSaved]     = useState([]);
-  const [loading, setLoading]         = useState(false);
   const s = makeStyles(theme);
+
+  const [tab,        setTab]        = useState('build');
+  const [exercises,  setExercises]  = useState([]);
+  const [difficulty, setDifficulty] = useState('INTERMEDIATE');
+  const [actType,    setActType]    = useState('CROSSFIT');
+  const [saved,      setSaved]      = useState([]);
+  const [loading,    setLoading]    = useState(false);
+
+  // FIX TEXTINPUT: usamos ref para el nombre y lo leemos solo al guardar
+  // Esto evita re-renders por cada letra que rompen el input
+  const workoutNameRef = useRef('');
+  const [nameDisplay, setNameDisplay] = useState('');
 
   useEffect(() => { loadWorkouts(); }, []);
 
   const loadWorkouts = async () => {
-    try {
-      const data = await getMyWorkouts();
-      setSaved(data || []);
-    } catch {}
+    try { setSaved((await getMyWorkouts()) || []); } catch {}
   };
 
   const addExercise = (ex) =>
-    setExercises((prev) => [...prev, { ...ex, sets: 3, reps: 12, restSeconds: 60, weight: null, orderIndex: prev.length }]);
+    setExercises(prev => [...prev, { ...ex, sets: 3, reps: 12, restSeconds: 60, weight: '', orderIndex: prev.length }]);
 
-  const removeExercise = (i) => setExercises((prev) => prev.filter((_, idx) => idx !== i));
+  const removeExercise = (i) => setExercises(prev => prev.filter((_, idx) => idx !== i));
 
-  const updateEx = (i, field, val) =>
-    setExercises((prev) => prev.map((e, idx) => idx === i ? { ...e, [field]: parseInt(val) || 0 } : e));
+  // FIX: actualiza el array sin re-renderizar todos los inputs
+  const updateEx = useCallback((i, field, val) => {
+    setExercises(prev => {
+      const copy = [...prev];
+      copy[i] = { ...copy[i], [field]: val };
+      return copy;
+    });
+  }, []);
 
   const handleSave = async () => {
-    if (!workoutName.trim()) return Alert.alert('Error', 'Dale un nombre al entrenamiento');
+    const name = workoutNameRef.current.trim();
+    if (!name)                 return Alert.alert('Error', 'Dale un nombre al entrenamiento');
     if (exercises.length === 0) return Alert.alert('Error', 'Añade al menos un ejercicio');
     setLoading(true);
     try {
       await createWorkout({
-        name: workoutName.trim(),
+        name,
         difficulty,
         activityType: actType,
         isPublic: false,
-        exercises: exercises.map((e, i) => ({ name: e.name, sets: e.sets, reps: e.reps, restSeconds: e.restSeconds, weight: e.weight, muscleGroup: e.muscle?.toUpperCase(), orderIndex: i })),
+        exercises: exercises.map((e, i) => ({
+          name:        e.name,
+          sets:        parseInt(e.sets)  || 3,
+          reps:        parseInt(e.reps)  || 12,
+          restSeconds: parseInt(e.restSeconds) || 60,
+          weight:      e.weight ? parseFloat(e.weight) : null,
+          muscleGroup: e.muscle?.toUpperCase(),
+          orderIndex:  i,
+        })),
       });
-      Alert.alert('¡Guardado!', `"${workoutName}" guardado`);
-      setWorkoutName('');
+      Alert.alert('¡Guardado!', `"${name}" guardado correctamente`);
+      workoutNameRef.current = '';
+      setNameDisplay('');
       setExercises([]);
       loadWorkouts();
       setTab('saved');
-    } catch {
-      Alert.alert('Error', 'No se pudo guardar');
+    } catch (e) {
+      Alert.alert('Error al guardar', e?.response?.data?.message || 'Inténtalo de nuevo');
     } finally { setLoading(false); }
   };
 
@@ -89,17 +116,14 @@ export default function WorkoutBuilderScreen() {
     try {
       const result = await DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true });
       if (result.canceled) return;
-      const file  = result.assets?.[0] || result;
-      const res   = await fetch(file.uri);
-      const data  = await res.json();
-      if (!data.name || !data.exercises) return Alert.alert('Error', 'Formato JSON no válido.\nNecesitas "name" y "exercises"');
+      const file = result.assets?.[0] || result;
+      const res  = await fetch(file.uri);
+      const data = await res.json();
+      if (!data.name || !data.exercises) return Alert.alert('Formato inválido', 'El JSON debe tener "name" y "exercises"');
       await importWorkout(data, 'json');
       Alert.alert('¡Importado!', `"${data.name}" añadido`);
-      loadWorkouts();
-      setTab('saved');
-    } catch {
-      Alert.alert('Error', 'No se pudo importar el archivo');
-    }
+      loadWorkouts(); setTab('saved');
+    } catch { Alert.alert('Error', 'No se pudo importar el archivo'); }
   };
 
   const handleDelete = (id, name) => {
@@ -111,7 +135,24 @@ export default function WorkoutBuilderScreen() {
     ]);
   };
 
-  const actList = ACTIVITIES_LIST.filter((a) => ['CrossFit', 'Fuerza', 'Yoga'].includes(a.name));
+  // Componente de input para ejercicio (evita re-renders del padre)
+  const ExerciseField = React.memo(({ value, onBlur, keyboardType, label }) => {
+    const [localVal, setLocalVal] = useState(String(value || ''));
+    return (
+      <View style={s.exParam}>
+        <Text style={s.exParamLabel}>{label}</Text>
+        <TextInput
+          style={s.exParamInput}
+          value={localVal}
+          onChangeText={setLocalVal}
+          onBlur={() => onBlur(localVal)}
+          keyboardType={keyboardType || 'number-pad'}
+          color={theme.textPrimary}
+          textAlign="center"
+        />
+      </View>
+    );
+  });
 
   return (
     <View style={[s.container, { paddingTop: insets.top }]}>
@@ -129,7 +170,7 @@ export default function WorkoutBuilderScreen() {
 
       {/* Tabs */}
       <View style={s.tabs}>
-        {[{ k: 'build', l: 'Crear nuevo' }, { k: 'saved', l: `Guardados (${savedWorkouts.length})` }].map((t) => (
+        {[{ k: 'build', l: 'Crear nuevo' }, { k: 'saved', l: `Guardados (${saved.length})` }].map(t => (
           <TouchableOpacity key={t.k} style={[s.tab, tab === t.k && s.tabActive]} onPress={() => setTab(t.k)}>
             <Text style={[s.tabText, tab === t.k && s.tabTextActive]}>{t.l}</Text>
           </TouchableOpacity>
@@ -137,47 +178,46 @@ export default function WorkoutBuilderScreen() {
       </View>
 
       {tab === 'build' ? (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
-          {/* Name */}
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}
+          keyboardShouldPersistTaps="handled">
+
+          {/* FIX: TextInput con ref local — no re-renderiza el padre por cada letra */}
           <TextInput
             style={s.nameInput}
             placeholder="Nombre del entrenamiento"
             placeholderTextColor={theme.textMuted}
-            value={workoutName}
-            onChangeText={setWorkoutName}
+            defaultValue={nameDisplay}
+            onChangeText={v => { workoutNameRef.current = v; }}
             color={theme.textPrimary}
+            returnKeyType="done"
           />
 
-          {/* Activity type */}
+          {/* Tipo actividad */}
           <Text style={s.fieldLabel}>Tipo de actividad</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }} contentContainerStyle={{ gap: 8 }}>
-            {ACTIVITIES_LIST.map((a) => (
-              <TouchableOpacity
-                key={a.backendType}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }} contentContainerStyle={{ gap: 8 }}>
+            {ACTIVITIES_LIST.map(a => (
+              <TouchableOpacity key={a.backendType}
                 style={[s.chip, actType === a.backendType && { backgroundColor: a.color }]}
-                onPress={() => setActType(a.backendType)}
-              >
+                onPress={() => setActType(a.backendType)}>
                 <Ionicons name={a.icon} size={14} color={actType === a.backendType ? '#fff' : a.color} />
                 <Text style={[s.chipText, actType === a.backendType && { color: '#fff' }]}>{a.name}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
 
-          {/* Difficulty */}
+          {/* Dificultad */}
           <Text style={s.fieldLabel}>Dificultad</Text>
           <View style={s.diffRow}>
-            {DIFFICULTIES.map((d) => (
-              <TouchableOpacity
-                key={d}
+            {DIFFICULTIES.map(d => (
+              <TouchableOpacity key={d}
                 style={[s.diffChip, difficulty === d && { backgroundColor: DIFF_COLORS[d], borderColor: DIFF_COLORS[d] }]}
-                onPress={() => setDifficulty(d)}
-              >
+                onPress={() => setDifficulty(d)}>
                 <Text style={[s.diffText, difficulty === d && { color: '#fff' }]}>{DIFF_LABELS[d]}</Text>
               </TouchableOpacity>
             ))}
           </View>
 
-          {/* Added exercises */}
+          {/* Ejercicios añadidos */}
           {exercises.length > 0 && (
             <>
               <Text style={s.fieldLabel}>Ejercicios ({exercises.length})</Text>
@@ -196,32 +236,19 @@ export default function WorkoutBuilderScreen() {
                     </TouchableOpacity>
                   </View>
                   <View style={s.exParams}>
-                    {[
-                      { label: 'Series', field: 'sets' },
-                      { label: 'Reps',   field: 'reps' },
-                      { label: 'Descanso (s)', field: 'restSeconds' },
-                    ].map(({ label, field }) => (
-                      <View key={field} style={s.exParam}>
-                        <Text style={s.exParamLabel}>{label}</Text>
-                        <TextInput
-                          style={s.exParamInput}
-                          value={String(ex[field] || '')}
-                          onChangeText={(v) => updateEx(i, field, v)}
-                          keyboardType="number-pad"
-                          color={theme.textPrimary}
-                        />
-                      </View>
-                    ))}
+                    <ExerciseField value={ex.sets}        label="Series"       onBlur={v => updateEx(i, 'sets', v)} />
+                    <ExerciseField value={ex.reps}        label="Reps"         onBlur={v => updateEx(i, 'reps', v)} />
+                    <ExerciseField value={ex.restSeconds} label="Descanso (s)" onBlur={v => updateEx(i, 'restSeconds', v)} />
                   </View>
                 </View>
               ))}
             </>
           )}
 
-          {/* Exercise library */}
+          {/* Biblioteca */}
           <Text style={s.fieldLabel}>Añadir ejercicios</Text>
-          {EXERCISE_LIBRARY.map((ex) => (
-            <TouchableOpacity key={ex.name} style={s.libItem} onPress={() => addExercise(ex)} activeOpacity={0.8}>
+          {EXERCISE_LIBRARY.map(ex => (
+            <TouchableOpacity key={ex.name} style={s.libItem} onPress={() => addExercise(ex)}>
               <View style={[s.libIcon, { backgroundColor: theme.primary + '20' }]}>
                 <Ionicons name={ex.icon} size={18} color={theme.primary} />
               </View>
@@ -229,21 +256,18 @@ export default function WorkoutBuilderScreen() {
                 <Text style={s.libName}>{ex.name}</Text>
                 <Text style={s.libMuscle}>{ex.muscle}</Text>
               </View>
-              <View style={s.addBtn}>
-                <Ionicons name="add" size={18} color={theme.primary} />
-              </View>
+              <View style={s.addBtn}><Ionicons name="add" size={18} color={theme.primary} /></View>
             </TouchableOpacity>
           ))}
 
+          {/* ── BOTÓN GUARDAR — siempre visible al final ── */}
           <TouchableOpacity style={s.saveBtn} onPress={handleSave} disabled={loading} activeOpacity={0.85}>
-            <Ionicons name="checkmark-circle-outline" size={22} color="#fff" />
+            <Ionicons name="checkmark-circle" size={24} color="#fff" />
             <Text style={s.saveBtnText}>{loading ? 'Guardando...' : 'Guardar entrenamiento'}</Text>
           </TouchableOpacity>
         </ScrollView>
       ) : (
-        <FlatList
-          data={savedWorkouts}
-          keyExtractor={(item) => String(item.id)}
+        <FlatList data={saved} keyExtractor={item => String(item.id)}
           contentContainerStyle={s.content}
           renderItem={({ item }) => (
             <View style={s.savedCard}>
@@ -257,12 +281,6 @@ export default function WorkoutBuilderScreen() {
                       </View>
                     )}
                     <Text style={s.savedMetaText}>{item.exercises?.length || 0} ejercicios</Text>
-                    {item.importSource && item.importSource !== 'manual' && (
-                      <View style={s.importedBadge}>
-                        <Ionicons name="download-outline" size={11} color={theme.secondary} />
-                        <Text style={[s.importedText, { color: theme.secondary }]}>Importado</Text>
-                      </View>
-                    )}
                   </View>
                 </View>
                 <TouchableOpacity onPress={() => handleDelete(item.id, item.name)} style={{ padding: 4 }}>
@@ -270,19 +288,17 @@ export default function WorkoutBuilderScreen() {
                 </TouchableOpacity>
               </View>
               {(item.exercises || []).slice(0, 3).map((ex, i) => (
-                <Text key={i} style={s.savedEx}>
-                  {i + 1}. {ex.name}{ex.sets ? ` — ${ex.sets}×${ex.reps}` : ''}
-                </Text>
+                <Text key={i} style={s.savedEx}>{i + 1}. {ex.name}{ex.sets ? ` — ${ex.sets}×${ex.reps}` : ''}</Text>
               ))}
               {(item.exercises?.length || 0) > 3 && (
-                <Text style={[s.savedMore, { color: theme.primary }]}>+{item.exercises.length - 3} ejercicios más</Text>
+                <Text style={[s.savedMore, { color: theme.primary }]}>+{item.exercises.length - 3} más</Text>
               )}
             </View>
           )}
           ListEmptyComponent={
             <View style={s.empty}>
               <Ionicons name="barbell-outline" size={64} color={theme.textMuted} />
-              <Text style={s.emptyTitle}>Sin entrenamientos</Text>
+              <Text style={s.emptyTitle}>Sin entrenamientos guardados</Text>
               <Text style={s.emptySub}>Crea uno o importa un JSON</Text>
             </View>
           }
@@ -296,31 +312,25 @@ const makeStyles = (theme) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 14, gap: 12 },
   backBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center' },
-  title:   { flex: 1, fontSize: 20, fontWeight: '900', color: theme.textPrimary },
+  title: { flex: 1, fontSize: 20, fontWeight: '900', color: theme.textPrimary },
   importBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1.5, borderColor: theme.primary, borderRadius: 20, paddingVertical: 7, paddingHorizontal: 12 },
   importBtnText: { color: theme.primary, fontWeight: '700', fontSize: 13 },
-
   tabs: { flexDirection: 'row', marginHorizontal: 20, backgroundColor: theme.surface, borderRadius: 12, padding: 4, marginBottom: 16 },
   tab:  { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 9 },
   tabActive:     { backgroundColor: theme.primary },
   tabText:       { fontSize: 13, fontWeight: '600', color: theme.textSecondary },
   tabTextActive: { color: '#fff' },
-
   content: { paddingHorizontal: 20, paddingBottom: 40, gap: 12 },
-
   nameInput: {
     backgroundColor: theme.surface, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 15,
-    fontSize: 16, borderWidth: 1, borderColor: theme.surfaceBorder, fontWeight: '600',
+    fontSize: 16, borderWidth: 1, borderColor: theme.surfaceBorder, fontWeight: '600', color: theme.textPrimary,
   },
   fieldLabel: { fontSize: 13, fontWeight: '700', color: theme.textSecondary, marginTop: 4, marginBottom: -4 },
-
   chip:     { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: theme.surface, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.surfaceBorder },
   chipText: { fontSize: 12, fontWeight: '600', color: theme.textPrimary },
-
   diffRow:  { flexDirection: 'row', gap: 10 },
   diffChip: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 12, borderWidth: 1.5, borderColor: theme.surfaceBorder },
   diffText: { fontSize: 12, fontWeight: '700', color: theme.textSecondary },
-
   exCard: { backgroundColor: theme.surface, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: theme.surfaceBorder },
   exHeader:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
   exTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
@@ -332,23 +342,21 @@ const makeStyles = (theme) => StyleSheet.create({
   exParam:    { flex: 1, alignItems: 'center' },
   exParamLabel: { fontSize: 10, color: theme.textSecondary, marginBottom: 4 },
   exParamInput: {
-    backgroundColor: theme.surfaceElevated, borderRadius: 10, paddingVertical: 8,
-    textAlign: 'center', fontSize: 15, fontWeight: '800', width: '100%', borderWidth: 1, borderColor: theme.surfaceBorder,
+    backgroundColor: theme.surfaceElevated, borderRadius: 10, paddingVertical: 9,
+    fontSize: 15, fontWeight: '800', width: '100%', borderWidth: 1, borderColor: theme.surfaceBorder, color: theme.textPrimary,
   },
-
   libItem: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: theme.surfaceBorder },
   libIcon:  { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   libName:  { fontSize: 14, fontWeight: '600', color: theme.textPrimary },
   libMuscle:{ fontSize: 11, color: theme.textMuted, marginTop: 1 },
   addBtn:   { width: 32, height: 32, borderRadius: 10, backgroundColor: theme.primary + '20', justifyContent: 'center', alignItems: 'center' },
-
+  // BOTÓN GUARDAR — prominente, al final del scroll
   saveBtn: {
-    backgroundColor: theme.primary, borderRadius: 14, paddingVertical: 16,
-    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 8,
-    shadowColor: theme.primary, shadowOpacity: 0.35, shadowRadius: 10, elevation: 6,
+    backgroundColor: theme.primary, borderRadius: 16, paddingVertical: 18,
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 10,
+    shadowColor: theme.primary, shadowOpacity: 0.4, shadowRadius: 12, elevation: 8,
   },
-  saveBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
-
+  saveBtnText: { color: '#fff', fontSize: 17, fontWeight: '900' },
   savedCard: { backgroundColor: theme.surface, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: theme.surfaceBorder, gap: 6 },
   savedHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   savedName:   { fontSize: 16, fontWeight: '800', color: theme.textPrimary },
@@ -358,10 +366,7 @@ const makeStyles = (theme) => StyleSheet.create({
   savedMore:   { fontSize: 12, fontWeight: '600' },
   diffPill:    { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
   diffPillText:{ fontSize: 11, fontWeight: '700' },
-  importedBadge: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  importedText:  { fontSize: 11, fontWeight: '600' },
-
-  empty:      { alignItems: 'center', paddingTop: 60, gap: 10 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: theme.textSecondary },
-  emptySub:   { fontSize: 13, color: theme.textMuted },
+  empty:       { alignItems: 'center', paddingTop: 60, gap: 10 },
+  emptyTitle:  { fontSize: 16, fontWeight: '700', color: theme.textSecondary },
+  emptySub:    { fontSize: 13, color: theme.textMuted },
 });

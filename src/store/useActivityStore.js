@@ -1,37 +1,40 @@
 import { create } from 'zustand';
-import { api } from '../services/api';
+import { getMyActivities, getMyStats } from '../services/activityService';
 
-export const useActivityStore = create((set, get) => ({
+/**
+ * FIXED: el store ahora usa las funciones de activityService
+ * (que a su vez usan api.js con el token ya en cache).
+ * Ya no llama a api.get() directamente desde el store.
+ */
+export const useActivityStore = create((set) => ({
   activities: [],
   stats: null,
   loading: false,
 
-  // Cargar actividades del backend
   fetchActivities: async () => {
     set({ loading: true });
     try {
-      const res = await api.get('/activities/me');
-      set({ activities: res.data || [] });
-    } catch {
-      // mantiene las locales
+      const data = await getMyActivities();
+      set({ activities: Array.isArray(data) ? data : [] });
+    } catch (err) {
+      // 401 lo maneja el interceptor; aquí sólo silenciamos
+      console.warn('fetchActivities error:', err?.response?.status);
     } finally {
       set({ loading: false });
     }
   },
 
-  // Cargar estadísticas
   fetchStats: async () => {
     try {
-      const res = await api.get('/activities/stats');
-      set({ stats: res.data });
-    } catch {}
+      const data = await getMyStats();
+      set({ stats: data });
+    } catch (err) {
+      console.warn('fetchStats error:', err?.response?.status);
+    }
   },
 
-  // Añadir actividad localmente (optimistic update)
-  addActivity: (activity) => set((state) => ({
-    activities: [activity, ...state.activities],
-  })),
+  addActivity: (activity) =>
+    set((state) => ({ activities: [activity, ...state.activities] })),
 
-  // Limpiar al logout
   clear: () => set({ activities: [], stats: null }),
 }));

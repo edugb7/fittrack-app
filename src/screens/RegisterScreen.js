@@ -6,7 +6,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api } from '../services/api';
+import { api, setApiToken } from '../services/api';
 import { useThemeStore } from '../store/useThemeStore';
 
 export default function RegisterScreen({ navigation, setUserToken }) {
@@ -38,6 +38,7 @@ export default function RegisterScreen({ navigation, setUserToken }) {
       if (token) {
         await AsyncStorage.setItem('token', token);
         await AsyncStorage.setItem('user', JSON.stringify(user || { name: form.name, email: form.email }));
+        setApiToken(token);   // actualiza cache inmediatamente
         setUserToken(token);
       }
     } catch (e) {

@@ -6,7 +6,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api } from '../services/api';
+import { api, setApiToken } from '../services/api';
 import { useThemeStore } from '../store/useThemeStore';
 
 export default function LoginScreen({ navigation, setUserToken }) {
@@ -27,6 +27,7 @@ export default function LoginScreen({ navigation, setUserToken }) {
       if (token) {
         await AsyncStorage.setItem('token', token);
         await AsyncStorage.setItem('user', JSON.stringify(user || {}));
+        setApiToken(token);   // actualiza cache inmediatamente
         setUserToken(token);
       }
     } catch (e) {
@@ -70,7 +71,6 @@ export default function LoginScreen({ navigation, setUserToken }) {
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
-              color={theme.textPrimary}
             />
           </View>
 
@@ -84,7 +84,6 @@ export default function LoginScreen({ navigation, setUserToken }) {
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPass}
-              color={theme.textPrimary}
             />
             <TouchableOpacity onPress={() => setShowPass(!showPass)} style={s.eyeBtn}>
               <Ionicons name={showPass ? 'eye-off-outline' : 'eye-outline'} size={19} color={theme.textSecondary} />

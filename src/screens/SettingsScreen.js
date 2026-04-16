@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
 import { updateMyProfile, getMyProfile } from '../services/dataService';
-import { initHealthKit, isHealthKitAvailable } from '../services/healthService';
+import { initHealthKit, isHealthKitAvailable } from '../services/health/health.native';
 
 export default function SettingsScreen() {
   const theme      = useThemeStore((s) => s.theme);
@@ -73,9 +73,7 @@ export default function SettingsScreen() {
         placeholderTextColor={theme.textMuted}
         value={profile[field]}
         onChangeText={(v) => setProfile((p) => ({ ...p, [field]: v }))}
-        keyboardType={keyboard || 'default'}
-        color={theme.textPrimary}
-        autoCorrect={false}
+        keyboardType={keyboard || 'default'}autoCorrect={false}
       />
     </View>
   );
@@ -209,7 +207,7 @@ const makeStyles = (theme) => StyleSheet.create({
   fieldLabel: { fontSize: 12, fontWeight: '700', color: theme.textSecondary },
   fieldInput: {
     backgroundColor: theme.surfaceElevated, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11,
-    fontSize: 15, borderWidth: 1, borderColor: theme.surfaceBorder,
+    fontSize: 15, borderWidth: 1, borderColor: theme.surfaceBorder, color: theme.textPrimary
   },
   rowFields: { flexDirection: 'row', gap: 12 },
   saveBtn: {

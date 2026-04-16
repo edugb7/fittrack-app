@@ -3,12 +3,12 @@ import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
   ScrollView, Alert, Keyboard,
 } from 'react-native';
-import MapView, { Polyline, Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import Map, { Polyline, Marker } from '../components/Map';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
-import { getCurrentLocation } from '../services/gpsService';
+import { getCurrentLocation } from '../services/gps/gps.native';
 import { createRoute, getMyRoutes, getNearbyRoutes, deleteRoute } from '../services/dataService';
 import { formatDistance } from '../utils/format';
 import { ACTIVITIES_LIST } from '../theme/colors';
@@ -111,32 +111,12 @@ export default function RouteMapScreen({ route: navRoute }) {
   return (
     <View style={s.container}>
       {/* MAP */}
-      <MapView
+      <Map
         ref={mapRef}
         style={s.map}
-        provider={PROVIDER_DEFAULT}
         initialRegion={mapRegion}
-        showsUserLocation
         onPress={handleMapPress}
-      >
-        {/* Activity route (from detail) */}
-        {activityCoords?.length > 1 && (
-          <Polyline coordinates={activityCoords} strokeWidth={5} strokeColor={theme.primary} />
-        )}
-        {/* Route being drawn */}
-        {drawingPoints.length > 1 && (
-          <Polyline coordinates={drawingPoints} strokeWidth={4} strokeColor={theme.accent} strokeDashArray={[8, 4]} />
-        )}
-        {drawingPoints.map((p, i) => (
-          <Marker key={i} coordinate={p}>
-            <View style={[s.dot, { backgroundColor: i === 0 ? theme.success : i === drawingPoints.length - 1 ? theme.accent : theme.primary }]} />
-          </Marker>
-        ))}
-        {/* Selected route */}
-        {displayCoords?.length > 1 && (
-          <Polyline coordinates={displayCoords} strokeWidth={5} strokeColor={theme.secondary} />
-        )}
-      </MapView>
+      />
 
       {/* Top back button */}
       <TouchableOpacity style={[s.backBtn, { top: insets.top + 12 }]} onPress={() => navigation.goBack()}>
@@ -235,7 +215,6 @@ export default function RouteMapScreen({ route: navRoute }) {
               placeholderTextColor={theme.textMuted}
               value={routeName}
               onChangeText={setRouteName}
-              color={theme.textPrimary}
             />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {ACTIVITIES_LIST.slice(0, 5).map((a) => (

@@ -2,7 +2,12 @@
   "expo": {
     "name": "MiApp",
     "slug": "miapp",
-    "platforms": ["ios", "android"],
+    "scheme": "miapp",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "version": "1.0.0",
     "ios": {
       "bundleIdentifier": "com.tuempresa.miapp",
@@ -10,6 +15,12 @@
         "NSHealthShareUsageDescription": "Necesitamos acceder a tus datos de Salud para registrar actividades",
         "NSHealthUpdateUsageDescription": "Necesitamos actualizar tus datos de Salud para registrar actividades"
       }
+    },
+    "extra": {
+      "mapboxToken": "TU_TOKEN_AQUI"
+    },
+    "android": {
+      "package": "com.tuempresa.miapp"
     }
   }
 }

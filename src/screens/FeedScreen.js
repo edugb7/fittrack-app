@@ -240,7 +240,6 @@ export default function FeedScreen() {
                 placeholderTextColor={theme.textMuted}
                 value={commentText}
                 onChangeText={setCommentText}
-                color={theme.textPrimary}
                 multiline
               />
               <TouchableOpacity

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import MapView, { Polyline, Marker } from 'react-native-maps';
+import Map, { Polyline, Marker } from '../components/Map';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeStore } from '../store/useThemeStore';
@@ -81,19 +81,7 @@ export default function ActivityDetailScreen({ route, navigation }) {
       {/* Map */}
       {hasRoute && (
         <View style={s.mapWrap}>
-          <MapView style={s.map} initialRegion={region} scrollEnabled={false} zoomEnabled={false}>
-            <Polyline coordinates={routeCoords} strokeWidth={4} strokeColor={color} />
-            <Marker coordinate={routeCoords[0]}>
-              <View style={[s.markerStart, { backgroundColor: color }]}>
-                <Ionicons name="play" size={10} color="#fff" />
-              </View>
-            </Marker>
-            <Marker coordinate={routeCoords[routeCoords.length - 1]}>
-              <View style={[s.markerEnd, { backgroundColor: theme.success }]}>
-                <Ionicons name="flag" size={10} color="#fff" />
-              </View>
-            </Marker>
-          </MapView>
+          <Map style={s.map} initialRegion={region}/>
           <TouchableOpacity
             style={s.expandBtn}
             onPress={() => navigation.navigate('RouteMap', { activity })}
