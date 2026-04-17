@@ -1,14 +1,67 @@
-import React, { useState, useEffect } from 'react';
+/**
+ * RUTA: src/screens/SettingsScreen.js
+ * REEMPLAZA el archivo existente.
+ *
+ * BUGS CORREGIDOS:
+ *  - color={theme.textPrimary} como prop JSX en TextInput → movido a style
+ *  - setProfile re-renderizaba todo en cada letra → componente ProfileField con estado local
+ *
+ * NUEVAS FUNCIONALIDADES:
+ *  - Sección Spotify: conectar/desconectar
+ *  - Sección Apple Salud / Apple Watch
+ *  - Sección Social: abrir Instagram y YouTube de la app
+ *  - Links de privacidad y soporte
+ */
+import React, { useState, useEffect, useCallback, memo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Switch, Alert,
+  TextInput, Switch, Alert, Linking,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
-import { useThemeStore } from '../store/useThemeStore';
+import { Ionicons }           from '@expo/vector-icons';
+import { useSafeAreaInsets }  from 'react-native-safe-area-context';
+import { useNavigation }      from '@react-navigation/native';
+import { useThemeStore }      from '../store/useThemeStore';
 import { updateMyProfile, getMyProfile } from '../services/dataService';
 import { initHealthKit, isHealthKitAvailable } from '../services/health/health.native';
+import { getSpotifyStatus, connectSpotify, disconnectSpotify } from '../music/spotify/spotifyService';
+
+// ── Campo de perfil con estado local (evita re-render del padre en cada letra) ─
+
+const ProfileField = memo(function ProfileField({
+  label, initialValue, onCommit, keyboard, unit, theme,
+}) {
+  const [val, setVal] = useState(initialValue ?? '');
+  return (
+    <View style={{ gap: 5 }}>
+      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
+        {label}{unit ? ` (${unit})` : ''}
+      </Text>
+      <TextInput
+        style={{
+          backgroundColor: theme.surfaceElevated,
+          borderRadius: 10,
+          paddingHorizontal: 12,
+          paddingVertical: 11,
+          fontSize: 15,
+          borderWidth: 1,
+          borderColor: theme.surfaceBorder,
+          // FIXED: color en style, no como prop
+          color: theme.textPrimary,
+        }}
+        placeholder={label}
+        placeholderTextColor={theme.textMuted}
+        defaultValue={val}
+        onChangeText={setVal}
+        onBlur={() => onCommit(val)}
+        keyboardType={keyboard || 'default'}
+        autoCorrect={false}
+        returnKeyType="done"
+      />
+    </View>
+  );
+});
+
+// ── Pantalla principal ────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
   const theme      = useThemeStore((s) => s.theme);
@@ -16,70 +69,118 @@ export default function SettingsScreen() {
   const toggleTheme = useThemeStore((s) => s.toggleTheme);
   const insets     = useSafeAreaInsets();
   const navigation = useNavigation();
+  const s          = makeStyles(theme);
 
-  const [profile, setProfile] = useState({ name: '', bio: '', city: '', weight: '', height: '' });
-  const [saving, setSaving]   = useState(false);
-  const [hkEnabled, setHkEnabled] = useState(false);
-  const s = makeStyles(theme);
+  const [profile,    setProfile]    = useState(null);
+  const [saving,     setSaving]     = useState(false);
+  const [hkEnabled,  setHkEnabled]  = useState(false);
+  const [spotifyConnected, setSpotifyConn]  = useState(false);
+  const [spotifyUser,      setSpotifyUser]  = useState('');
+  const [pendingProfile, setPending]        = useState({});
 
   useEffect(() => {
-    getMyProfile().then((p) => {
-      if (p) setProfile({
-        name:   p.name || '',
-        bio:    p.bio  || '',
-        city:   p.city || '',
-        weight: p.weight ? String(p.weight) : '',
-        height: p.height ? String(p.height) : '',
-      });
-    }).catch(() => {});
+    // Cargar perfil
+    getMyProfile()
+      .then((p) => { if (p) setProfile(p); })
+      .catch(() => {});
+
+    // Cargar estado Spotify
+    getSpotifyStatus()
+      .then((s) => { setSpotifyConn(s.connected); setSpotifyUser(s.spotifyUserId || ''); })
+      .catch(() => {});
+  }, []);
+
+  const handleFieldCommit = useCallback((field, value) => {
+    setPending((prev) => ({ ...prev, [field]: value }));
   }, []);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await updateMyProfile({
-        name:   profile.name || undefined,
-        bio:    profile.bio  || undefined,
-        city:   profile.city || undefined,
-        weight: profile.weight ? parseFloat(profile.weight) : undefined,
-        height: profile.height ? parseFloat(profile.height) : undefined,
-      });
-      Alert.alert('¡Guardado!', 'Perfil actualizado correctamente');
+      const payload = {
+        name:   pendingProfile.name   || profile?.name   || undefined,
+        bio:    pendingProfile.bio    || profile?.bio    || undefined,
+        city:   pendingProfile.city   || profile?.city   || undefined,
+        weight: pendingProfile.weight != null ? parseFloat(pendingProfile.weight) : undefined,
+        height: pendingProfile.height != null ? parseFloat(pendingProfile.height) : undefined,
+      };
+      await updateMyProfile(payload);
+      Alert.alert('✅ Guardado', 'Perfil actualizado correctamente');
     } catch {
       Alert.alert('Error', 'No se pudo actualizar el perfil');
-    } finally { setSaving(false); }
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const connectHealthKit = async () => {
+  const handleHealthKit = async () => {
     if (!isHealthKitAvailable()) {
-      Alert.alert('No disponible', 'Apple Salud solo está disponible en iPhone.');
+      Alert.alert(
+        'No disponible',
+        'Apple Salud solo está disponible en iPhone con EAS Build.\n\nEn Expo Go no funciona.'
+      );
       return;
     }
     try {
       await initHealthKit();
       setHkEnabled(true);
-      Alert.alert('Conectado ✓', 'FitTrack está sincronizado con Apple Salud.\nTus actividades se guardarán automáticamente y podrás sincronizarlas con Apple Watch.');
+      Alert.alert(
+        '❤️ Conectado',
+        'FitTrack está sincronizado con Apple Salud.\n\n• Tus actividades se guardarán automáticamente\n• Podrás sincronizarlas con Apple Watch'
+      );
     } catch {
-      Alert.alert('Error', 'No se pudo conectar con Apple Salud');
+      Alert.alert('Error', 'No se pudo conectar con Apple Salud. Comprueba los permisos en Ajustes > Salud.');
     }
   };
 
-  const Field = ({ label, field, placeholder, keyboard, unit }) => (
-    <View style={s.fieldWrap}>
-      <Text style={s.fieldLabel}>{label}{unit ? ` (${unit})` : ''}</Text>
-      <TextInput
-        style={s.fieldInput}
-        placeholder={placeholder || label}
-        placeholderTextColor={theme.textMuted}
-        value={profile[field]}
-        onChangeText={(v) => setProfile((p) => ({ ...p, [field]: v }))}
-        keyboardType={keyboard || 'default'}autoCorrect={false}
-      />
-    </View>
-  );
+  const handleSpotifyConnect = async () => {
+    try {
+      await connectSpotify();
+      // El callback del OAuth actualizará el estado; refrescamos después de volver
+      setTimeout(async () => {
+        try {
+          const st = await getSpotifyStatus();
+          setSpotifyConn(st.connected);
+          setSpotifyUser(st.spotifyUserId || '');
+        } catch {}
+      }, 3000);
+    } catch (e) {
+      Alert.alert('Error', e?.message || 'No se pudo conectar con Spotify');
+    }
+  };
+
+  const handleSpotifyDisconnect = () => {
+    Alert.alert(
+      'Desconectar Spotify',
+      '¿Quieres desconectar tu cuenta de Spotify?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Desconectar', style: 'destructive',
+          onPress: async () => {
+            try {
+              await disconnectSpotify();
+              setSpotifyConn(false);
+              setSpotifyUser('');
+            } catch {}
+          },
+        },
+      ]
+    );
+  };
+
+  const openURL = (url) => {
+    Linking.openURL(url).catch(() =>
+      Alert.alert('Error', 'No se pudo abrir el enlace')
+    );
+  };
 
   return (
-    <ScrollView style={[s.container, { paddingTop: insets.top }]} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={[s.container, { paddingTop: insets.top }]}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    >
       {/* Header */}
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()}>
@@ -89,16 +190,16 @@ export default function SettingsScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      {/* Appearance */}
-      <View style={s.section}>
-        <Text style={s.sectionTitle}>Apariencia</Text>
-        <View style={s.settingRow}>
-          <View style={[s.settingIcon, { backgroundColor: theme.primary + '20' }]}>
+      {/* ── Apariencia ─────────────────────────────────────────────────────── */}
+      <Text style={s.sectionTitle}>Apariencia</Text>
+      <View style={s.card}>
+        <View style={s.row}>
+          <View style={[s.rowIcon, { backgroundColor: theme.primary + '20' }]}>
             <Ionicons name={isDark ? 'moon' : 'sunny'} size={20} color={theme.primary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={s.settingLabel}>{isDark ? 'Tema oscuro' : 'Tema claro'}</Text>
-            <Text style={s.settingSub}>Cambia el aspecto de la app</Text>
+            <Text style={s.rowLabel}>{isDark ? 'Tema oscuro' : 'Tema claro'}</Text>
+            <Text style={s.rowSub}>Cambia el aspecto de la app</Text>
           </View>
           <Switch
             value={isDark}
@@ -109,116 +210,166 @@ export default function SettingsScreen() {
         </View>
       </View>
 
-      {/* HealthKit */}
-      <View style={s.section}>
-        <Text style={s.sectionTitle}>Apple Salud</Text>
-        <View style={s.hkCard}>
-          <View style={s.hkHeader}>
-            <View style={[s.settingIcon, { backgroundColor: '#FF3B3B20' }]}>
-              <Ionicons name="heart" size={22} color="#FF3B3B" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.settingLabel}>Integración con Salud</Text>
-              <Text style={s.settingSub}>Sincroniza con Apple Watch y iPhone</Text>
-            </View>
-            {hkEnabled && <Ionicons name="checkmark-circle" size={22} color={theme.success} />}
+      {/* ── Apple Salud & Watch ─────────────────────────────────────────────── */}
+      <Text style={s.sectionTitle}>Apple Salud & Watch</Text>
+      <View style={s.card}>
+        <View style={s.row}>
+          <View style={[s.rowIcon, { backgroundColor: '#FF3B3B20' }]}>
+            <Ionicons name="heart" size={20} color="#FF3B3B" />
           </View>
-          <Text style={s.hkInfo}>
-            Al conectar, FitTrack guardará tus entrenamientos en la app Salud de iOS. Esto permite que Apple Watch muestre tus estadísticas en tiempo real.
+          <View style={{ flex: 1 }}>
+            <Text style={s.rowLabel}>Apple Salud</Text>
+            <Text style={s.rowSub}>
+              {hkEnabled ? 'Conectado — sincroniza con Apple Watch' : 'Sincroniza actividades e historial'}
+            </Text>
+          </View>
+          {hkEnabled && <Ionicons name="checkmark-circle" size={22} color={theme.success} />}
+        </View>
+        <Text style={[s.infoText, { marginTop: 8 }]}>
+          Al conectar, tus entrenamientos se guardarán en la app Salud y serán visibles en Apple Watch automáticamente.
+        </Text>
+        <TouchableOpacity
+          style={[s.actionBtn, { backgroundColor: '#FF3B3B' }]}
+          onPress={handleHealthKit}
+        >
+          <Ionicons name="heart-outline" size={18} color="#fff" />
+          <Text style={s.actionBtnText}>
+            {hkEnabled ? 'Reconectar Apple Salud' : 'Conectar Apple Salud'}
           </Text>
-          <TouchableOpacity style={s.hkBtn} onPress={connectHealthKit} activeOpacity={0.85}>
-            <Ionicons name="heart-outline" size={18} color="#fff" />
-            <Text style={s.hkBtnText}>{hkEnabled ? 'Reconectar Salud' : 'Conectar con Apple Salud'}</Text>
-          </TouchableOpacity>
-        </View>
+        </TouchableOpacity>
       </View>
 
-      {/* Profile */}
-      <View style={s.section}>
-        <Text style={s.sectionTitle}>Perfil</Text>
-        <View style={s.formCard}>
-          <Field label="Nombre" field="name" />
-          <Field label="Bio" field="bio" placeholder="Cuéntanos algo sobre ti" />
-          <Field label="Ciudad" field="city" />
-          <View style={s.rowFields}>
-            <View style={{ flex: 1 }}>
-              <Field label="Peso" field="weight" keyboard="decimal-pad" unit="kg" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Field label="Altura" field="height" keyboard="decimal-pad" unit="cm" />
-            </View>
+      {/* ── Spotify ─────────────────────────────────────────────────────────── */}
+      <Text style={s.sectionTitle}>Música</Text>
+      <View style={s.card}>
+        <View style={s.row}>
+          <View style={[s.rowIcon, { backgroundColor: '#1DB95420' }]}>
+            <Ionicons name="musical-notes" size={20} color="#1DB954" />
           </View>
-          <TouchableOpacity style={s.saveBtn} onPress={handleSave} disabled={saving} activeOpacity={0.85}>
-            <Ionicons name="checkmark-circle-outline" size={20} color="#fff" />
-            <Text style={s.saveBtnText}>{saving ? 'Guardando...' : 'Guardar cambios'}</Text>
-          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={s.rowLabel}>Spotify</Text>
+            <Text style={s.rowSub}>
+              {spotifyConnected
+                ? `Conectado${spotifyUser ? ` como ${spotifyUser}` : ''}`
+                : 'Escucha música mientras entrenas'}
+            </Text>
+          </View>
+          {spotifyConnected && <Ionicons name="checkmark-circle" size={22} color="#1DB954" />}
         </View>
+        <Text style={s.infoText}>
+          Conecta tu cuenta de Spotify para seleccionar canciones y playlists durante tus actividades.
+        </Text>
+        <TouchableOpacity
+          style={[s.actionBtn, { backgroundColor: spotifyConnected ? theme.error : '#1DB954' }]}
+          onPress={spotifyConnected ? handleSpotifyDisconnect : handleSpotifyConnect}
+        >
+          <Ionicons name={spotifyConnected ? 'unlink-outline' : 'musical-notes-outline'} size={18} color="#fff" />
+          <Text style={s.actionBtnText}>
+            {spotifyConnected ? 'Desconectar Spotify' : 'Conectar con Spotify'}
+          </Text>
+        </TouchableOpacity>
       </View>
 
-      {/* About */}
-      <View style={[s.section, { marginBottom: 40 }]}>
-        <Text style={s.sectionTitle}>Acerca de</Text>
-        <View style={s.aboutCard}>
-          {[
-            { icon: 'code-slash-outline', label: 'Versión', value: '1.0.0' },
-            { icon: 'server-outline',     label: 'Backend',  value: 'Spring Boot 3.2' },
-            { icon: 'shield-checkmark-outline', label: 'Seguridad', value: 'JWT + BCrypt' },
-          ].map((item) => (
-            <View key={item.label} style={s.aboutRow}>
-              <Ionicons name={item.icon} size={18} color={theme.textSecondary} />
-              <Text style={s.aboutLabel}>{item.label}</Text>
-              <Text style={s.aboutValue}>{item.value}</Text>
+      {/* ── Social ──────────────────────────────────────────────────────────── */}
+      <Text style={s.sectionTitle}>Redes sociales</Text>
+      <View style={s.card}>
+        {[
+          {
+            icon:  'logo-instagram',
+            label: 'Instagram',
+            sub:   '@fittrack.app',
+            color: '#E1306C',
+            url:   'https://www.instagram.com/',
+          },
+          {
+            icon:  'logo-youtube',
+            label: 'YouTube',
+            sub:   'Tutoriales y entrenamientos',
+            color: '#FF0000',
+            url:   'https://www.youtube.com/',
+          },
+        ].map((item) => (
+          <TouchableOpacity
+            key={item.label}
+            style={[s.row, { paddingVertical: 12 }]}
+            onPress={() => openURL(item.url)}
+          >
+            <View style={[s.rowIcon, { backgroundColor: item.color + '20' }]}>
+              <Ionicons name={item.icon} size={20} color={item.color} />
             </View>
-          ))}
-        </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.rowLabel}>{item.label}</Text>
+              <Text style={s.rowSub}>{item.sub}</Text>
+            </View>
+            <Ionicons name="open-outline" size={18} color={theme.textMuted} />
+          </TouchableOpacity>
+        ))}
       </View>
+
+      {/* ── Perfil ──────────────────────────────────────────────────────────── */}
+      <Text style={s.sectionTitle}>Perfil</Text>
+      <View style={[s.card, { gap: 12 }]}>
+        <ProfileField theme={theme} label="Nombre"  initialValue={profile?.name}   onCommit={(v) => handleFieldCommit('name', v)} />
+        <ProfileField theme={theme} label="Bio"     initialValue={profile?.bio}    onCommit={(v) => handleFieldCommit('bio', v)} />
+        <ProfileField theme={theme} label="Ciudad"  initialValue={profile?.city}   onCommit={(v) => handleFieldCommit('city', v)} />
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <ProfileField theme={theme} label="Peso"   unit="kg" keyboard="decimal-pad" initialValue={profile?.weight ? String(profile.weight) : ''} onCommit={(v) => handleFieldCommit('weight', v)} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <ProfileField theme={theme} label="Altura" unit="cm" keyboard="decimal-pad" initialValue={profile?.height ? String(profile.height) : ''} onCommit={(v) => handleFieldCommit('height', v)} />
+          </View>
+        </View>
+
+        <TouchableOpacity
+          style={[s.actionBtn, { backgroundColor: theme.primary, marginTop: 4 }]}
+          onPress={handleSave}
+          disabled={saving}
+        >
+          <Ionicons name="checkmark-circle-outline" size={20} color="#fff" />
+          <Text style={s.actionBtnText}>{saving ? 'Guardando...' : 'Guardar cambios'}</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* ── Soporte ─────────────────────────────────────────────────────────── */}
+      <Text style={s.sectionTitle}>Soporte</Text>
+      <View style={s.card}>
+        {[
+          { icon: 'shield-checkmark-outline', label: 'Política de privacidad', url: 'https://example.com/privacy' },
+          { icon: 'document-text-outline',    label: 'Términos de uso',        url: 'https://example.com/terms' },
+          { icon: 'mail-outline',             label: 'Contactar soporte',      url: 'mailto:soporte@fittrack.app' },
+        ].map((item) => (
+          <TouchableOpacity key={item.label} style={[s.row, { paddingVertical: 12 }]}
+            onPress={() => openURL(item.url)}>
+            <Ionicons name={item.icon} size={20} color={theme.textSecondary} style={{ marginRight: 12 }} />
+            <Text style={[s.rowLabel, { flex: 1 }]}>{item.label}</Text>
+            <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <Text style={[s.version, { marginBottom: insets.bottom + 24 }]}>
+        FitTrack v1.0.0
+      </Text>
     </ScrollView>
   );
 }
 
+// ── Estilos ───────────────────────────────────────────────────────────────────
+
 const makeStyles = (theme) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.background },
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingBottom: 16,
-  },
-  backBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center' },
-  title:   { fontSize: 22, fontWeight: '900', color: theme.textPrimary },
-
-  section:      { marginHorizontal: 20, marginBottom: 24 },
-  sectionTitle: { fontSize: 15, fontWeight: '800', color: theme.textSecondary, marginBottom: 12, textTransform: 'uppercase', letterSpacing: 0.5 },
-
-  settingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: theme.surfaceBorder },
-  settingIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  settingLabel: { fontSize: 15, fontWeight: '600', color: theme.textPrimary },
-  settingSub:   { fontSize: 12, color: theme.textSecondary, marginTop: 1 },
-
-  hkCard: { backgroundColor: theme.surface, borderRadius: 16, padding: 16, gap: 12, borderWidth: 1, borderColor: theme.surfaceBorder },
-  hkHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  hkInfo: { fontSize: 13, color: theme.textSecondary, lineHeight: 19 },
-  hkBtn: {
-    backgroundColor: '#FF3B3B', borderRadius: 12, paddingVertical: 12,
-    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8,
-  },
-  hkBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
-
-  formCard: { backgroundColor: theme.surface, borderRadius: 16, padding: 16, gap: 12, borderWidth: 1, borderColor: theme.surfaceBorder },
-  fieldWrap: { gap: 5 },
-  fieldLabel: { fontSize: 12, fontWeight: '700', color: theme.textSecondary },
-  fieldInput: {
-    backgroundColor: theme.surfaceElevated, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11,
-    fontSize: 15, borderWidth: 1, borderColor: theme.surfaceBorder, color: theme.textPrimary
-  },
-  rowFields: { flexDirection: 'row', gap: 12 },
-  saveBtn: {
-    backgroundColor: theme.primary, borderRadius: 12, paddingVertical: 14,
-    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 4,
-    shadowColor: theme.primary, shadowOpacity: 0.3, shadowRadius: 8, elevation: 4,
-  },
-  saveBtnText: { color: '#fff', fontWeight: '800', fontSize: 15 },
-
-  aboutCard: { backgroundColor: theme.surface, borderRadius: 14, padding: 14, gap: 12, borderWidth: 1, borderColor: theme.surfaceBorder },
-  aboutRow:  { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  aboutLabel:{ flex: 1, fontSize: 14, color: theme.textSecondary },
-  aboutValue:{ fontSize: 14, fontWeight: '700', color: theme.textPrimary },
+  container:    { flex: 1, backgroundColor: theme.background },
+  header:       { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 16 },
+  backBtn:      { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center' },
+  title:        { flex: 1, fontSize: 22, fontWeight: '900', color: theme.textPrimary, textAlign: 'center' },
+  sectionTitle: { fontSize: 12, fontWeight: '800', color: theme.textSecondary, marginLeft: 20, marginBottom: 8, marginTop: 18, textTransform: 'uppercase', letterSpacing: 0.5 },
+  card:         { marginHorizontal: 16, backgroundColor: theme.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: theme.surfaceBorder },
+  row:          { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rowIcon:      { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  rowLabel:     { fontSize: 15, fontWeight: '600', color: theme.textPrimary },
+  rowSub:       { fontSize: 12, color: theme.textSecondary, marginTop: 1 },
+  infoText:     { fontSize: 13, color: theme.textSecondary, lineHeight: 19, marginTop: 4 },
+  actionBtn:    { borderRadius: 12, paddingVertical: 13, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 12 },
+  actionBtnText:{ color: '#fff', fontWeight: '700', fontSize: 14 },
+  version:      { textAlign: 'center', color: theme.textMuted, fontSize: 12, marginTop: 20 },
 });

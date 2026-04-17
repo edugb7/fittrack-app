@@ -1,8 +1,8 @@
 /**
- * spotifyService.js — FIXED
- * Import corregido: usa la instancia api del proyecto.
+ * RUTA: src/music/spotify/spotifyService.js
+ * REEMPLAZA el archivo existente.
  */
-import { api } from '../../services/api';
+import { api }     from '../../services/api';
 import { Linking } from 'react-native';
 
 export const getSpotifyStatus = async () => {
@@ -36,5 +36,7 @@ export const getCurrentTrack = async () => {
     const res = await api.get('/spotify/current-track');
     if (res.status === 204) return null;
     return res.data;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 };

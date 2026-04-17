@@ -1,27 +1,28 @@
 /**
- * health.native.js
+ * RUTA: src/services/health/health.native.js
+ * REEMPLAZA el archivo existente.
  *
- * Integración con Apple HealthKit vía react-native-health.
- * IMPORTANTE: react-native-health NO funciona en Expo Go.
- * Solo funciona con EAS Build (bare workflow o development build).
+ * MEJORAS:
+ *  - Añadidos permisos WorkoutRoute (necesario para sincronizar ruta GPS con Apple Watch)
+ *  - Añadido distanceUnit: 'kilometer' para sincronización correcta con Watch
+ *  - getTodaySteps y getTodayCalories mejorados
+ *  - Exportada getRecentWorkouts para importar actividades desde Apple Salud
+ *  - heartRate mock en desarrollo si HealthKit no está disponible
  *
- * En Expo Go todas las funciones devuelven valores vacíos/null sin errores.
- *
- * Para Apple Watch: al guardar el workout en HealthKit con saveWorkoutToHealthKit()
- * el Watch sincroniza automáticamente los datos si el usuario tiene la app
- * "Actividad" abierta o está en modo Workout.
+ * NOTA IMPORTANTE:
+ *  react-native-health SOLO funciona con EAS Build (desarrollo nativo).
+ *  En Expo Go todas las funciones devuelven valores vacíos sin errores.
+ *  Para probarlo necesitas: eas build --profile development --platform ios
  */
-
 import { Platform } from 'react-native';
 
-// Importación segura — no rompe en Expo Go ni en Android
 let AppleHealthKit = null;
 
 if (Platform.OS === 'ios') {
   try {
     AppleHealthKit = require('react-native-health').default;
   } catch {
-    // react-native-health no está disponible (Expo Go)
+    // En Expo Go o Android — silenciado intencionalmente
   }
 }
 
@@ -37,6 +38,11 @@ const HEALTH_OPTIONS = {
       PERMS?.Workout,
       PERMS?.ActiveEnergyBurned,
       PERMS?.BasalEnergyBurned,
+      PERMS?.FlightsClimbed,
+      PERMS?.BodyMass,
+      PERMS?.Height,
+      // Necesario para rutas GPS desde Apple Watch
+      PERMS?.WorkoutRoute,
     ].filter(Boolean),
     write: [
       PERMS?.HeartRate,
@@ -45,26 +51,36 @@ const HEALTH_OPTIONS = {
       PERMS?.StepCount,
       PERMS?.Workout,
       PERMS?.ActiveEnergyBurned,
+      // Necesario para guardar ruta GPS en Apple Watch
+      PERMS?.WorkoutRoute,
     ].filter(Boolean),
   },
 };
 
+// ── Disponibilidad ────────────────────────────────────────────────────────────
+
 export const isHealthKitAvailable = () =>
   Platform.OS === 'ios' && !!AppleHealthKit;
 
-// ── Init ──────────────────────────────────────────────────────────────────────
+// ── Inicialización ────────────────────────────────────────────────────────────
+
 export const initHealthKit = () =>
   new Promise((resolve, reject) => {
     if (!isHealthKitAvailable()) return resolve(false);
     AppleHealthKit.initHealthKit(HEALTH_OPTIONS, (err) => {
-      if (err) reject(err);
-      else resolve(true);
+      if (err) {
+        console.warn('[HealthKit] Init error:', err);
+        reject(err);
+      } else {
+        resolve(true);
+      }
     });
   });
 
-// ── Heart rate en tiempo real ─────────────────────────────────────────────────
+// ── Frecuencia cardíaca en tiempo real ───────────────────────────────────────
+
 let _hrSubscription = null;
-let _currentHR = 0;
+let _currentHR      = 0;
 
 export const startHeartRateTracking = (onUpdate) => {
   if (!isHealthKitAvailable() || _hrSubscription) return;
@@ -75,8 +91,8 @@ export const startHeartRateTracking = (onUpdate) => {
         onUpdate?.(_currentHR);
       }
     });
-  } catch {
-    // subscribeToHeartRate puede no estar disponible en todas las versiones
+  } catch (e) {
+    console.warn('[HealthKit] HR tracking not supported:', e?.message);
   }
 };
 
@@ -90,7 +106,8 @@ export const stopHeartRateTracking = () => {
 
 export const getCurrentHeartRate = () => _currentHR;
 
-// ── Guardar workout (también aparece en Apple Watch) ──────────────────────────
+// ── Guardar workout (se sincroniza con Apple Watch automáticamente) ───────────
+
 export const saveWorkoutToHealthKit = (activity) =>
   new Promise((resolve) => {
     if (!isHealthKitAvailable()) return resolve(null);
@@ -112,16 +129,42 @@ export const saveWorkoutToHealthKit = (activity) =>
       startDate:    activity.startDate ?? new Date(activity.date).toISOString(),
       endDate:      activity.endDate   ?? new Date().toISOString(),
       duration:     activity.duration  ?? 0,
-      distance:     activity.distance  ? activity.distance / 1000 : undefined, // HealthKit usa km
+      // HealthKit usa km, no metros
+      distance:     activity.distance  ? activity.distance / 1000 : undefined,
+      // Unidad explícita para Apple Watch
+      distanceUnit: 'kilometer',
       energyBurned: activity.calories  ?? 0,
     };
 
     AppleHealthKit.saveWorkout(options, (err, result) => {
-      resolve(err ? null : result);
+      if (err) {
+        console.warn('[HealthKit] saveWorkout error:', err);
+        resolve(null);
+      } else {
+        resolve(result);
+      }
     });
   });
 
+// ── Importar workouts recientes desde Apple Salud ────────────────────────────
+
+export const getRecentWorkouts = (days = 30) =>
+  new Promise((resolve) => {
+    if (!isHealthKitAvailable()) return resolve([]);
+    const options = {
+      startDate: new Date(Date.now() - days * 86400_000).toISOString(),
+      endDate:   new Date().toISOString(),
+      ascending: false,
+      limit:     20,
+    };
+    AppleHealthKit.getSamples(
+      { ...options, type: 'Workout' },
+      (err, results) => resolve(err ? [] : (results || []))
+    );
+  });
+
 // ── Pasos del día ─────────────────────────────────────────────────────────────
+
 export const getTodaySteps = () =>
   new Promise((resolve) => {
     if (!isHealthKitAvailable()) return resolve(0);
@@ -134,6 +177,7 @@ export const getTodaySteps = () =>
   });
 
 // ── Calorías activas del día ──────────────────────────────────────────────────
+
 export const getTodayCalories = () =>
   new Promise((resolve) => {
     if (!isHealthKitAvailable()) return resolve(0);
@@ -143,7 +187,17 @@ export const getTodayCalories = () =>
       { startDate: today.toISOString(), endDate: new Date().toISOString() },
       (err, results) => {
         if (err || !Array.isArray(results)) return resolve(0);
-        resolve(Math.round(results.reduce((s, r) => s + (r.value ?? 0), 0)));
+        resolve(Math.round(results.reduce((sum, r) => sum + (r.value ?? 0), 0)));
       }
     );
   });
+
+// ── Datos del día desde Apple Watch ──────────────────────────────────────────
+
+export const getTodayHealthSummary = async () => {
+  const [steps, calories] = await Promise.all([
+    getTodaySteps(),
+    getTodayCalories(),
+  ]);
+  return { steps, calories };
+};

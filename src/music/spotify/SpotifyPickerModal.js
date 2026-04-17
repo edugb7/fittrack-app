@@ -1,35 +1,32 @@
 /**
- * SpotifyPickerModal.js — FIXED
- * - Corregido import de spotifyService (era 'spotifyService', faltaba la ruta relativa)
- * - Integrado con PlayerContext para reproducción real
- * - Pasa source:'spotify' al meta del player
+ * RUTA: src/music/spotify/SpotifyPickerModal.js
+ * REEMPLAZA el archivo existente.
  */
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, Modal, TouchableOpacity,
   FlatList, TextInput, ActivityIndicator, Image,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons }      from '@expo/vector-icons';
 import { useThemeStore } from '../../store/useThemeStore';
-import { usePlayer } from '../PlayerContext';
+import { usePlayer }     from '../PlayerContext';
 import {
-  getSpotifyStatus,
-  connectSpotify,
-  getPlaylists,
-  searchTracks,
+  getSpotifyStatus, connectSpotify, getPlaylists, searchTracks,
 } from './spotifyService';
 
-export default function SpotifyPickerModal({ visible, onClose, onSelectTrack, onSelectPlaylist }) {
-  const theme  = useThemeStore((s) => s.theme);
+export default function SpotifyPickerModal({
+  visible, onClose, onSelectTrack, onSelectPlaylist,
+}) {
+  const theme    = useThemeStore((s) => s.theme);
   const { play } = usePlayer();
-  const s = makeStyles(theme);
+  const s        = makeStyles(theme);
 
-  const [tab, setTab]               = useState('playlists');
-  const [connected, setConnected]   = useState(false);
-  const [loading, setLoading]       = useState(false);
-  const [playlists, setPlaylists]   = useState([]);
-  const [searchQuery, setSearch]    = useState('');
-  const [tracks, setTracks]         = useState([]);
+  const [tab,           setTab]           = useState('playlists');
+  const [connected,     setConnected]     = useState(false);
+  const [loading,       setLoading]       = useState(false);
+  const [playlists,     setPlaylists]     = useState([]);
+  const [searchQuery,   setSearch]        = useState('');
+  const [tracks,        setTracks]        = useState([]);
   const [searchLoading, setSearchLoading] = useState(false);
 
   useEffect(() => { if (visible) checkConnection(); }, [visible]);
@@ -40,8 +37,11 @@ export default function SpotifyPickerModal({ visible, onClose, onSelectTrack, on
       const status = await getSpotifyStatus();
       setConnected(status.connected);
       if (status.connected) loadPlaylists();
-    } catch { setConnected(false); }
-    finally { setLoading(false); }
+    } catch {
+      setConnected(false);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const loadPlaylists = async () => {
@@ -52,12 +52,15 @@ export default function SpotifyPickerModal({ visible, onClose, onSelectTrack, on
     setSearch(q);
     if (q.trim().length < 2) { setTracks([]); return; }
     setSearchLoading(true);
-    try { setTracks((await searchTracks(q.trim())) || []); }
-    catch { setTracks([]); }
-    finally { setSearchLoading(false); }
+    try {
+      setTracks((await searchTracks(q.trim())) || []);
+    } catch {
+      setTracks([]);
+    } finally {
+      setSearchLoading(false);
+    }
   };
 
-  // Al seleccionar track: reproduce preview si existe, si no abre Spotify app
   const handleTrackSelect = async (track) => {
     const meta = {
       id:     track.id,
@@ -70,13 +73,17 @@ export default function SpotifyPickerModal({ visible, onClose, onSelectTrack, on
     onClose();
   };
 
+  const spotifyGreen = theme.spotify || '#1DB954';
+
   const renderPlaylist = ({ item }) => (
     <TouchableOpacity style={s.item} onPress={() => { onSelectPlaylist?.(item); onClose(); }}>
       {item.imageUrl
         ? <Image source={{ uri: item.imageUrl }} style={s.img} />
-        : <View style={[s.imgFallback, { backgroundColor: '#1DB95430' }]}>
-            <Ionicons name="musical-notes" size={20} color="#1DB954" />
+        : (
+          <View style={[s.imgFallback, { backgroundColor: spotifyGreen + '30' }]}>
+            <Ionicons name="musical-notes" size={20} color={spotifyGreen} />
           </View>
+        )
       }
       <View style={s.itemInfo}>
         <Text style={s.itemName} numberOfLines={1}>{item.name}</Text>
@@ -90,65 +97,89 @@ export default function SpotifyPickerModal({ visible, onClose, onSelectTrack, on
     <TouchableOpacity style={s.item} onPress={() => handleTrackSelect(item)}>
       {item.albumImageUrl
         ? <Image source={{ uri: item.albumImageUrl }} style={s.img} />
-        : <View style={[s.imgFallback, { backgroundColor: '#1DB95430' }]}>
-            <Ionicons name="musical-note" size={20} color="#1DB954" />
+        : (
+          <View style={[s.imgFallback, { backgroundColor: spotifyGreen + '30' }]}>
+            <Ionicons name="musical-note" size={20} color={spotifyGreen} />
           </View>
+        )
       }
       <View style={s.itemInfo}>
         <Text style={s.itemName} numberOfLines={1}>{item.name}</Text>
-        <Text style={s.itemSub} numberOfLines={1}>{item.artistName} · {item.albumName}</Text>
+        <Text style={s.itemSub}  numberOfLines={1}>
+          {item.artistName} · {item.albumName}
+        </Text>
       </View>
-      {item.previewUrl
-        ? <Ionicons name="play-circle-outline" size={22} color="#1DB954" />
-        : <Ionicons name="open-outline"        size={18} color={theme.textMuted} />
-      }
+      <Ionicons
+        name={item.previewUrl ? 'play-circle-outline' : 'open-outline'}
+        size={22}
+        color={item.previewUrl ? spotifyGreen : theme.textMuted}
+      />
     </TouchableOpacity>
   );
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={s.overlay}>
-        <TouchableOpacity style={s.backdrop} onPress={onClose} />
+        <TouchableOpacity style={s.backdrop} activeOpacity={1} onPress={onClose} />
+
         <View style={s.sheet}>
           <View style={s.handle} />
+
           <View style={s.header}>
-            <View style={[s.logo, { backgroundColor: '#1DB95425' }]}>
-              <Ionicons name="musical-notes" size={20} color="#1DB954" />
+            <View style={[s.logo, { backgroundColor: spotifyGreen + '25' }]}>
+              <Ionicons name="musical-notes" size={20} color={spotifyGreen} />
             </View>
             <Text style={s.title}>Spotify</Text>
-            <TouchableOpacity onPress={onClose}>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Ionicons name="close" size={22} color={theme.textSecondary} />
             </TouchableOpacity>
           </View>
 
           {loading ? (
-            <View style={s.center}><ActivityIndicator color="#1DB954" size="large" /></View>
+            <View style={s.center}><ActivityIndicator color={spotifyGreen} size="large" /></View>
           ) : !connected ? (
             <View style={s.center}>
               <Ionicons name="musical-notes-outline" size={56} color={theme.textMuted} />
-              <Text style={s.connectTitle}>Conecta Spotify</Text>
-              <Text style={s.connectSub}>Vincula tu cuenta para escuchar música durante tus actividades</Text>
-              <TouchableOpacity style={s.connectBtn} onPress={async () => {
-                try { await connectSpotify(); setTimeout(() => checkConnection(), 2500); } catch {}
-              }}>
+              <Text style={s.connectTitle}>Conecta tu Spotify</Text>
+              <Text style={s.connectSub}>Escucha música mientras entrenas</Text>
+              <TouchableOpacity
+                style={[s.connectBtn, { backgroundColor: spotifyGreen }]}
+                onPress={async () => {
+                  try {
+                    await connectSpotify();
+                    setTimeout(checkConnection, 3000);
+                  } catch (e) {
+                    // Silencioso: el usuario ya verá el error en el navegador
+                  }
+                }}
+              >
                 <Ionicons name="musical-notes" size={18} color="#fff" />
                 <Text style={s.connectBtnText}>Conectar con Spotify</Text>
               </TouchableOpacity>
+              <Text style={s.hintText}>
+                Se abrirá tu navegador para autorizar la conexión
+              </Text>
             </View>
           ) : (
             <>
               <View style={s.tabs}>
-                {[{ k: 'playlists', l: 'Playlists' }, { k: 'search', l: 'Buscar' }].map(t => (
-                  <TouchableOpacity key={t.k} style={[s.tab, tab === t.k && s.tabActive]} onPress={() => setTab(t.k)}>
-                    <Text style={[s.tabText, tab === t.k && s.tabTextActive]}>{t.l}</Text>
+                {[{ k: 'playlists', l: 'Playlists' }, { k: 'search', l: 'Buscar' }].map((t) => (
+                  <TouchableOpacity key={t.k}
+                    style={[s.tab, tab === t.k && { backgroundColor: spotifyGreen }]}
+                    onPress={() => setTab(t.k)}>
+                    <Text style={[s.tabText, tab === t.k && { color: '#fff' }]}>{t.l}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
               {tab === 'playlists' ? (
-                <FlatList data={playlists} keyExtractor={i => i.id} renderItem={renderPlaylist}
+                <FlatList
+                  data={playlists}
+                  keyExtractor={(i) => i.id}
+                  renderItem={renderPlaylist}
                   contentContainerStyle={{ paddingBottom: 20 }}
-                  ListEmptyComponent={<Text style={s.empty}>Sin playlists</Text>} />
+                  ListEmptyComponent={<Text style={s.empty}>Sin playlists encontradas</Text>}
+                />
               ) : (
                 <View style={{ flex: 1 }}>
                   <View style={s.searchWrap}>
@@ -159,15 +190,23 @@ export default function SpotifyPickerModal({ visible, onClose, onSelectTrack, on
                       placeholderTextColor={theme.textMuted}
                       value={searchQuery}
                       onChangeText={handleSearch}
-                      color={theme.textPrimary}
                       autoFocus
+                      autoCorrect={false}
                     />
-                    {searchLoading && <ActivityIndicator size="small" color="#1DB954" />}
+                    {searchLoading && <ActivityIndicator size="small" color={spotifyGreen} />}
                   </View>
-                  <FlatList data={tracks} keyExtractor={i => i.id} renderItem={renderTrack}
+                  <FlatList
+                    data={tracks}
+                    keyExtractor={(i) => i.id}
+                    renderItem={renderTrack}
+                    keyboardShouldPersistTaps="handled"
                     contentContainerStyle={{ paddingBottom: 20 }}
-                    ListEmptyComponent={searchQuery.length > 1 && !searchLoading
-                      ? <Text style={s.empty}>Sin resultados</Text> : null} />
+                    ListEmptyComponent={
+                      searchQuery.length > 1 && !searchLoading
+                        ? <Text style={s.empty}>Sin resultados</Text>
+                        : null
+                    }
+                  />
                 </View>
               )}
             </>
@@ -179,30 +218,43 @@ export default function SpotifyPickerModal({ visible, onClose, onSelectTrack, on
 }
 
 const makeStyles = (theme) => StyleSheet.create({
-  overlay:  { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: '#0008' },
-  sheet:    { backgroundColor: theme.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 12, height: '75%' },
-  handle:   { width: 36, height: 4, borderRadius: 2, backgroundColor: theme.surfaceBorder, alignSelf: 'center', marginBottom: 14 },
-  header:   { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
-  logo:     { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  title:    { flex: 1, fontSize: 18, fontWeight: '800', color: theme.textPrimary },
-  center:   { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 14, paddingVertical: 30 },
+  overlay:      { flex: 1, justifyContent: 'flex-end' },
+  backdrop:     { ...StyleSheet.absoluteFillObject, backgroundColor: '#000A' },
+  sheet: {
+    backgroundColor: theme.surface,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    paddingHorizontal: 20, paddingTop: 12, height: '78%',
+    borderTopWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  handle:       { width: 36, height: 4, borderRadius: 2, backgroundColor: theme.surfaceBorder, alignSelf: 'center', marginBottom: 14 },
+  header:       { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
+  logo:         { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  title:        { flex: 1, fontSize: 18, fontWeight: '800', color: theme.textPrimary },
+  center:       { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, paddingHorizontal: 20 },
   connectTitle: { fontSize: 18, fontWeight: '800', color: theme.textPrimary },
-  connectSub:   { fontSize: 13, color: theme.textSecondary, textAlign: 'center', paddingHorizontal: 20 },
-  connectBtn:   { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1DB954', borderRadius: 24, paddingVertical: 13, paddingHorizontal: 24 },
+  connectSub:   { fontSize: 13, color: theme.textSecondary, textAlign: 'center' },
+  connectBtn:   { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 24, paddingVertical: 13, paddingHorizontal: 28, marginTop: 6 },
   connectBtnText: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  tabs:          { flexDirection: 'row', backgroundColor: theme.surfaceElevated, borderRadius: 12, padding: 4, marginBottom: 14 },
-  tab:           { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 9 },
-  tabActive:     { backgroundColor: '#1DB954' },
-  tabText:       { fontSize: 13, fontWeight: '600', color: theme.textSecondary },
-  tabTextActive: { color: '#fff' },
-  item:          { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: theme.surfaceBorder },
-  img:           { width: 48, height: 48, borderRadius: 8 },
-  imgFallback:   { width: 48, height: 48, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  itemInfo:      { flex: 1 },
-  itemName:      { fontSize: 14, fontWeight: '700', color: theme.textPrimary },
-  itemSub:       { fontSize: 12, color: theme.textSecondary, marginTop: 2 },
-  searchWrap:    { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.surfaceElevated, borderRadius: 12, paddingHorizontal: 14, marginBottom: 12, borderWidth: 1, borderColor: theme.surfaceBorder },
-  searchInput:   { flex: 1, paddingVertical: 12, fontSize: 15 },
-  empty:         { textAlign: 'center', color: theme.textMuted, paddingTop: 30, fontSize: 14 },
+  hintText:     { fontSize: 11, color: theme.textMuted, textAlign: 'center', marginTop: 4 },
+  tabs:         { flexDirection: 'row', backgroundColor: theme.surfaceElevated, borderRadius: 12, padding: 4, marginBottom: 14 },
+  tab:          { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 9 },
+  tabText:      { fontSize: 13, fontWeight: '600', color: theme.textSecondary },
+  item: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingVertical: 10, borderBottomWidth: 1,
+    borderBottomColor: theme.surfaceBorder,
+  },
+  img:         { width: 48, height: 48, borderRadius: 8 },
+  imgFallback: { width: 48, height: 48, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  itemInfo:    { flex: 1 },
+  itemName:    { fontSize: 14, fontWeight: '700', color: theme.textPrimary },
+  itemSub:     { fontSize: 12, color: theme.textSecondary, marginTop: 2 },
+  searchWrap: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: theme.surfaceElevated, borderRadius: 12,
+    paddingHorizontal: 14, marginBottom: 12,
+    borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  searchInput: { flex: 1, paddingVertical: 12, fontSize: 15, color: theme.textPrimary },
+  empty:       { textAlign: 'center', color: theme.textMuted, paddingTop: 30, fontSize: 14 },
 });

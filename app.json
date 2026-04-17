@@ -21,6 +21,9 @@
     },
     "android": {
       "package": "com.tuempresa.miapp"
-    }
+    },
+    "plugins": [
+      "expo-audio"
+    ]
   }
 }

@@ -1,57 +1,48 @@
-/**
- * api.js — FIXED
- *
- * PROBLEMA RAÍZ del 403:
- *   AsyncStorage.getItem() es ASÍNCRONO. Cuando el interceptor se ejecuta,
- *   la pantalla ya lanzó la petición. En ese instante el token todavía no se
- *   ha leído → la cabecera Authorization llega vacía → Spring Security devuelve 403.
- *
- * SOLUCIÓN:
- *   1. Al arrancar la app (initApiToken) se carga el token en una variable
- *      en memoria (tokenCache). La lectura de disco ocurre UNA sola vez.
- *   2. El interceptor usa tokenCache directamente (síncrono, sin await).
- *   3. Cuando el usuario hace login/logout se llama setApiToken/clearApiToken
- *      para mantener tokenCache actualizado sin volver a leer AsyncStorage.
- */
-
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+// ⚠️ CAMBIA ESTA IP a la de tu máquina donde corre Spring Boot
+// En Mac: ifconfig | grep "inet " | grep -v 127.0.0.1
+// En Windows: ipconfig | findstr IPv4
 export const BASE_URL = 'http://192.168.1.210:8080';
 
-// ── Token cache en memoria ────────────────────────────────────────────────────
+// ── Cache en memoria ────────────────────────────────────────────────────────
 let tokenCache = null;
+let isInitialized = false;
 
-/** Llama esto UNA VEZ en App.js antes de renderizar la navegación */
+export const hasToken = () => !!tokenCache;
+export const getTokenCache = () => tokenCache;
+export const isApiInitialized = () => isInitialized;
+
 export const initApiToken = async () => {
   try {
     const stored = await AsyncStorage.getItem('token');
-    tokenCache = (stored && stored !== 'undefined' && stored !== 'null')
+    tokenCache = stored && stored !== 'undefined' && stored !== 'null'
       ? stored.trim()
       : null;
   } catch {
     tokenCache = null;
+  } finally {
+    isInitialized = true;
   }
+  return tokenCache;
 };
 
-/** Llama esto al hacer login y al registrarse */
 export const setApiToken = (token) => {
   tokenCache = token ? token.trim() : null;
 };
 
-/** Llama esto al hacer logout */
 export const clearApiToken = () => {
   tokenCache = null;
 };
 
-// ── Instancia axios ───────────────────────────────────────────────────────────
+// ── Axios instance ──────────────────────────────────────────────────────────
 export const api = axios.create({
   baseURL: BASE_URL,
-  timeout: 15000,
-  headers: { 'Content-Type': 'application/json' },
+  timeout: 20000,
+  headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
 });
 
-// Interceptor de REQUEST — usa el cache en memoria (síncrono)
 api.interceptors.request.use((config) => {
   if (tokenCache) {
     config.headers.Authorization = `Bearer ${tokenCache}`;
@@ -59,14 +50,19 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Interceptor de RESPONSE — maneja 401
+// FIXED: NO borrar el token aquí — deja que App.js decida qué hacer
+// con un listener global. Antes esto causaba el bucle de 401.
 api.interceptors.response.use(
   (res) => res,
-  async (err) => {
-    if (err.response?.status === 401) {
-      clearApiToken();
-      await AsyncStorage.multiRemove(['token', 'user']);
-    }
-    return Promise.reject(err);
-  }
+  (err) => Promise.reject(err)
 );
+
+/**
+ * Llama esto desde App.js cuando quieras invalidar sesión manualmente.
+ * Por ejemplo en un botón de logout o tras detectar 401 repetidos.
+ */
+export const handleLogout = async (onDone) => {
+  clearApiToken();
+  await AsyncStorage.multiRemove(['token', 'user']);
+  onDone?.();
+};
