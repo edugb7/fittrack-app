@@ -1,29 +1,60 @@
 {
   "expo": {
-    "name": "MiApp",
-    "slug": "miapp",
-    "scheme": "miapp",
+    "name": "FitTrack",
+    "slug": "fittrack",
+    "scheme": "fittrack",
     "platforms": [
       "ios",
       "android",
       "web"
     ],
     "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.tuempresa.miapp",
+      "bundleIdentifier": "com.edugb7.fittrack",
+      "supportsTablet": true,
       "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Necesitamos tu ubicación para registrar actividades y rutas",
         "NSHealthShareUsageDescription": "Necesitamos acceder a tus datos de Salud para registrar actividades",
-        "NSHealthUpdateUsageDescription": "Necesitamos actualizar tus datos de Salud para registrar actividades"
+        "NSHealthUpdateUsageDescription": "Necesitamos actualizar tus datos de Salud para registrar actividades",
+        "NSPhotoLibraryUsageDescription": "Necesitamos acceso a tus fotos para adjuntarlas a las actividades",
+        "NSCameraUsageDescription": "Necesitamos acceso a la cámara para hacer fotos de tus actividades"
       }
     },
-    "extra": {
-      "mapboxToken": "TU_TOKEN_AQUI"
-    },
     "android": {
-      "package": "com.tuempresa.miapp"
+      "package": "com.edugb7.fittrack",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA",
+        "READ_MEDIA_IMAGES"
+      ]
+    },
+    "web": {
+      "bundler": "metro"
     },
     "plugins": [
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Necesitamos tu ubicación para registrar actividades y rutas"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Necesitamos acceso a tus fotos para adjuntarlas a las actividades"
+        }
+      ],
+      [
+        "react-native-health",
+        {
+          "healthSharePermission": "FitTrack necesita leer tus datos de Salud para importar entrenamientos, pasos y frecuencia cardiaca.",
+          "healthUpdatePermission": "FitTrack necesita guardar tus entrenamientos en Salud para que aparezcan en Apple Watch."
+        }
+      ]
     ]
   }
 }
