@@ -1,17 +1,3 @@
-/**
- * RUTA: src/screens/SettingsScreen.js
- * REEMPLAZA el archivo existente.
- *
- * BUGS CORREGIDOS:
- *  - color={theme.textPrimary} como prop JSX en TextInput → movido a style
- *  - setProfile re-renderizaba todo en cada letra → componente ProfileField con estado local
- *
- * NUEVAS FUNCIONALIDADES:
- *  - Sección Spotify: conectar/desconectar
- *  - Sección Apple Salud / Apple Watch
- *  - Sección Social: abrir Instagram y YouTube de la app
- *  - Links de privacidad y soporte
- */
 import React, { useState, useEffect, useCallback, memo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
@@ -22,7 +8,10 @@ import { useSafeAreaInsets }  from 'react-native-safe-area-context';
 import { useNavigation }      from '@react-navigation/native';
 import { useThemeStore }      from '../store/useThemeStore';
 import { updateMyProfile, getMyProfile } from '../services/dataService';
-import { initHealthKit, isHealthKitAvailable } from '../services/health/health.native';
+import { createActivity } from '../services/activityService';
+import {
+  initHealthKit, isHealthKitAvailable, getTodayHealthSummary, getRecentWorkouts,
+} from '../services/health/health';
 import { getSpotifyStatus, connectSpotify, disconnectSpotify } from '../music/spotify/spotifyService';
 
 // ── Campo de perfil con estado local (evita re-render del padre en cada letra) ─
@@ -45,7 +34,6 @@ const ProfileField = memo(function ProfileField({
           fontSize: 15,
           borderWidth: 1,
           borderColor: theme.surfaceBorder,
-          // FIXED: color en style, no como prop
           color: theme.textPrimary,
         }}
         placeholder={label}
@@ -74,6 +62,8 @@ export default function SettingsScreen() {
   const [profile,    setProfile]    = useState(null);
   const [saving,     setSaving]     = useState(false);
   const [hkEnabled,  setHkEnabled]  = useState(false);
+  const [hkSummary,  setHkSummary]  = useState(null);
+  const [importing,  setImporting]  = useState(false);
   const [spotifyConnected, setSpotifyConn]  = useState(false);
   const [spotifyUser,      setSpotifyUser]  = useState('');
   const [pendingProfile, setPending]        = useState({});
@@ -101,6 +91,8 @@ export default function SettingsScreen() {
         name:   pendingProfile.name   || profile?.name   || undefined,
         bio:    pendingProfile.bio    || profile?.bio    || undefined,
         city:   pendingProfile.city   || profile?.city   || undefined,
+        instagram: pendingProfile.instagram !== undefined ? pendingProfile.instagram : undefined,
+        facebook:  pendingProfile.facebook  !== undefined ? pendingProfile.facebook  : undefined,
         weight: pendingProfile.weight != null ? parseFloat(pendingProfile.weight) : undefined,
         height: pendingProfile.height != null ? parseFloat(pendingProfile.height) : undefined,
       };
@@ -124,12 +116,55 @@ export default function SettingsScreen() {
     try {
       await initHealthKit();
       setHkEnabled(true);
+      const summary = await getTodayHealthSummary().catch(() => null);
+      if (summary) setHkSummary(summary);
       Alert.alert(
         '❤️ Conectado',
         'FitTrack está sincronizado con Apple Salud.\n\n• Tus actividades se guardarán automáticamente\n• Podrás sincronizarlas con Apple Watch'
       );
     } catch {
       Alert.alert('Error', 'No se pudo conectar con Apple Salud. Comprueba los permisos en Ajustes > Salud.');
+    }
+  };
+
+  const handleImportHealth = async () => {
+    setImporting(true);
+    try {
+      const workouts = await getRecentWorkouts(30);
+      if (!workouts.length) {
+        Alert.alert('Sin datos', 'No se han encontrado entrenamientos recientes en Apple Salud.');
+        return;
+      }
+      let imported = 0;
+      for (const w of workouts) {
+        const start = w.startDate ? new Date(w.startDate) : null;
+        const end = w.endDate ? new Date(w.endDate) : null;
+        const duration = start && end ? Math.round((end - start) / 1000) : 0;
+        if (!duration) continue;
+        const id = w.id || `${start?.toISOString()}-${w.activityName || 'workout'}`;
+        try {
+          await createActivity({
+            activityType: mapHealthActivity(w.activityName),
+            title: w.activityName || 'Entrenamiento Apple Salud',
+            duration,
+            distance: w.distance ? Math.round(w.distance * 1000) : undefined,
+            calories: w.calories ? Math.round(w.calories) : undefined,
+            date: start ? start.toISOString() : undefined,
+            isPublic: false,
+            importSource: 'healthkit',
+            healthKitWorkoutId: String(id),
+            syncedWithHealthKit: true,
+          });
+          imported += 1;
+        } catch {
+          // Duplicados (409) u otros errores: se ignoran
+        }
+      }
+      Alert.alert('Importación completada', `Se han importado ${imported} entrenamientos.`);
+    } catch (e) {
+      Alert.alert('Error', e?.message || 'No se pudieron importar los entrenamientos');
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -237,6 +272,33 @@ export default function SettingsScreen() {
             {hkEnabled ? 'Reconectar Apple Salud' : 'Conectar Apple Salud'}
           </Text>
         </TouchableOpacity>
+
+        {hkEnabled && (
+          <>
+            {hkSummary && (
+              <View style={s.hkSummaryRow}>
+                <View style={s.hkSummaryItem}>
+                  <Text style={s.hkSummaryValue}>{hkSummary.steps ?? 0}</Text>
+                  <Text style={s.rowSub}>pasos hoy</Text>
+                </View>
+                <View style={s.hkSummaryItem}>
+                  <Text style={s.hkSummaryValue}>{hkSummary.calories ?? 0}</Text>
+                  <Text style={s.rowSub}>kcal activas</Text>
+                </View>
+              </View>
+            )}
+            <TouchableOpacity
+              style={[s.actionBtn, { backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.surfaceBorder }]}
+              onPress={handleImportHealth}
+              disabled={importing}
+            >
+              <Ionicons name="cloud-download-outline" size={18} color={theme.textPrimary} />
+              <Text style={[s.actionBtnText, { color: theme.textPrimary }]}>
+                {importing ? 'Importando...' : 'Importar entrenamientos de Apple Salud'}
+              </Text>
+            </TouchableOpacity>
+          </>
+        )}
       </View>
 
       {/* ── Spotify ─────────────────────────────────────────────────────────── */}
@@ -277,9 +339,16 @@ export default function SettingsScreen() {
           {
             icon:  'logo-instagram',
             label: 'Instagram',
-            sub:   '@fittrack.app',
+            sub:   profile?.instagram ? `@${profile.instagram}` : 'Configura tu usuario abajo',
             color: '#E1306C',
-            url:   'https://www.instagram.com/',
+            url:   profile?.instagram ? `https://www.instagram.com/${profile.instagram}` : 'https://www.instagram.com/',
+          },
+          {
+            icon:  'logo-facebook',
+            label: 'Facebook',
+            sub:   profile?.facebook ? `@${profile.facebook}` : 'Configura tu usuario abajo',
+            color: '#1877F2',
+            url:   profile?.facebook ? `https://www.facebook.com/${profile.facebook}` : 'https://www.facebook.com/',
           },
           {
             icon:  'logo-youtube',
@@ -320,6 +389,8 @@ export default function SettingsScreen() {
             <ProfileField theme={theme} label="Altura" unit="cm" keyboard="decimal-pad" initialValue={profile?.height ? String(profile.height) : ''} onCommit={(v) => handleFieldCommit('height', v)} />
           </View>
         </View>
+        <ProfileField theme={theme} label="Instagram" initialValue={profile?.instagram} onCommit={(v) => handleFieldCommit('instagram', v)} />
+        <ProfileField theme={theme} label="Facebook"  initialValue={profile?.facebook}  onCommit={(v) => handleFieldCommit('facebook', v)} />
 
         <TouchableOpacity
           style={[s.actionBtn, { backgroundColor: theme.primary, marginTop: 4 }]}
@@ -357,7 +428,29 @@ export default function SettingsScreen() {
 
 // ── Estilos ───────────────────────────────────────────────────────────────────
 
+const HEALTH_TYPE_MAP = [
+  [/run|running|correr|carrera/i, 'RUNNING'],
+  [/walk|caminar/i, 'WALKING'],
+  [/cycl|bike|bici/i, 'CYCLING'],
+  [/swim|nataci/i, 'SWIMMING'],
+  [/yoga/i, 'YOGA'],
+  [/hik|sender/i, 'HIKING'],
+  [/strength|functional|fuerza|crossfit/i, 'STRENGTH'],
+];
+
+function mapHealthActivity(name) {
+  const label = String(name || '');
+  const found = HEALTH_TYPE_MAP.find(([re]) => re.test(label));
+  return found ? found[1] : 'OTHER';
+}
+
 const makeStyles = (theme) => StyleSheet.create({
+  hkSummaryRow: { flexDirection: 'row', gap: 12, marginTop: 12 },
+  hkSummaryItem: {
+    flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 12,
+    backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  hkSummaryValue: { fontSize: 20, fontWeight: '800', color: theme.textPrimary },
   container:    { flex: 1, backgroundColor: theme.background },
   header:       { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 16 },
   backBtn:      { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center' },

@@ -1,12 +1,3 @@
-/**
- * RUTA: src/screens/LoginScreen.js
- * REEMPLAZA el archivo existente.
- *
- * FIXES:
- *  - color={theme.textPrimary} como prop JSX → movido a dentro de style
- *  - Añadida llamada a setApiToken(token) tras login exitoso
- *    para actualizar el cache en memoria antes de navegar
- */
 import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
@@ -41,7 +32,6 @@ export default function LoginScreen({ navigation, setUserToken }) {
       if (token) {
         await AsyncStorage.setItem('token', token);
         await AsyncStorage.setItem('user', JSON.stringify(user || {}));
-        // FIXED: actualizar cache en memoria para que las siguientes
         // peticiones tengan el token sin race condition
         setApiToken(token);
         setUserToken(token);
@@ -169,7 +159,6 @@ const makeStyles = (theme) => StyleSheet.create({
   inputIcon: { marginRight: 10 },
   input: {
     flex: 1, paddingVertical: 15, fontSize: 15,
-    // FIXED: color dentro de style, no como prop
     color: theme.textPrimary,
   },
   eyeBtn:    { padding: 4 },

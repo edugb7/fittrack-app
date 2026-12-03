@@ -1,20 +1,3 @@
-/**
- * RUTA: src/screens/TrackingScreen.native.js
- * REEMPLAZA el archivo existente.
- *
- * CAMBIOS:
- *  1. RUTA GPS AHORA SE DIBUJA:
- *     - initialRegion usa location actual (antes usaba Madrid por defecto)
- *     - setRouteCoords se llama con array nuevo (ref inmutable) para forzar
- *       re-render del Polyline correctamente
- *     - Filtrado de puntos espurios (accuracy > 20m se ignora)
- *     - Doble polyline: una gruesa "glow" + una fina encima (efecto neón)
- *
- *  2. BOTONES MÚSICA correctos: Spotify + SoundCloud con iconos
- *  3. MiniPlayer visible durante la actividad
- *  4. Velocidad en tiempo real (m/s → km/h)
- *  5. Refs para evitar stale closures en el callback de watchPosition
- */
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
@@ -29,11 +12,11 @@ import { useActivityStore } from '../store/useActivityStore';
 import { ACTIVITIES_LIST }  from '../theme/colors';
 import {
   watchPosition, getCurrentLocation, haversineDistance,
-} from '../services/gps/gps.native';
+} from '../services/gps/gps';
 import {
   initHealthKit, startHeartRateTracking, stopHeartRateTracking,
   getCurrentHeartRate, saveWorkoutToHealthKit, isHealthKitAvailable,
-} from '../services/health/health.native';
+} from '../services/health/health';
 import { createActivity }   from '../services/activityService';
 import {
   formatDistance, formatDuration, formatPace, formatSpeed,
@@ -42,6 +25,7 @@ import { usePlayer }        from '../music/PlayerContext';
 import MiniPlayer           from '../music/MiniPlayer';
 import SpotifyPickerModal   from '../music/spotify/SpotifyPickerModal';
 import SoundCloudPlayer     from '../music/soundcloud/SoundCloudPlayer';
+import YouTubePlayer        from '../music/youtube/YouTubePlayer';
 
 export default function TrackingScreen({ route: navRoute }) {
   const theme       = useThemeStore((s) => s.theme);
@@ -68,6 +52,7 @@ export default function TrackingScreen({ route: navRoute }) {
 
   const [showSpotify, setShowSpotify] = useState(false);
   const [showSC,      setShowSC]      = useState(false);
+  const [showYT,      setShowYT]      = useState(false);
 
   // Refs (evitan stale closures)
   const watchRef         = useRef(null);
@@ -83,7 +68,14 @@ export default function TrackingScreen({ route: navRoute }) {
 
   // ── Init: location + HealthKit ──────────────────────────────────────────
   useEffect(() => {
-    getCurrentLocation().then((loc) => { if (loc) setLocation(loc); });
+    getCurrentLocation().then((loc) => {
+      if (!loc) return;
+      setLocation(loc);
+      mapRef.current?.animateCamera(
+        { center: { latitude: loc.latitude, longitude: loc.longitude }, zoom: 16 },
+        { duration: 500 }
+      );
+    });
     if (isHealthKitAvailable()) initHealthKit().catch(() => {});
     return cleanup;
   }, []);
@@ -410,6 +402,12 @@ export default function TrackingScreen({ route: navRoute }) {
                 <Ionicons name="cloud" size={15} color="#FF5500" />
                 <Text style={[s.musicBtnText, { color: '#FF5500' }]}>SoundCloud</Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.musicBtn, { borderColor: '#FF0000', backgroundColor: '#FF000015' }]}
+                onPress={() => setShowYT(true)}>
+                <Ionicons name="logo-youtube" size={15} color="#FF0000" />
+                <Text style={[s.musicBtnText, { color: '#FF0000' }]}>YouTube</Text>
+              </TouchableOpacity>
             </View>
 
             {currentTrack && (
@@ -495,6 +493,7 @@ export default function TrackingScreen({ route: navRoute }) {
 
       <SpotifyPickerModal visible={showSpotify} onClose={() => setShowSpotify(false)} />
       <SoundCloudPlayer   visible={showSC}      onClose={() => setShowSC(false)} />
+      <YouTubePlayer      visible={showYT}      onClose={() => setShowYT(false)} />
     </View>
   );
 }

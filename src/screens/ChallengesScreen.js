@@ -1,19 +1,3 @@
-/**
- * RUTA: src/screens/ChallengesScreen.js
- * ARCHIVO NUEVO — funcionalidad tipo Strava/Nike Run Club
- *
- * Pantalla de retos y logros:
- *  - Retos semanales/mensuales con progreso
- *  - Logros (badges) desbloqueables
- *  - Estadísticas de rachas
- *
- * Para añadirla, en App.js:
- *   import ChallengesScreen from './src/screens/ChallengesScreen';
- *   <Stack.Screen name="Challenges" component={ChallengesScreen} />
- *
- * En HomeScreen, añadir botón de acceso:
- *   navigation.navigate('Challenges')
- */
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,

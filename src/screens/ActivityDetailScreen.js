@@ -1,19 +1,38 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import Map, { Polyline, Marker } from '../components/Map';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
+import Map from '../components/Map';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeStore } from '../store/useThemeStore';
 import { ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
+import { pickAndUploadPhoto } from '../services/photoService';
 import { formatDistance, formatDuration, formatPace, formatSpeed, formatDate, estimateCalories } from '../utils/format';
 
 export default function ActivityDetailScreen({ route, navigation }) {
   const theme  = useThemeStore((s) => s.theme);
   const insets = useSafeAreaInsets();
   const { activity } = route.params || {};
+  const [photoUrl, setPhotoUrl] = useState(activity?.photoUrl || null);
+  const [uploading, setUploading] = useState(false);
   const s = makeStyles(theme);
 
   if (!activity) return null;
+
+  const handlePhoto = async () => {
+    if (!activity.id) {
+      Alert.alert('Foto', 'La actividad aún no está guardada en el servidor');
+      return;
+    }
+    setUploading(true);
+    try {
+      const url = await pickAndUploadPhoto(activity.id);
+      if (url) setPhotoUrl(url);
+    } catch (e) {
+      Alert.alert('Error', e.message || 'No se pudo subir la foto');
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const typeName = activity.activityType
     ? (ACTIVITY_TYPE_MAP[activity.activityType] || activity.activityType) : 'Actividad';
@@ -90,6 +109,23 @@ export default function ActivityDetailScreen({ route, navigation }) {
           </TouchableOpacity>
         </View>
       )}
+
+      {/* Photo */}
+      <View style={s.photoSection}>
+        {photoUrl ? (
+          <Image source={{ uri: photoUrl }} style={s.photo} resizeMode="cover" />
+        ) : null}
+        <TouchableOpacity style={s.photoBtn} onPress={handlePhoto} disabled={uploading}>
+          {uploading ? (
+            <ActivityIndicator color={color} />
+          ) : (
+            <>
+              <Ionicons name={photoUrl ? 'camera-reverse-outline' : 'camera-outline'} size={18} color={color} />
+              <Text style={[s.photoBtnText, { color }]}>{photoUrl ? 'Cambiar foto' : 'Añadir foto'}</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
 
       {/* Stats grid */}
       <View style={s.section}>
@@ -192,6 +228,14 @@ const makeStyles = (theme) => StyleSheet.create({
   bannerTime: { fontSize: 12, color: theme.textMuted, marginTop: 2 },
 
   mapWrap: { marginHorizontal: 20, borderRadius: 18, overflow: 'hidden', height: 200, marginBottom: 20 },
+  photoSection: { marginHorizontal: 20, marginBottom: 20, gap: 10 },
+  photo: { width: '100%', height: 200, borderRadius: 18 },
+  photoBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed',
+    borderColor: 'rgba(148,163,184,0.5)',
+  },
+  photoBtnText: { fontWeight: '700', fontSize: 14 },
   map:      { flex: 1 },
   expandBtn: {
     position: 'absolute', bottom: 10, right: 10,

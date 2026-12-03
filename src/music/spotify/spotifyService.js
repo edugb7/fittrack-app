@@ -1,7 +1,3 @@
-/**
- * RUTA: src/music/spotify/spotifyService.js
- * REEMPLAZA el archivo existente.
- */
 import { api }     from '../../services/api';
 import { Linking } from 'react-native';
 

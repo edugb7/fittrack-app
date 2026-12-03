@@ -1,5 +1,5 @@
 /**
- * soundcloudService.js — FIXED
+ * soundcloudService.js
  *
  * SoundCloud dejó de soportar la API pública con client_id en 2022.
  * La única forma gratuita y funcional es usar el widget embed + scraping

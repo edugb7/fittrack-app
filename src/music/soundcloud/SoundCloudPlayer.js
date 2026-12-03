@@ -1,17 +1,3 @@
-/**
- * RUTA: src/music/soundcloud/SoundCloudPlayer.js
- * REEMPLAZA el archivo existente.
- *
- * NOTA IMPORTANTE:
- *  La API pública de SoundCloud se cerró en 2022 y requiere lista de espera
- *  para obtener client_id (https://developers.soundcloud.com).
- *
- *  SOLUCIÓN FUNCIONAL: usamos Deezer API (gratis, sin key, CORS abierto).
- *  Deezer ofrece previews de 30 segundos igual que Spotify.
- *
- *  Si en el futuro obtienes client_id de SoundCloud, cambia searchTracks
- *  por llamadas a https://api.soundcloud.com/tracks.
- */
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, Modal, TouchableOpacity,

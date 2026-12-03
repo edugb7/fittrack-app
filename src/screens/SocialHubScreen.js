@@ -1,31 +1,14 @@
-/**
- * RUTA: src/screens/SocialHubScreen.js
- * ARCHIVO NUEVO — enfoque principal en redes sociales
- *
- * Hub central de conexión social:
- *  - Instagram: profile + share activities as stories
- *  - YouTube: videos de entrenamiento, canal
- *  - TikTok: compartir actividad como TikTok
- *  - Twitter/X: tweet con stats
- *  - Strava: importar actividades
- *
- * Para añadirla al TabNavigator o Stack en App.js:
- *   import SocialHubScreen from './src/screens/SocialHubScreen';
- *   <Stack.Screen name="SocialHub" component={SocialHubScreen} />
- *
- * O como tab:
- *   <Tab.Screen name="Social" component={SocialHubScreen} options={{ tabBarLabel: 'Social' }} />
- */
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Linking, Share, Image, Alert,
 } from 'react-native';
 import { Ionicons }          from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation }     from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useThemeStore }     from '../store/useThemeStore';
 import { useActivityStore }  from '../store/useActivityStore';
+import { getMyProfile }      from '../services/dataService';
 import { formatDistance, formatDuration } from '../utils/format';
 
 // ── Configuración ────────────────────────────────────────────────────────────
@@ -37,9 +20,17 @@ const SOCIAL_LINKS = [
     subtitle:  'Comparte tus entrenamientos',
     icon:      'logo-instagram',
     color:     '#E4405F',
-    gradient:  ['#833AB4', '#FD1D1D', '#FCB045'],
-    appUrl:    'instagram://app',
-    webUrl:    'https://www.instagram.com/',
+    profile:   (h) => `https://www.instagram.com/${h}`,
+    app:       (h) => (h ? `instagram://user?username=${h}` : 'instagram://app'),
+  },
+  {
+    id:        'facebook',
+    name:      'Facebook',
+    subtitle:  'Comparte con tus amigos',
+    icon:      'logo-facebook',
+    color:     '#1877F2',
+    profile:   (h) => `https://www.facebook.com/${h}`,
+    app:       (h) => (h ? `fb://facewebmodal/f?href=https://www.facebook.com/${h}` : 'fb://'),
   },
   {
     id:        'youtube',
@@ -47,8 +38,8 @@ const SOCIAL_LINKS = [
     subtitle:  'Entrenamientos guiados',
     icon:      'logo-youtube',
     color:     '#FF0000',
-    appUrl:    'youtube://',
-    webUrl:    'https://www.youtube.com/results?search_query=home+workout',
+    profile:   () => 'https://www.youtube.com/results?search_query=home+workout',
+    app:       () => 'youtube://',
   },
   {
     id:        'tiktok',
@@ -56,8 +47,8 @@ const SOCIAL_LINKS = [
     subtitle:  'Motivación y tips fitness',
     icon:      'logo-tiktok',
     color:     '#FF0050',
-    appUrl:    'tiktok://',
-    webUrl:    'https://www.tiktok.com/tag/fitness',
+    profile:   () => 'https://www.tiktok.com/tag/fitness',
+    app:       () => 'tiktok://',
   },
   {
     id:        'strava',
@@ -65,8 +56,8 @@ const SOCIAL_LINKS = [
     subtitle:  'Importa tus actividades',
     icon:      'fitness',
     color:     '#FC4C02',
-    appUrl:    'strava://',
-    webUrl:    'https://www.strava.com/',
+    profile:   () => 'https://www.strava.com/',
+    app:       () => 'strava://',
   },
   {
     id:        'spotify',
@@ -74,17 +65,8 @@ const SOCIAL_LINKS = [
     subtitle:  'Música para entrenar',
     icon:      'musical-notes',
     color:     '#1DB954',
-    appUrl:    'spotify://',
-    webUrl:    'https://open.spotify.com/',
-  },
-  {
-    id:        'twitter',
-    name:      'X / Twitter',
-    subtitle:  'Comparte tus logros',
-    icon:      'logo-twitter',
-    color:     '#000000',
-    appUrl:    'twitter://',
-    webUrl:    'https://twitter.com/',
+    profile:   () => 'https://open.spotify.com/',
+    app:       () => 'spotify://',
   },
 ];
 
@@ -131,7 +113,23 @@ export default function SocialHubScreen() {
   const navigation = useNavigation();
   const { activities } = useActivityStore();
   const lastActivity   = activities[0];
+  const [profile, setProfile] = useState(null);
   const s = makeStyles(theme);
+
+  useFocusEffect(useCallback(() => {
+    getMyProfile().then(setProfile).catch(() => {});
+  }, []));
+
+  const handleFor = (item) => {
+    if (item.id === 'instagram') return profile?.instagram || null;
+    if (item.id === 'facebook')  return profile?.facebook  || null;
+    return null;
+  };
+
+  const openNetwork = (item) => {
+    const handle = handleFor(item);
+    openApp(item.app(handle), item.profile(handle));
+  };
 
   const shareLatest = async () => {
     if (!lastActivity) {
@@ -183,25 +181,41 @@ export default function SocialHubScreen() {
       )}
 
       {/* ── Social networks grid ─────────────────────────────────────── */}
-      <Text style={s.sectionTitle}>Conecta tus redes</Text>
+      <View style={s.sectionRow}>
+        <Text style={s.sectionTitle}>Conecta tus redes</Text>
+        <TouchableOpacity onPress={() => navigation.navigate('Settings')}>
+          <Text style={[s.linkText, { color: theme.primary }]}>Editar perfiles</Text>
+        </TouchableOpacity>
+      </View>
       <View style={s.grid}>
-        {SOCIAL_LINKS.map((item) => (
-          <TouchableOpacity
-            key={item.id}
-            style={[s.socialCard, { borderColor: item.color + '40' }]}
-            onPress={() => openApp(item.appUrl, item.webUrl)}
-            activeOpacity={0.85}
-          >
-            <View style={[s.socialIconWrap, { backgroundColor: item.color + '20' }]}>
-              <Ionicons name={item.icon} size={26} color={item.color} />
-            </View>
-            <Text style={s.socialName}>{item.name}</Text>
-            <Text style={s.socialSub} numberOfLines={2}>{item.subtitle}</Text>
-            <View style={[s.openBadge, { backgroundColor: item.color }]}>
-              <Ionicons name="arrow-forward" size={11} color="#fff" />
-            </View>
-          </TouchableOpacity>
-        ))}
+        {SOCIAL_LINKS.map((item) => {
+          const handle = handleFor(item);
+          return (
+            <TouchableOpacity
+              key={item.id}
+              style={[s.socialCard, { borderColor: item.color + '40' }]}
+              onPress={() => openNetwork(item)}
+              activeOpacity={0.85}
+            >
+              <View style={[s.socialIconWrap, { backgroundColor: item.color + '20' }]}>
+                <Ionicons name={item.icon} size={26} color={item.color} />
+              </View>
+              <Text style={s.socialName}>{item.name}</Text>
+              <Text style={s.socialSub} numberOfLines={2}>
+                {handle ? `@${handle}` : item.subtitle}
+              </Text>
+              {handle ? (
+                <View style={[s.openBadge, { backgroundColor: theme.success }]}>
+                  <Ionicons name="checkmark" size={11} color="#fff" />
+                </View>
+              ) : (
+                <View style={[s.openBadge, { backgroundColor: item.color }]}>
+                  <Ionicons name="arrow-forward" size={11} color="#fff" />
+                </View>
+              )}
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* ── Videos recomendados ──────────────────────────────────────── */}
@@ -260,6 +274,7 @@ const makeStyles = (theme) => StyleSheet.create({
   title:        { fontSize: 32, fontWeight: '900', color: theme.textPrimary, letterSpacing: -0.5 },
   subtitle:     { fontSize: 14, color: theme.textSecondary, marginTop: 4 },
   sectionTitle: { fontSize: 13, fontWeight: '800', color: theme.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginLeft: 20, marginTop: 16, marginBottom: 10 },
+  sectionRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingRight: 20 },
 
   shareCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,

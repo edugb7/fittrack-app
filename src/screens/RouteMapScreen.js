@@ -3,12 +3,12 @@ import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
   ScrollView, Alert, Keyboard,
 } from 'react-native';
-import Map, { Polyline, Marker } from '../components/Map';
+import Map from '../components/Map';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
-import { getCurrentLocation } from '../services/gps/gps.native';
+import { getCurrentLocation } from '../services/gps/gps';
 import { createRoute, getMyRoutes, getNearbyRoutes, deleteRoute } from '../services/dataService';
 import { formatDistance } from '../utils/format';
 import { ACTIVITIES_LIST } from '../theme/colors';
@@ -104,6 +104,11 @@ export default function RouteMapScreen({ route: navRoute }) {
     ? selectedRoute.points.map((p) => ({ latitude: p.latitude, longitude: p.longitude }))
     : null;
 
+  const mapCoords = activityCoords || displayCoords || (drawingPoints.length > 1 ? drawingPoints : []);
+  const mapMarkers = drawingPoints.length > 0
+    ? [drawingPoints[0], drawingPoints[drawingPoints.length - 1]]
+    : [];
+
   const mapRegion = location
     ? { latitude: location.latitude, longitude: location.longitude, latitudeDelta: 0.05, longitudeDelta: 0.05 }
     : { latitude: 40.4168, longitude: -3.7038, latitudeDelta: 0.05, longitudeDelta: 0.05 };
@@ -115,6 +120,8 @@ export default function RouteMapScreen({ route: navRoute }) {
         ref={mapRef}
         style={s.map}
         initialRegion={mapRegion}
+        routeCoords={mapCoords}
+        markers={mapMarkers}
         onPress={handleMapPress}
       />
 

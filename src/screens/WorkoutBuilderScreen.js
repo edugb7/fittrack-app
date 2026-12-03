@@ -1,17 +1,3 @@
-/**
- * RUTA: src/screens/WorkoutBuilderScreen.js
- * REEMPLAZA el archivo existente.
- *
- * CAMBIOS DE ESTA VERSIÓN:
- *  1. BOTÓN GUARDAR SIEMPRE VISIBLE: ahora es un footer fijo (position absolute)
- *     independiente del ScrollView. NO se puede perder al hacer scroll.
- *  2. INPUTS CON COLOR CORRECTO: todos los TextInput tienen color: theme.textPrimary
- *     DENTRO de style (no como prop JSX que React Native ignora).
- *  3. ESTADO SIMPLE: volvemos a useState para el nombre. El truco de useRef
- *     tenía otros problemas. El bug real era que el padre tenía demasiados
- *     rerenders por otros states → lo evitamos con useCallback.
- *  4. BACKGROUND DE INPUTS: usa theme.surfaceElevated para que no se vea "blanco".
- */
 import React, { useState, useEffect, useCallback, memo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
@@ -420,7 +406,6 @@ const makeStyles = (theme, insets) => StyleSheet.create({
 
   content:     { paddingHorizontal: 20, gap: 12 },
 
-  // FIXED: color dentro de style
   nameInput: {
     backgroundColor: theme.surface,
     color:           theme.textPrimary,

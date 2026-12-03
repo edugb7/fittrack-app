@@ -1,7 +1,3 @@
-/**
- * RUTA: src/music/spotify/SpotifyPickerModal.js
- * REEMPLAZA el archivo existente.
- */
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, Modal, TouchableOpacity,

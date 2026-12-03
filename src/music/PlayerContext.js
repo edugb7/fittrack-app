@@ -1,22 +1,3 @@
-/**
- * RUTA: src/music/PlayerContext.js
- * REEMPLAZA el archivo existente.
- *
- * MIGRADO a expo-audio (Expo SDK 54).
- * expo-av está deprecado y se elimina en SDK 54.
- *
- * INSTALAR primero:
- *   npx expo install expo-audio
- *
- * Si aún tienes expo-av instalado, puedes desinstalarlo:
- *   npm uninstall expo-av
- *
- * Funcionalidad:
- *  - Reproducción real de preview Spotify (30s)
- *  - Si no hay preview → abre la app nativa (Spotify/SoundCloud)
- *  - SoundCloud: abre app si no hay stream URL disponible
- *  - Continúa en background (iOS) y modo silencio (iOS)
- */
 import React, {
   createContext, useContext, useState, useRef, useCallback, useEffect,
 } from 'react';

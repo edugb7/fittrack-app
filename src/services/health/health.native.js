@@ -1,19 +1,3 @@
-/**
- * RUTA: src/services/health/health.native.js
- * REEMPLAZA el archivo existente.
- *
- * MEJORAS:
- *  - Añadidos permisos WorkoutRoute (necesario para sincronizar ruta GPS con Apple Watch)
- *  - Añadido distanceUnit: 'kilometer' para sincronización correcta con Watch
- *  - getTodaySteps y getTodayCalories mejorados
- *  - Exportada getRecentWorkouts para importar actividades desde Apple Salud
- *  - heartRate mock en desarrollo si HealthKit no está disponible
- *
- * NOTA IMPORTANTE:
- *  react-native-health SOLO funciona con EAS Build (desarrollo nativo).
- *  En Expo Go todas las funciones devuelven valores vacíos sin errores.
- *  Para probarlo necesitas: eas build --profile development --platform ios
- */
 import { Platform } from 'react-native';
 
 let AppleHealthKit = null;
@@ -151,14 +135,23 @@ export const saveWorkoutToHealthKit = (activity) =>
 export const getRecentWorkouts = (days = 30) =>
   new Promise((resolve) => {
     if (!isHealthKitAvailable()) return resolve([]);
-    const options = {
-      startDate: new Date(Date.now() - days * 86400_000).toISOString(),
-      endDate:   new Date().toISOString(),
-      ascending: false,
-      limit:     20,
-    };
+    const startDate = new Date(Date.now() - days * 86400_000).toISOString();
+    const endDate = new Date().toISOString();
+
+    if (typeof AppleHealthKit.getAnchoredWorkouts === 'function') {
+      AppleHealthKit.getAnchoredWorkouts(
+        { startDate, endDate, type: 'Workout', limit: 50 },
+        (err, res) => {
+          if (err || !res) return resolve([]);
+          const list = Array.isArray(res) ? res : (res.data || []);
+          resolve(list);
+        }
+      );
+      return;
+    }
+
     AppleHealthKit.getSamples(
-      { ...options, type: 'Workout' },
+      { startDate, endDate, type: 'Workout', ascending: false, limit: 50 },
       (err, results) => resolve(err ? [] : (results || []))
     );
   });
