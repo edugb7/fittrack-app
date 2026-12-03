@@ -48,29 +48,6 @@ export default function RegisterScreen({ navigation, setUserToken }) {
     }
   };
 
-  const Field = ({ icon, placeholder, field, secure, keyboard, show, toggle }) => (
-    <View style={s.inputWrap}>
-      <Ionicons name={icon} size={19} color={theme.textSecondary} style={s.inputIcon} />
-      <TextInput
-        style={s.input}
-        placeholder={placeholder}
-        placeholderTextColor={theme.textMuted}
-        value={form[field]}
-        onChangeText={(v) => update(field, v)}
-        secureTextEntry={secure && !show}
-        keyboardType={keyboard || 'default'}
-        autoCapitalize="none"
-        autoCorrect={false}
-        color={theme.textPrimary}
-      />
-      {toggle && (
-        <TouchableOpacity onPress={toggle} style={s.eyeBtn}>
-          <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={19} color={theme.textSecondary} />
-        </TouchableOpacity>
-      )}
-    </View>
-  );
-
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -90,10 +67,10 @@ export default function RegisterScreen({ navigation, setUserToken }) {
         </View>
 
         <View style={s.form}>
-          <Field icon="person-outline"      placeholder="Nombre completo"    field="name" />
-          <Field icon="mail-outline"        placeholder="Correo electrónico" field="email"   keyboard="email-address" />
-          <Field icon="lock-closed-outline" placeholder="Contraseña (mín. 6 caracteres)" field="password" secure show={showPass} toggle={() => setShowPass(!showPass)} />
-          <Field icon="lock-closed-outline" placeholder="Confirmar contraseña" field="confirm" secure show={showPass} />
+          <Field theme={theme} s={s} form={form} update={update} icon="person-outline"      placeholder="Nombre completo"    field="name" />
+          <Field theme={theme} s={s} form={form} update={update} icon="mail-outline"        placeholder="Correo electrónico" field="email"   keyboard="email-address" />
+          <Field theme={theme} s={s} form={form} update={update} icon="lock-closed-outline" placeholder="Contraseña (mín. 6 caracteres)" field="password" secure show={showPass} toggle={() => setShowPass(!showPass)} />
+          <Field theme={theme} s={s} form={form} update={update} icon="lock-closed-outline" placeholder="Confirmar contraseña" field="confirm" secure show={showPass} />
 
           <TouchableOpacity style={s.registerBtn} onPress={handleRegister} disabled={loading} activeOpacity={0.85}>
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={s.registerBtnText}>Crear mi cuenta</Text>}
@@ -142,3 +119,27 @@ const makeStyles = (theme) => StyleSheet.create({
   loginLink: { alignItems: 'center', paddingVertical: 8 },
   loginLinkText: { fontSize: 14, color: theme.textSecondary },
 });
+
+function Field({ icon, placeholder, field, secure, keyboard, show, toggle, theme, s, form, update }) {
+  return (
+    <View style={s.inputWrap}>
+      <Ionicons name={icon} size={19} color={theme.textSecondary} style={s.inputIcon} />
+      <TextInput
+        style={s.input}
+        placeholder={placeholder}
+        placeholderTextColor={theme.textMuted}
+        value={form[field]}
+        onChangeText={(v) => update(field, v)}
+        secureTextEntry={secure && !show}
+        keyboardType={keyboard || 'default'}
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+      {toggle && (
+        <TouchableOpacity onPress={toggle} style={s.eyeBtn}>
+          <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={19} color={theme.textSecondary} />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}

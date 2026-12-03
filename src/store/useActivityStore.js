@@ -1,15 +1,3 @@
-/**
- * RUTA: src/store/useActivityStore.js
- * REEMPLAZA el archivo existente.
- *
- * BUG CORREGIDO:
- *  fetchActivities y fetchStats se llamaban antes de que hubiera token →
- *  bucle infinito de 401.
- *
- * SOLUCIÓN:
- *  - Usa hasToken() como guard. Si no hay token, retorna sin hacer fetch.
- *  - No intenta refetch tras un 401.
- */
 import { create } from 'zustand';
 import { getMyActivities, getMyStats } from '../services/activityService';
 import { hasToken } from '../services/api';

@@ -1,9 +1,3 @@
-/**
- * RUTA: App.js (raíz del proyecto)
- * REEMPLAZA el archivo existente.
- *
- * Añade la nueva pestaña "Social" y navega a ChallengesScreen.
- */
 import React, { useEffect, useState } from 'react';
 import { View, ActivityIndicator, StatusBar } from 'react-native';
 import { NavigationContainer }            from '@react-navigation/native';
@@ -91,7 +85,7 @@ export default function App() {
   useEffect(() => {
     const init = async () => {
       await loadTheme();
-      await initApiToken();        // CRÍTICO: antes de renderizar
+      await initApiToken();
       try {
         const token = await AsyncStorage.getItem('token');
         setUserToken(token || null);

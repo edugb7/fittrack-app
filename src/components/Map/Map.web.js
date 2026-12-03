@@ -1,55 +1,123 @@
-import { useEffect, useRef } from "react";
-import mapboxgl from "mapbox-gl";
-import "mapbox-gl/dist/mapbox-gl.css";
+import { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 
-mapboxgl.accessToken = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
+const TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+const ATTRIBUTION = 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
 
-export default function Map({ style, region, routeCoords = [] }) {
-  const mapContainer = useRef(null);
-  const map = useRef(null);
+const pinIcon = L.divIcon({
+  className: 'fittrack-pin',
+  html: '<span style="display:block;width:16px;height:16px;border-radius:50%;'
+    + 'background:#4F46E5;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45)"></span>',
+  iconSize: [16, 16],
+  iconAnchor: [8, 8],
+});
+
+function centerOf(region) {
+  const r = region || {};
+  return [r.latitude ?? 40.4168, r.longitude ?? -3.7038];
+}
+
+export default function Map({
+  style,
+  region,
+  initialRegion,
+  routeCoords = [],
+  markers = [],
+  onPress,
+  interactive = true,
+}) {
+  const containerRef = useRef(null);
+  const mapRef = useRef(null);
+  const layerRef = useRef(null);
+  const pressRef = useRef(onPress);
+
+  pressRef.current = onPress;
 
   useEffect(() => {
-    if (map.current) return;
+    if (mapRef.current || !containerRef.current) return;
 
-    map.current = new mapboxgl.Map({
-      container: mapContainer.current,
-      style: "mapbox://styles/mapbox/streets-v12",
-      center: [region.longitude, region.latitude],
-      zoom: 13,
+    const [lat, lng] = centerOf(initialRegion || region);
+    const map = L.map(containerRef.current, {
+      center: [lat, lng],
+      zoom: 15,
+      zoomControl: false,
+      dragging: interactive,
+      scrollWheelZoom: interactive,
+      doubleClickZoom: interactive,
+      attributionControl: true,
     });
 
-    map.current.addControl(new mapboxgl.NavigationControl(), "top-right");
+    L.tileLayer(TILE_URL, {
+      attribution: ATTRIBUTION,
+      maxZoom: 19,
+      
+    }).addTo(map);
+
+    if (interactive) {
+      L.control.zoom({ position: 'bottomright' }).addTo(map);
+    }
+
+    layerRef.current = L.layerGroup().addTo(map);
+    map.on('click', (e) => {
+      if (pressRef.current) {
+        pressRef.current({ nativeEvent: { coordinate: e.latlng } });
+      }
+    });
+
+    mapRef.current = map;
+    return () => {
+      map.remove();
+      mapRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
-    if (!map.current || routeCoords.length < 2) return;
+    const map = mapRef.current;
+    const target = region || initialRegion;
+    if (!map || !target) return;
+    const [lat, lng] = centerOf(target);
+    if (map.getZoom() < 3) map.setZoom(15);
+    map.setView([lat, lng]);
+  }, [region?.latitude, region?.longitude]);
 
-    const geojson = {
-      type: "Feature",
-      geometry: {
-        type: "LineString",
-        coordinates: routeCoords.map(p => [p.longitude, p.latitude]),
-      },
-    };
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = layerRef.current;
+    if (!map || !layer) return;
 
-    if (map.current.getSource("route")) {
-      map.current.getSource("route").setData(geojson);
-    } else {
-      map.current.on("load", () => {
-        map.current.addSource("route", { type: "geojson", data: geojson });
+    layer.clearLayers();
 
-        map.current.addLayer({
-          id: "route-line",
-          type: "line",
-          source: "route",
-          paint: {
-            "line-color": "#4F46E5",
-            "line-width": 4,
-          },
-        });
-      });
+    const line = routeCoords.filter((p) => p && p.latitude != null && p.longitude != null);
+    if (line.length > 1) {
+      const latlngs = line.map((p) => [p.latitude, p.longitude]);
+      L.polyline(latlngs, {
+        color: '#ffffff',
+        weight: 8,
+        opacity: 0.9,
+        lineCap: 'round',
+      }).addTo(layer);
+      L.polyline(latlngs, {
+        color: '#4F46E5',
+        weight: 4,
+        lineCap: 'round',
+      }).addTo(layer);
+      map.fitBounds(latlngs, { padding: [40, 40] });
     }
-  }, [routeCoords]);
 
-  return <div ref={mapContainer} style={{ width: "100%", height: "100%" }} />;
+    markers.forEach((m) => {
+      if (!m || m.latitude == null) return;
+      L.marker([m.latitude, m.longitude], { icon: pinIcon }).addTo(layer);
+    });
+  }, [routeCoords, markers]);
+
+  return (
+    <div
+      ref={containerRef}
+      style={{ width: '100%', height: '100%', background: '#eef0f3', ...(style || {}) }}
+    />
+  );
 }
+
+export const Polyline = () => null;
+export const Marker = () => null;

@@ -1,87 +1,46 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import { BASE_URL, getTokenCache } from './api';
 
-const BASE_URL = 'http://192.168.1.210:8080'; // same as api.js
+async function upload(activityId, asset) {
+  const token = getTokenCache();
+  if (!token) throw new Error('No autenticado');
 
-/**
- * Picks a photo from device library and uploads it to the given activity.
- *
- * @param {number} activityId
- * @returns {Promise<string>} the uploaded photo URL
- */
-export const pickAndUploadPhoto = async (activityId) => {
-  // Request permissions
-  const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (status !== 'granted') {
-    throw new Error('Se necesita permiso para acceder a la galería');
+  const name = asset.fileName || asset.uri.split('/').pop() || 'photo.jpg';
+  const ext = (name.split('.').pop() || 'jpg').toLowerCase();
+  const type = asset.mimeType || (ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+
+  const form = new FormData();
+  if (asset.file) {
+    form.append('photo', asset.file, name);
+  } else {
+    form.append('photo', { uri: asset.uri, name, type });
   }
 
-  // Open image picker
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ImagePicker.MediaTypeOptions.Images,
-    allowsEditing: true,
-    aspect: [16, 9],
-    quality: 0.8,
+  const res = await fetch(`${BASE_URL}/activities/${activityId}/photo`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
   });
 
-  if (result.canceled || !result.assets?.length) {
-    return null; // user cancelled
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.message || 'No se pudo subir la foto');
   }
+  const data = await res.json();
+  return data.photoUrl;
+}
 
-  const asset = result.assets[0];
-  return uploadPhoto(activityId, asset.uri);
-};
+export const pickAndUploadPhoto = async (activityId) => {
+  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) throw new Error('Se necesita permiso para acceder a la galería');
 
-/**
- * Takes a photo with the camera and uploads it.
- */
-export const takeAndUploadPhoto = async (activityId) => {
-  const { status } = await ImagePicker.requestCameraPermissionsAsync();
-  if (status !== 'granted') {
-    throw new Error('Se necesita permiso para acceder a la cámara');
-  }
-
-  const result = await ImagePicker.launchCameraAsync({
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
     allowsEditing: true,
     aspect: [16, 9],
     quality: 0.8,
   });
 
   if (result.canceled || !result.assets?.length) return null;
-
-  const asset = result.assets[0];
-  return uploadPhoto(activityId, asset.uri);
-};
-
-/**
- * Uploads a local image URI to the backend.
- * Uses fetch with multipart/form-data (axios has issues with RN multipart).
- */
-export const uploadPhoto = async (activityId, imageUri) => {
-  const token = await AsyncStorage.getItem('token');
-  if (!token) throw new Error('No autenticado');
-
-  const filename = imageUri.split('/').pop();
-  const match    = /\.(\w+)$/.exec(filename);
-  const type     = match ? `image/${match[1]}` : 'image/jpeg';
-
-  const formData = new FormData();
-  formData.append('photo', { uri: imageUri, name: filename, type });
-
-  const response = await fetch(`${BASE_URL}/activities/${activityId}/photo`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      // Do NOT set Content-Type manually — fetch sets it with boundary
-    },
-    body: formData,
-  });
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || 'Error al subir la foto');
-  }
-
-  const data = await response.json();
-  return data.photoUrl; // returned inside ActivityResponse
+  return upload(activityId, result.assets[0]);
 };
