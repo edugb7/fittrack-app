@@ -1,327 +1,154 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Animated, Easing,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator,
 } from 'react-native';
-import { Ionicons }           from '@expo/vector-icons';
-import { useSafeAreaInsets }  from 'react-native-safe-area-context';
-import { useNavigation }      from '@react-navigation/native';
-import { useThemeStore }      from '../store/useThemeStore';
-import { useActivityStore }   from '../store/useActivityStore';
-import { formatDistance }     from '../utils/format';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useThemeStore } from '../store/useThemeStore';
+import { getChallenges, joinChallenge } from '../services/extraService';
 
-// ── Definición de retos ───────────────────────────────────────────────────────
-
-const WEEKLY_CHALLENGES = [
-  {
-    id:        'wk_5k',
-    title:     'Corre 5 km esta semana',
-    icon:      'walk',
-    color:     '#6C63FF',
-    target:    5000,
-    unit:      'km',
-    type:      'distance',
-    activity:  'RUNNING',
-    points:    50,
-  },
-  {
-    id:        'wk_3sessions',
-    title:     '3 sesiones esta semana',
-    icon:      'flash',
-    color:     '#FF6B6B',
-    target:    3,
-    unit:      'sesiones',
-    type:      'count',
-    activity:  null, // cualquier actividad
-    points:    30,
-  },
-  {
-    id:        'wk_30min',
-    title:     '30 min de actividad',
-    icon:      'time',
-    color:     '#22D3A0',
-    target:    1800, // segundos
-    unit:      'min',
-    type:      'duration',
-    activity:  null,
-    points:    20,
-  },
-];
-
-const MONTHLY_CHALLENGES = [
-  {
-    id:        'mo_50k',
-    title:     '50 km en el mes',
-    icon:      'map',
-    color:     '#00D4C8',
-    target:    50000,
-    unit:      'km',
-    type:      'distance',
-    activity:  null,
-    points:    200,
-  },
-  {
-    id:        'mo_10sessions',
-    title:     '10 actividades en el mes',
-    icon:      'calendar',
-    color:     '#FFB347',
-    target:    10,
-    unit:      'sesiones',
-    type:      'count',
-    activity:  null,
-    points:    150,
-  },
-];
-
-const ACHIEVEMENTS = [
-  { id: 'first_run',   title: 'Primera carrera',    icon: 'star',            color: '#FFB347', condition: (stats) => stats.totalActivities >= 1 },
-  { id: 'run_5k',      title: 'Corredor de 5K',     icon: 'ribbon',          color: '#6C63FF', condition: (stats) => stats.totalDistance >= 5000 },
-  { id: 'run_10k',     title: 'Corredor de 10K',    icon: 'medal',           color: '#00D4C8', condition: (stats) => stats.totalDistance >= 10000 },
-  { id: 'run_marathon',title: 'Medio maratonista',  icon: 'trophy',          color: '#FF6B6B', condition: (stats) => stats.totalDistance >= 21097 },
-  { id: 'sessions_10', title: '10 entrenamientos',  icon: 'fitness',         color: '#22D3A0', condition: (stats) => stats.totalActivities >= 10 },
-  { id: 'sessions_50', title: '50 entrenamientos',  icon: 'barbell',         color: '#C084FC', condition: (stats) => stats.totalActivities >= 50 },
-  { id: 'early_bird',  title: 'Madrugador',         icon: 'sunny',           color: '#FFB347', condition: () => false }, // necesita hora de actividad
-  { id: 'streak_7',    title: 'Racha de 7 días',    icon: 'flame',           color: '#FF5A5A', condition: () => false },
-];
-
-// ── Barra de progreso animada ─────────────────────────────────────────────────
-
-function ProgressBar({ progress, color }) {
-  const anim = React.useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.timing(anim, {
-      toValue:  Math.min(progress, 1),
-      duration: 800,
-      easing:   Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [progress]);
-
-  const width = anim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
-
-  return (
-    <View style={{ height: 8, backgroundColor: '#00000020', borderRadius: 4, overflow: 'hidden' }}>
-      <Animated.View style={{ height: '100%', width, backgroundColor: color, borderRadius: 4 }} />
-    </View>
-  );
-}
-
-// ── Componente de reto ────────────────────────────────────────────────────────
-
-function ChallengeCard({ challenge, current, theme }) {
-  const progress    = Math.min(current / challenge.target, 1);
-  const completed   = progress >= 1;
-  const displayVal  = challenge.unit === 'km'
-    ? `${(current / 1000).toFixed(1)} / ${challenge.target / 1000} km`
-    : challenge.unit === 'min'
-    ? `${Math.floor(current / 60)} / ${challenge.target / 60} min`
-    : `${current} / ${challenge.target} ${challenge.unit}`;
-
-  return (
-    <View style={[
-      styles.challengeCard,
-      { backgroundColor: theme.surface, borderColor: completed ? challenge.color : theme.surfaceBorder }
-    ]}>
-      <View style={styles.challengeHeader}>
-        <View style={[styles.challengeIcon, { backgroundColor: challenge.color + '20' }]}>
-          <Ionicons name={challenge.icon} size={22} color={challenge.color} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.challengeTitle, { color: theme.textPrimary }]}>
-            {challenge.title}
-          </Text>
-          <Text style={[styles.challengeProgress, { color: theme.textSecondary }]}>
-            {displayVal}
-          </Text>
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          {completed
-            ? <Ionicons name="checkmark-circle" size={24} color={challenge.color} />
-            : (
-              <View style={[styles.pointsBadge, { backgroundColor: challenge.color + '20' }]}>
-                <Text style={[styles.pointsText, { color: challenge.color }]}>
-                  +{challenge.points}pts
-                </Text>
-              </View>
-            )
-          }
-        </View>
-      </View>
-      <ProgressBar progress={progress} color={challenge.color} />
-    </View>
-  );
-}
-
-// ── Componente de logro ───────────────────────────────────────────────────────
-
-function AchievementBadge({ achievement, unlocked, theme }) {
-  return (
-    <View style={[
-      styles.badge,
-      {
-        backgroundColor: unlocked ? achievement.color + '20' : theme.surfaceElevated,
-        borderColor:     unlocked ? achievement.color         : theme.surfaceBorder,
-      }
-    ]}>
-      <Ionicons
-        name={achievement.icon}
-        size={28}
-        color={unlocked ? achievement.color : theme.textMuted}
-      />
-      <Text style={[
-        styles.badgeTitle,
-        { color: unlocked ? theme.textPrimary : theme.textMuted }
-      ]} numberOfLines={2}>
-        {achievement.title}
-      </Text>
-      {!unlocked && (
-        <Ionicons name="lock-closed" size={12} color={theme.textMuted} style={{ marginTop: 2 }} />
-      )}
-    </View>
-  );
-}
-
-// ── Pantalla principal ────────────────────────────────────────────────────────
+const ICONS = { flash: 'flash', distance: 'map', duration: 'time', count: 'repeat' };
 
 export default function ChallengesScreen() {
-  const theme       = useThemeStore((s) => s.theme);
-  const insets      = useSafeAreaInsets();
-  const navigation  = useNavigation();
-  const { activities, stats } = useActivityStore();
-  const s = styles;
+  const theme = useThemeStore((s) => s.theme);
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  const [tab, setTab] = useState('active');
+  const [challenges, setChallenges] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const s = makeStyles(theme);
 
-  // Calcular progreso para retos semanales
-  const now       = new Date();
-  const weekStart = new Date(now);
-  weekStart.setDate(now.getDate() - now.getDay());
-  weekStart.setHours(0, 0, 0, 0);
+  const load = useCallback(() => {
+    setLoading(true);
+    getChallenges()
+      .then((data) => setChallenges(Array.isArray(data) ? data : []))
+      .catch(() => setChallenges([]))
+      .finally(() => setLoading(false));
+  }, []);
 
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const weekActivities = activities.filter(
-    (a) => new Date(a.date) >= weekStart
-  );
-  const monthActivities = activities.filter(
-    (a) => new Date(a.date) >= monthStart
-  );
-
-  const getWeeklyProgress = (challenge) => {
-    const relevant = challenge.activity
-      ? weekActivities.filter((a) => a.activityType === challenge.activity)
-      : weekActivities;
-    if (challenge.type === 'distance') return relevant.reduce((s, a) => s + (a.distance || 0), 0);
-    if (challenge.type === 'duration') return relevant.reduce((s, a) => s + (a.duration || 0), 0);
-    return relevant.length;
+  const handleJoin = async (challenge) => {
+    try {
+      await joinChallenge(challenge.id);
+      load();
+    } catch {}
   };
 
-  const getMonthlyProgress = (challenge) => {
-    const relevant = challenge.activity
-      ? monthActivities.filter((a) => a.activityType === challenge.activity)
-      : monthActivities;
-    if (challenge.type === 'distance') return relevant.reduce((s, a) => s + (a.distance || 0), 0);
-    if (challenge.type === 'duration') return relevant.reduce((s, a) => s + (a.duration || 0), 0);
-    return relevant.length;
-  };
+  const visible = challenges.filter((c) => (tab === 'active' ? c.joined : true));
 
-  const totalStats = {
-    totalActivities: stats?.totalActivities || activities.length,
-    totalDistance:   stats?.totalDistance   || activities.reduce((s, a) => s + (a.distance || 0), 0),
+  const formatProgress = (c) => {
+    if (c.metric === 'DURATION') return `${Math.round(c.progress / 60)} / ${Math.round(c.target / 60)} min`;
+    if (c.metric === 'COUNT') return `${Math.round(c.progress)} / ${Math.round(c.target)}`;
+    return `${c.progress.toFixed(1)} / ${c.target} ${c.unit || 'km'}`;
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: theme.background, paddingTop: insets.top }}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Header */}
-      <View style={[s.header, { paddingHorizontal: 20, paddingBottom: 16 }]}>
-        <TouchableOpacity
-          style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center' }}
-          onPress={() => navigation.goBack()}
-        >
+    <View style={[s.container, { paddingTop: insets.top }]}>
+      <View style={s.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={s.backBtn}>
           <Ionicons name="arrow-back" size={22} color={theme.textPrimary} />
         </TouchableOpacity>
-        <Text style={{ flex: 1, fontSize: 20, fontWeight: '900', color: theme.textPrimary, marginLeft: 12 }}>
-          Retos y logros
-        </Text>
-        <View style={[s.pointsBadge, { backgroundColor: theme.primary + '20', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }]}>
-          <Ionicons name="star" size={14} color={theme.primary} />
-          <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 13, marginLeft: 4 }}>
-            {ACHIEVEMENTS.filter((a) => a.condition(totalStats)).length * 100} pts
-          </Text>
-        </View>
+        <Text style={s.title}>Retos</Text>
+        <View style={{ width: 40 }} />
       </View>
 
-      {/* Retos semanales */}
-      <Text style={[s.sectionTitle, { color: theme.textSecondary, marginLeft: 20 }]}>
-        RETOS DE LA SEMANA
-      </Text>
-      {WEEKLY_CHALLENGES.map((ch) => (
-        <ChallengeCard
-          key={ch.id}
-          challenge={ch}
-          current={getWeeklyProgress(ch)}
-          theme={theme}
-        />
-      ))}
-
-      {/* Retos mensuales */}
-      <Text style={[s.sectionTitle, { color: theme.textSecondary, marginLeft: 20, marginTop: 16 }]}>
-        RETOS DEL MES
-      </Text>
-      {MONTHLY_CHALLENGES.map((ch) => (
-        <ChallengeCard
-          key={ch.id}
-          challenge={ch}
-          current={getMonthlyProgress(ch)}
-          theme={theme}
-        />
-      ))}
-
-      {/* Logros */}
-      <Text style={[s.sectionTitle, { color: theme.textSecondary, marginLeft: 20, marginTop: 16 }]}>
-        LOGROS
-      </Text>
-      <View style={s.badgesGrid}>
-        {ACHIEVEMENTS.map((ach) => (
-          <AchievementBadge
-            key={ach.id}
-            achievement={ach}
-            unlocked={ach.condition(totalStats)}
-            theme={theme}
-          />
+      <View style={s.tabs}>
+        {[
+          { key: 'active', label: 'Mis retos' },
+          { key: 'all', label: 'Descubrir' },
+        ].map((t) => (
+          <TouchableOpacity
+            key={t.key}
+            style={[s.tab, tab === t.key && { borderBottomColor: theme.primary }]}
+            onPress={() => setTab(t.key)}
+          >
+            <Text style={[s.tabText, tab === t.key && { color: theme.primary }]}>{t.label}</Text>
+          </TouchableOpacity>
         ))}
       </View>
 
-      <View style={{ height: insets.bottom + 24 }} />
-    </ScrollView>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40, paddingTop: 12 }}>
+        {loading && <ActivityIndicator color={theme.primary} style={{ marginTop: 40 }} />}
+        {!loading && visible.length === 0 && (
+          <View style={s.empty}>
+            <Ionicons name="trophy-outline" size={48} color={theme.textMuted} />
+            <Text style={s.emptyText}>
+              {tab === 'active' ? 'Aún no te has unido a ningún reto' : 'No hay retos disponibles'}
+            </Text>
+            {tab === 'active' && (
+              <TouchableOpacity onPress={() => setTab('all')} style={s.linkBtn}>
+                <Text style={[s.linkText, { color: theme.primary }]}>Descubrir retos</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {visible.map((c) => {
+          const pct = Math.min((c.progress / c.target) * 100, 100);
+          const icon = ICONS[c.icon] || 'trophy';
+          return (
+            <View key={c.id} style={s.card}>
+              <View style={s.cardTop}>
+                <View style={[s.iconWrap, { backgroundColor: theme.primary + '20' }]}>
+                  <Ionicons name={icon} size={22} color={theme.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.cardTitle}>{c.title}</Text>
+                  <Text style={s.cardSub}>{c.description || `${c.participants} participantes`}</Text>
+                </View>
+                {c.completed && <Ionicons name="checkmark-circle" size={24} color={theme.success} />}
+              </View>
+
+              <View style={s.progressTrack}>
+                <View style={[s.progressFill, {
+                  width: `${pct}%`,
+                  backgroundColor: c.completed ? theme.success : theme.primary,
+                }]} />
+              </View>
+              <View style={s.progressRow}>
+                <Text style={s.progressText}>{formatProgress(c)}</Text>
+                <Text style={[s.progressText, { color: theme.primary, fontWeight: '800' }]}>{Math.round(pct)}%</Text>
+              </View>
+
+              {!c.joined && (
+                <TouchableOpacity style={s.joinBtn} onPress={() => handleJoin(c)}>
+                  <Text style={s.joinText}>Unirme al reto</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          );
+        })}
+      </ScrollView>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  header:    { flexDirection: 'row', alignItems: 'center' },
-  sectionTitle: { fontSize: 12, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 10, marginTop: 4 },
-
-  challengeCard: {
-    marginHorizontal: 16, marginBottom: 10,
-    borderRadius: 14, padding: 14, borderWidth: 1.5, gap: 10,
+const makeStyles = (theme) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
+  backBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 20, fontWeight: '800', color: theme.textPrimary },
+  tabs: { flexDirection: 'row', paddingHorizontal: 16, gap: 20 },
+  tab: { paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tabText: { fontSize: 14, fontWeight: '700', color: theme.textSecondary },
+  empty: { alignItems: 'center', marginTop: 60, gap: 10 },
+  emptyText: { fontSize: 15, color: theme.textSecondary, textAlign: 'center', paddingHorizontal: 40 },
+  linkBtn: { paddingVertical: 8 },
+  linkText: { fontSize: 14, fontWeight: '700' },
+  card: {
+    marginHorizontal: 16, marginBottom: 12, padding: 16, borderRadius: 16,
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
   },
-  challengeHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  challengeIcon:   { width: 44, height: 44, borderRadius: 13, justifyContent: 'center', alignItems: 'center' },
-  challengeTitle:  { fontSize: 14, fontWeight: '700' },
-  challengeProgress: { fontSize: 12, marginTop: 2 },
-  pointsBadge:  { flexDirection: 'row', alignItems: 'center' },
-  pointsText:   { fontSize: 12, fontWeight: '700' },
-
-  badgesGrid: {
-    flexDirection: 'row', flexWrap: 'wrap',
-    paddingHorizontal: 16, gap: 10,
-    marginBottom: 8,
-  },
-  badge: {
-    width: '30%', borderRadius: 14, padding: 12,
-    alignItems: 'center', gap: 6, borderWidth: 1.5,
-  },
-  badgeTitle: { fontSize: 11, fontWeight: '700', textAlign: 'center' },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
+  iconWrap: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  cardTitle: { fontSize: 16, fontWeight: '800', color: theme.textPrimary },
+  cardSub: { fontSize: 12.5, color: theme.textSecondary, marginTop: 2 },
+  progressTrack: { height: 10, borderRadius: 99, backgroundColor: theme.surfaceElevated, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 99 },
+  progressRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  progressText: { fontSize: 12, color: theme.textSecondary, fontWeight: '600' },
+  joinBtn: { marginTop: 14, backgroundColor: theme.primary, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  joinText: { color: '#fff', fontWeight: '800', fontSize: 14 },
 });

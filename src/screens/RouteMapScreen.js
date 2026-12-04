@@ -1,7 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, TextInput,
-  ScrollView, Alert, Keyboard,
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  TextInput,
+  ScrollView,
+  Keyboard,
 } from 'react-native';
 import Map from '../components/Map';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,6 +17,7 @@ import { getCurrentLocation } from '../services/gps/gps';
 import { createRoute, getMyRoutes, getNearbyRoutes, deleteRoute } from '../services/dataService';
 import { formatDistance } from '../utils/format';
 import { ACTIVITIES_LIST } from '../theme/colors';
+import { Alert } from '../utils/alert';
 
 export default function RouteMapScreen({ route: navRoute }) {
   const theme    = useThemeStore((s) => s.theme);
@@ -27,6 +33,7 @@ export default function RouteMapScreen({ route: navRoute }) {
   const [drawingPoints, setDrawingPoints] = useState([]);
   const [drawing, setDrawing]   = useState(false);
   const [actType, setActType]   = useState('RUNNING');
+  const [surfaceType, setSurface] = useState('ROAD');
   const [saving, setSaving]     = useState(false);
   const [selectedRoute, setSelected] = useState(null);
   const mapRef = useRef(null);
@@ -75,6 +82,7 @@ export default function RouteMapScreen({ route: navRoute }) {
       await createRoute({
         name: routeName.trim(),
         activityType: actType,
+        surfaceType: actType === 'CYCLING' ? surfaceType : undefined,
         distance: Math.round(dist),
         isPublic: true,
         startLatitude:  drawingPoints[0].latitude,
@@ -190,11 +198,17 @@ export default function RouteMapScreen({ route: navRoute }) {
               <Text style={s.emptyText}>No tienes rutas guardadas. ¡Crea una!</Text>
             )}
             {myRoutes.map((r) => (
-              <View key={r.id} style={s.routeRow}>
-                <Ionicons name="flag-outline" size={20} color={theme.secondary} />
+              <TouchableOpacity
+                key={r.id}
+                style={s.routeRow}
+                onPress={() => navigation.navigate('RouteDetail', { routeId: r.id, route: r })}
+              >
+                <Ionicons name={r.activityType === 'CYCLING' ? 'bicycle' : 'flag-outline'} size={20} color={theme.secondary} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.routeName}>{r.name}</Text>
-                  <Text style={s.routeMeta}>{formatDistance(r.distance)}</Text>
+                  <Text style={s.routeMeta}>
+                    {formatDistance(r.distance)}{r.surfaceType ? ` · ${r.surfaceType}` : ''}
+                  </Text>
                 </View>
                 <TouchableOpacity
                   onPress={() =>
@@ -208,7 +222,7 @@ export default function RouteMapScreen({ route: navRoute }) {
                 >
                   <Ionicons name="trash-outline" size={17} color={theme.error} />
                 </TouchableOpacity>
-              </View>
+              </TouchableOpacity>
             ))}
           </ScrollView>
         )}
@@ -235,6 +249,24 @@ export default function RouteMapScreen({ route: navRoute }) {
                 </TouchableOpacity>
               ))}
             </ScrollView>
+            {actType === 'CYCLING' && (
+              <View style={s.surfaceRow}>
+                {[
+                  { key: 'ROAD', label: 'Carretera' },
+                  { key: 'GRAVEL', label: 'Gravel' },
+                  { key: 'MTB', label: 'Montaña' },
+                  { key: 'CITY', label: 'Ciudad' },
+                ].map((sf) => (
+                  <TouchableOpacity
+                    key={sf.key}
+                    style={[s.surfaceChip, surfaceType === sf.key && { backgroundColor: theme.primary, borderColor: theme.primary }]}
+                    onPress={() => setSurface(sf.key)}
+                  >
+                    <Text style={[s.surfaceText, surfaceType === sf.key && { color: '#fff' }]}>{sf.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
             <View style={s.drawActions}>
               <TouchableOpacity
                 style={[s.drawBtn, drawing && { backgroundColor: theme.accent }]}
@@ -303,6 +335,12 @@ const makeStyles = (theme) => StyleSheet.create({
   chip:     { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: theme.surfaceElevated, borderRadius: 18, paddingVertical: 7, paddingHorizontal: 11, borderWidth: 1, borderColor: theme.surfaceBorder },
   chipText: { fontSize: 12, fontWeight: '600', color: theme.textPrimary },
   drawActions: { flexDirection: 'row', gap: 10 },
+  surfaceRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  surfaceChip: {
+    flex: 1, paddingVertical: 7, borderRadius: 8, alignItems: 'center',
+    borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surfaceElevated,
+  },
+  surfaceText: { fontSize: 11, fontWeight: '700', color: theme.textSecondary },
   drawBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: theme.primary, borderRadius: 12, paddingVertical: 13,

@@ -25,6 +25,20 @@ npm start                 # QR para Expo Go (iOS/Android)
 - Simulador iOS / web: `http://localhost:8080`
 - Móvil físico: `http://<IP-LAN-de-tu-PC>:8080`
 
+## Instalar en iPhone sin App Store
+
+Ver la guía completa: **[docs/IOS_TESTING_AND_APPSTORE.md](docs/IOS_TESTING_AND_APPSTORE.md)**
+
+Resumen rápido (build ad-hoc, sin revisión de Apple):
+
+```bash
+npx eas-cli login
+npx eas-cli device:create --platform ios      # registra tu iPhone
+npx eas-cli build --profile preview --platform ios
+```
+
+Al terminar, abre el enlace del build **desde el iPhone** e instálalo.
+
 ## Apple Salud (HealthKit)
 
 La integración usa `react-native-health`, que es un **módulo nativo**.

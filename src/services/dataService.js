@@ -64,6 +64,18 @@ export const deleteWorkout = async (id) => {
   await api.delete(`/workouts/${id}`);
 };
 
+export const getWorkoutTemplates = async (activityType) => {
+  const res = await api.get('/workouts/templates', {
+    params: activityType ? { activityType } : {},
+  });
+  return res.data;
+};
+
+export const cloneWorkoutTemplate = async (key) => {
+  const res = await api.post(`/workouts/templates/${key}/clone`);
+  return res.data;
+};
+
 // ─── USUARIOS ─────────────────────────────────────────────
 export const getMyProfile = async () => {
   const res = await api.get('/users/me');

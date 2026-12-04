@@ -1,5 +1,11 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,6 +15,7 @@ import { useActivityStore } from '../store/useActivityStore';
 import { getMyProfile } from '../services/dataService';
 import { ACTIVITY_COLORS, ACTIVITY_TYPE_MAP } from '../theme/colors';
 import { formatDistance, formatDuration } from '../utils/format';
+import { Alert } from '../utils/alert';
 
 export default function ProfileScreen({ setUserToken }) {
   const theme    = useThemeStore((s) => s.theme);
@@ -55,11 +62,20 @@ export default function ProfileScreen({ setUserToken }) {
   };
 
   const menuItems = [
-    { icon: 'heart-outline',   label: 'Apple Salud',          sub: 'Sincronización activa', onPress: () => {} },
-    { icon: 'barbell-outline', label: 'Mis entrenamientos',   sub: 'Crear y gestionar',     onPress: () => navigation.navigate('WorkoutBuilder') },
-    { icon: 'map-outline',     label: 'Mis rutas',            sub: 'Ver y crear rutas GPS', onPress: () => navigation.navigate('RouteMap') },
-    { icon: 'trophy-outline',  label: 'Rankings',             sub: 'Ver clasificaciones',   onPress: () => navigation.navigate('Ranking') },
-    { icon: 'settings-outline',label: 'Ajustes',              sub: 'Tema y preferencias',   onPress: () => navigation.navigate('Settings') },
+    { icon: 'color-palette-outline', label: 'Temas',              sub: 'Elige tus colores',           onPress: () => navigation.navigate('Theme') },
+    { icon: 'sparkles-outline', label: 'Importar con IA',     sub: 'Desde nota o vídeo',          onPress: () => navigation.navigate('WorkoutImport') },
+    { icon: 'calendar-outline', label: 'Eventos',             sub: 'Carreras y quedadas',         onPress: () => navigation.navigate('Events') },
+    { icon: 'newspaper-outline', label: 'Noticias',           sub: 'Actualidad deportiva',        onPress: () => navigation.navigate('News') },
+    { icon: 'flag-outline',     label: 'Objetivos',            sub: 'Metas semanales y mensuales', onPress: () => navigation.navigate('Goals') },
+    { icon: 'trophy-outline',   label: 'Logros y récords',     sub: 'Insignias y PRs',             onPress: () => navigation.navigate('Achievements') },
+    { icon: 'people-outline',   label: 'Clubs',                sub: 'Únete a tu comunidad',        onPress: () => navigation.navigate('Clubs') },
+    { icon: 'calendar-outline', label: 'Planificador',         sub: 'Planifica tus sesiones',      onPress: () => navigation.navigate('TrainingPlan') },
+    { icon: 'flame-outline',    label: 'Bienestar',            sub: 'Nutrición y privacidad',      onPress: () => navigation.navigate('Wellness') },
+    { icon: 'map-outline',      label: 'Mapa de calor',        sub: 'Todas tus rutas',             onPress: () => navigation.navigate('Heatmap') },
+    { icon: 'barbell-outline',  label: 'Mis entrenamientos',   sub: 'Crear y gestionar',           onPress: () => navigation.navigate('WorkoutBuilder') },
+    { icon: 'map-outline',      label: 'Mis rutas',            sub: 'Ver y crear rutas GPS',       onPress: () => navigation.navigate('RouteMap') },
+    { icon: 'trophy-outline',   label: 'Rankings',             sub: 'Ver clasificaciones',         onPress: () => navigation.navigate('Ranking') },
+    { icon: 'settings-outline', label: 'Ajustes',              sub: 'Tema y preferencias',         onPress: () => navigation.navigate('Settings') },
   ];
 
   return (

@@ -1,7 +1,13 @@
 import React, { useCallback, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Linking, Share, Image, Alert,
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Linking,
+  Share,
+  Image,
 } from 'react-native';
 import { Ionicons }          from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +16,7 @@ import { useThemeStore }     from '../store/useThemeStore';
 import { useActivityStore }  from '../store/useActivityStore';
 import { getMyProfile }      from '../services/dataService';
 import { formatDistance, formatDuration } from '../utils/format';
+import { Alert } from '../utils/alert';
 
 // ── Configuración ────────────────────────────────────────────────────────────
 

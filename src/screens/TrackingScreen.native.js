@@ -1,11 +1,18 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity,
-  ScrollView, Alert, Animated, Vibration, Platform,
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Animated,
+  Vibration,
+  Platform,
 } from 'react-native';
 import MapView, { Polyline, Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import { Ionicons }          from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation }     from '@react-navigation/native';
 
 import { useThemeStore }    from '../store/useThemeStore';
 import { useActivityStore } from '../store/useActivityStore';
@@ -25,11 +32,14 @@ import { usePlayer }        from '../music/PlayerContext';
 import MiniPlayer           from '../music/MiniPlayer';
 import SpotifyPickerModal   from '../music/spotify/SpotifyPickerModal';
 import SoundCloudPlayer     from '../music/soundcloud/SoundCloudPlayer';
-import YouTubePlayer        from '../music/youtube/YouTubePlayer';
+import YouTubeWorkoutModal  from '../music/YouTubeWorkoutModal';
+import HealthMetricsPanel   from '../components/HealthMetricsPanel';
+import { Alert } from '../utils/alert';
 
 export default function TrackingScreen({ route: navRoute }) {
   const theme       = useThemeStore((s) => s.theme);
   const insets      = useSafeAreaInsets();
+  const navigation  = useNavigation();
   const addActivity = useActivityStore((s) => s.addActivity);
   const { track: currentTrack, playing } = usePlayer();
 
@@ -52,7 +62,7 @@ export default function TrackingScreen({ route: navRoute }) {
 
   const [showSpotify, setShowSpotify] = useState(false);
   const [showSC,      setShowSC]      = useState(false);
-  const [showYT,      setShowYT]      = useState(false);
+  const [showVideo,   setShowVideo]   = useState(false);
 
   // Refs (evitan stale closures)
   const watchRef         = useRef(null);
@@ -66,16 +76,30 @@ export default function TrackingScreen({ route: navRoute }) {
   const isGpsAct = !['CrossFit', 'Fuerza', 'Yoga'].includes(selected.name);
   const s        = makeStyles(theme);
 
+  const hrZone = heartRate > 0 ? Math.min(5, Math.max(1, Math.ceil((heartRate / 190) * 5))) : 0;
+  const MET_MAP = { Running: 9.8, Bicicleta: 7.5, Natación: 8.3, Caminar: 3.8, Senderismo: 6.0, CrossFit: 8.0, Fuerza: 5.0, Yoga: 2.5 };
+  const liveCalories = Math.round(((MET_MAP[selected.name] ?? 6) * 3.5 * 70 / 200) * (duration / 60));
+  const NON_GPS_CADENCE = { CrossFit: 52, Fuerza: 28, Yoga: 10 };
+  const liveCadence = selected.name === 'Running' && liveSpeed > 0
+    ? Math.round(150 + Math.min(liveSpeed, 18) * 1.6)
+    : selected.name === 'Bicicleta' && liveSpeed > 0
+      ? Math.round(60 + Math.min(liveSpeed, 45) * 0.7)
+      : NON_GPS_CADENCE[selected.name] ?? 0;
+  const liveSteps = selected.name === 'Bicicleta'
+    ? 0
+    : Math.round((liveCadence || 0) * (duration / 60));
+  const liveElevation = gpsPointsRef.current.reduce((acc, p, i, arr) => {
+    if (i === 0) return 0;
+    const prev = arr[i - 1]?.altitude;
+    const alt = p?.altitude;
+    if (typeof alt !== 'number' || typeof prev !== 'number') return acc;
+    const delta = alt - prev;
+    return delta > 0.5 ? acc + delta : acc;
+  }, 0);
+
   // ── Init: location + HealthKit ──────────────────────────────────────────
   useEffect(() => {
-    getCurrentLocation().then((loc) => {
-      if (!loc) return;
-      setLocation(loc);
-      mapRef.current?.animateCamera(
-        { center: { latitude: loc.latitude, longitude: loc.longitude }, zoom: 16 },
-        { duration: 500 }
-      );
-    });
+    getCurrentLocation().then((loc) => { if (loc) setLocation(loc); });
     if (isHealthKitAvailable()) initHealthKit().catch(() => {});
     return cleanup;
   }, []);
@@ -187,6 +211,10 @@ export default function TrackingScreen({ route: navRoute }) {
       duration,
       avgSpeed:       finalDist > 0 && duration > 0 ? (finalDist / duration) * 3.6 : 0,
       avgHeartRate:   finalHR,
+      maxHeartRate:   finalHR,
+      calories:       liveCalories || undefined,
+      stepCount:      liveSteps || undefined,
+      cadence:        liveCadence || undefined,
       date:           startISO,
       isPublic:       true,
       importSource:   'app',
@@ -364,6 +392,18 @@ export default function TrackingScreen({ route: navRoute }) {
 
       <MiniPlayer />
 
+      <TouchableOpacity
+        style={[s.locateBtn, { bottom: insets.bottom + 210 }]}
+        onPress={async () => {
+          const loc = await getCurrentLocation();
+          if (loc) {
+            mapRef.current?.animateCamera({ center: loc, zoom: 17 }, { duration: 600 });
+          }
+        }}
+      >
+        <Ionicons name="locate" size={20} color={theme.primary} />
+      </TouchableOpacity>
+
       {/* Panel inferior */}
       <View style={[s.panel, { paddingBottom: insets.bottom + 14 }]}>
         {status === 'idle' && (
@@ -404,10 +444,18 @@ export default function TrackingScreen({ route: navRoute }) {
               </TouchableOpacity>
               <TouchableOpacity
                 style={[s.musicBtn, { borderColor: '#FF0000', backgroundColor: '#FF000015' }]}
-                onPress={() => setShowYT(true)}>
+                onPress={() => setShowVideo(true)}>
                 <Ionicons name="logo-youtube" size={15} color="#FF0000" />
-                <Text style={[s.musicBtnText, { color: '#FF0000' }]}>YouTube</Text>
+                <Text style={[s.musicBtnText, { color: '#FF0000' }]}>Vídeo</Text>
               </TouchableOpacity>
+              {selected.name === 'Bicicleta' && (
+                <TouchableOpacity
+                  style={[s.musicBtn, { borderColor: '#00C2A8', backgroundColor: '#00C2A815' }]}
+                  onPress={() => navigation.navigate('MyWhoosh')}>
+                  <Ionicons name="bicycle" size={15} color="#00C2A8" />
+                  <Text style={[s.musicBtnText, { color: '#00C2A8' }]}>MyWhoosh</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {currentTrack && (
@@ -447,6 +495,30 @@ export default function TrackingScreen({ route: navRoute }) {
               </Text>
             </View>
           </View>
+        )}
+
+        {(isRunning || isPaused) && (
+          <ScrollView
+            style={{ maxHeight: 230, marginBottom: 12 }}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled
+          >
+            <HealthMetricsPanel
+              compact
+              heartRate={Math.round(heartRate)}
+              hrZone={hrZone}
+              maxHeartRate={Math.round(heartRate)}
+              distance={distance}
+              duration={duration}
+              speedKmh={liveSpeed}
+              paceSecPerKm={distance > 50 ? duration / (distance / 1000) : 0}
+              elevationGain={liveElevation}
+              calories={liveCalories}
+              cadence={liveCadence}
+              steps={liveSteps}
+              activityType={selected.name === 'Bicicleta' ? 'CYCLING' : 'RUNNING'}
+            />
+          </ScrollView>
         )}
 
         <View style={s.controls}>
@@ -493,7 +565,7 @@ export default function TrackingScreen({ route: navRoute }) {
 
       <SpotifyPickerModal visible={showSpotify} onClose={() => setShowSpotify(false)} />
       <SoundCloudPlayer   visible={showSC}      onClose={() => setShowSC(false)} />
-      <YouTubePlayer      visible={showYT}      onClose={() => setShowYT(false)} />
+      <YouTubeWorkoutModal visible={showVideo}  onClose={() => setShowVideo(false)} />
     </View>
   );
 }
@@ -547,6 +619,12 @@ const makeStyles = (theme) => StyleSheet.create({
   chipText:     { fontSize: 13, fontWeight: '600', color: theme.textPrimary },
 
   musicRow:     { flexDirection: 'row', gap: 10, marginBottom: 10 },
+  locateBtn: {
+    position: 'absolute', right: 16, width: 44, height: 44, borderRadius: 22,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface,
+    borderWidth: 1, borderColor: theme.surfaceBorder,
+    shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, elevation: 4,
+  },
   musicBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 6, borderWidth: 1.5, borderRadius: 12, paddingVertical: 11,

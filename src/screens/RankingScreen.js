@@ -7,13 +7,20 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
-import { getRanking } from '../services/activityService';
+import { getRanking } from '../services/extraService';
 import { ACTIVITIES_LIST, ACTIVITY_TYPE_MAP } from '../theme/colors';
 import { formatDistance, formatDuration, formatPace } from '../utils/format';
 
 const SORT_OPTIONS = [
   { key: 'distance', label: 'Distancia', icon: 'map-outline' },
   { key: 'duration', label: 'Tiempo',    icon: 'time-outline' },
+];
+
+const PERIOD_OPTIONS = [
+  { key: 'ALL', label: 'Todo' },
+  { key: 'WEEK', label: 'Semana' },
+  { key: 'MONTH', label: 'Mes' },
+  { key: 'YEAR', label: 'Año' },
 ];
 
 export default function RankingScreen() {
@@ -25,18 +32,19 @@ export default function RankingScreen() {
   const [loading, setLoading]       = useState(false);
   const [actType, setActType]       = useState('RUNNING');
   const [sortBy, setSortBy]         = useState('distance');
+  const [period, setPeriod]         = useState('ALL');
   const s = makeStyles(theme);
 
   const load = async () => {
     setLoading(true);
     try {
-      const data = await getRanking(actType, sortBy);
+      const data = await getRanking(actType, sortBy, period);
       setActivities(data || []);
     } catch { setActivities([]); }
     finally { setLoading(false); }
   };
 
-  useEffect(() => { load(); }, [actType, sortBy]);
+  useEffect(() => { load(); }, [actType, sortBy, period]);
 
   const medals = ['🥇', '🥈', '🥉'];
 
@@ -113,6 +121,19 @@ export default function RankingScreen() {
         })}
       </ScrollView>
 
+      {/* Period selector */}
+      <View style={s.periodRow}>
+        {PERIOD_OPTIONS.map((opt) => (
+          <TouchableOpacity
+            key={opt.key}
+            style={[s.periodBtn, period === opt.key && { backgroundColor: theme.primary + '25', borderColor: theme.primary }]}
+            onPress={() => setPeriod(opt.key)}
+          >
+            <Text style={[s.periodText, period === opt.key && { color: theme.primary }]}>{opt.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
       {/* Sort selector */}
       <View style={s.sortRow}>
         {SORT_OPTIONS.map((opt) => (
@@ -167,6 +188,12 @@ const makeStyles = (theme) => StyleSheet.create({
   actChipText: { fontSize: 12, fontWeight: '700', color: theme.textSecondary },
 
   sortRow: { flexDirection: 'row', marginHorizontal: 20, gap: 10, marginBottom: 14 },
+  periodRow: { flexDirection: 'row', marginHorizontal: 20, gap: 8, marginBottom: 12 },
+  periodBtn: {
+    flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: 'center',
+    borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surface,
+  },
+  periodText: { fontSize: 12, fontWeight: '700', color: theme.textSecondary },
   sortBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     backgroundColor: theme.surface, borderRadius: 12, paddingVertical: 10,

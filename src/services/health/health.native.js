@@ -158,6 +158,15 @@ export const getRecentWorkouts = (days = 30) =>
 
 // ── Pasos del día ─────────────────────────────────────────────────────────────
 
+export const getStepCountBetween = (startISO, endISO) =>
+  new Promise((resolve) => {
+    if (!isHealthKitAvailable()) return resolve(0);
+    AppleHealthKit.getStepCount(
+      { startDate: startISO, endDate: endISO },
+      (err, result) => resolve(err ? 0 : (result?.value ?? 0))
+    );
+  });
+
 export const getTodaySteps = () =>
   new Promise((resolve) => {
     if (!isHealthKitAvailable()) return resolve(0);
@@ -194,3 +203,31 @@ export const getTodayHealthSummary = async () => {
   ]);
   return { steps, calories };
 };
+// ── Ruta GPS del workout (visible en Apple Watch / Salud) ────────────────────
+
+export const saveWorkoutRoute = (workoutId, gpsPoints = []) =>
+  new Promise((resolve) => {
+    if (!isHealthKitAvailable() || !workoutId || !gpsPoints.length) {
+      return resolve(null);
+    }
+    const locations = gpsPoints
+      .filter((p) => p.latitude != null && p.longitude != null)
+      .map((p) => ({
+        latitude: p.latitude,
+        longitude: p.longitude,
+        altitude: p.altitude || 0,
+        timestamp: p.timestamp || new Date().toISOString(),
+      }));
+
+    if (typeof AppleHealthKit.saveWorkoutRoute !== 'function') {
+      return resolve(null);
+    }
+    AppleHealthKit.saveWorkoutRoute(workoutId, locations, (err, result) => {
+      if (err) {
+        console.warn('[HealthKit] saveWorkoutRoute error:', err);
+        resolve(null);
+      } else {
+        resolve(result);
+      }
+    });
+  });

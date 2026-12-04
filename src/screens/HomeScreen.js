@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  RefreshControl, Dimensions,
+  RefreshControl, Dimensions, Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { getGoals, getNews, getEvents, getAiCoach } from '../services/extraService';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useThemeStore } from '../store/useThemeStore';
@@ -23,6 +24,10 @@ export default function HomeScreen() {
   const [userName, setUserName]           = useState('');
   const [selectedActivity, setSelected]   = useState(ACTIVITIES_LIST[0]);
   const [refreshing, setRefreshing]       = useState(false);
+  const [goals, setGoals]                 = useState([]);
+  const [news, setNews]                   = useState([]);
+  const [events, setEvents]               = useState([]);
+  const [coach, setCoach]                 = useState(null);
 
   const s = makeStyles(theme);
 
@@ -35,6 +40,10 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     fetchActivities();
     fetchStats();
+    getGoals().then((g) => setGoals(Array.isArray(g) ? g.slice(0, 3) : [])).catch(() => {});
+    getNews().then((n) => setNews(Array.isArray(n) ? n.slice(0, 4) : [])).catch(() => {});
+    getEvents().then((e) => setEvents(Array.isArray(e) ? e.slice(0, 3) : [])).catch(() => {});
+    getAiCoach().then(setCoach).catch(() => {});
   }, []));
 
   const onRefresh = async () => {
@@ -76,8 +85,8 @@ export default function HomeScreen() {
           <Text style={s.date}>{today}</Text>
         </View>
         <View style={s.headerActions}>
-          <TouchableOpacity style={s.iconBtn} onPress={() => navigation.navigate('Ranking')}>
-            <Ionicons name="trophy-outline" size={22} color={theme.textPrimary} />
+          <TouchableOpacity style={s.iconBtn} onPress={() => navigation.navigate('Notifications')}>
+            <Ionicons name="notifications-outline" size={22} color={theme.textPrimary} />
           </TouchableOpacity>
           <TouchableOpacity style={s.iconBtn} onPress={() => navigation.navigate('Settings')}>
             <Ionicons name="settings-outline" size={22} color={theme.textPrimary} />
@@ -107,6 +116,45 @@ export default function HomeScreen() {
           ))}
         </View>
       </View>
+
+      {/* Goals */}
+      {goals.length > 0 && (
+        <View style={s.goalsCard}>
+          <View style={s.goalsHeader}>
+            <Text style={s.sectionTitle}>Objetivos</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Goals')}>
+              <Text style={[s.goalsLink, { color: theme.primary }]}>Gestionar</Text>
+            </TouchableOpacity>
+          </View>
+          {goals.map((g) => {
+            const pct = Math.min(Math.round((g.progress || 0) * 100), 100);
+            const label = g.metric === 'DISTANCE'
+              ? `${(g.current / 1000).toFixed(1)} / ${(g.target / 1000).toFixed(0)} km`
+              : g.metric === 'DURATION'
+                ? `${Math.round(g.current / 60)} / ${Math.round(g.target / 60)} min`
+                : `${Math.round(g.current)} / ${Math.round(g.target)}`;
+            return (
+              <TouchableOpacity
+                key={g.id}
+                style={s.goalRow}
+                onPress={() => navigation.navigate('Goals')}
+                activeOpacity={0.85}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={s.goalLabel}>{label}</Text>
+                  <View style={s.goalTrack}>
+                    <View style={[s.goalFill, {
+                      width: `${pct}%`,
+                      backgroundColor: g.completed ? theme.success : theme.primary,
+                    }]} />
+                  </View>
+                </View>
+                <Text style={[s.goalPct, { color: g.completed ? theme.success : theme.primary }]}>{pct}%</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
 
       {/* Activity Type Selector */}
       <Text style={[s.sectionTitle, s.sectionPad]}>¿Qué harás hoy?</Text>
@@ -164,6 +212,130 @@ export default function HomeScreen() {
           <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
         </TouchableOpacity>
       </View>
+
+      {/* Clases guiadas */}
+      <TouchableOpacity
+        style={[s.guidedCard, { borderColor: theme.primary + '44', backgroundColor: theme.primary + '12' }]}
+        onPress={() => navigation.navigate('WorkoutBuilder', { initialTab: 'templates' })}
+        activeOpacity={0.88}
+      >
+        <View style={[s.guidedIcon, { backgroundColor: theme.primary + '25' }]}>
+          <Ionicons name="play-circle" size={24} color={theme.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.guidedTitle}>Clases guiadas</Text>
+          <Text style={s.guidedSub}>
+            Elige básico, series o profesional y sigue la clase paso a paso
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={theme.primary} />
+      </TouchableOpacity>
+
+      {/* Sesiones multideporte */}
+      <TouchableOpacity
+        style={[s.guidedCard, { borderColor: '#F9731644', backgroundColor: '#F9731612' }]}
+        onPress={() => navigation.navigate('WorkoutBuilder', { initialTab: 'templates' })}
+        activeOpacity={0.88}
+      >
+        <View style={[s.guidedIcon, { backgroundColor: '#F9731625' }]}>
+          <Ionicons name="shuffle" size={24} color="#F97316" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.guidedTitle}>Multideporte</Text>
+          <Text style={s.guidedSub}>
+            Triatlón, duatlón, acuatlón y bricks en una sola sesión
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color="#F97316" />
+      </TouchableOpacity>
+
+      {/* AI Coach */}
+      {coach && coach.tips && coach.tips.length > 0 && (
+        <View style={s.aiCard}>
+          <View style={s.aiHeader}>
+            <View style={[s.aiIcon, { backgroundColor: theme.primary + '20' }]}>
+              <Ionicons name="sparkles" size={18} color={theme.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.aiTitle}>Tu entrenador IA</Text>
+              <Text style={s.aiHeadline} numberOfLines={2}>{coach.headline}</Text>
+            </View>
+          </View>
+          <Text style={s.aiTip}>· {coach.tips[0]}</Text>
+        </View>
+      )}
+
+      {/* Events near me */}
+      {events.length > 0 && (
+        <View style={s.sectionWrap}>
+          <View style={s.recentHeader}>
+            <Text style={s.sectionTitle}>Eventos cerca de ti</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Events')}>
+              <Text style={s.linkText}>Ver todos</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+            {events.map((event) => (
+              <TouchableOpacity
+                key={event.id}
+                style={s.eventCard}
+                onPress={() => navigation.navigate('Events')}
+                activeOpacity={0.9}
+              >
+                <View style={[s.eventIcon, { backgroundColor: theme.primary + '20' }]}>
+                  <Ionicons
+                    name={event.sport === 'CYCLING' ? 'bicycle' : 'walk'}
+                    size={18}
+                    color={theme.primary}
+                  />
+                </View>
+                <Text style={s.eventName} numberOfLines={2}>{event.name}</Text>
+                <Text style={s.eventMeta}>
+                  {new Date(event.eventDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
+                  {event.price > 0 ? ` · ${event.price} €` : ' · Gratis'}
+                </Text>
+                <View style={[s.eventBadge, { backgroundColor: theme.primary + '15' }]}>
+                  <Text style={[s.eventBadgeText, { color: theme.primary }]}>
+                    {event.registeredByMe ? 'Apuntado' : `En ${event.daysLeft} días`}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* News */}
+      {news.length > 0 && (
+        <View style={s.sectionWrap}>
+          <View style={s.recentHeader}>
+            <Text style={s.sectionTitle}>Noticias de deporte</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('News')}>
+              <Text style={s.linkText}>Ver todas</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+            {news.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={s.newsCard}
+                onPress={() => navigation.navigate('News')}
+                activeOpacity={0.9}
+              >
+                {item.imageUrl ? (
+                  <Image source={{ uri: item.imageUrl }} style={s.newsImage} resizeMode="cover" />
+                ) : null}
+                <View style={s.newsBody}>
+                  <Text style={[s.newsCategory, { color: theme.primary }]}>{item.category}</Text>
+                  <Text style={s.newsTitle} numberOfLines={2}>{item.title}</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
 
       {/* Recent Activities */}
       {activities.length > 0 && (
@@ -235,6 +407,45 @@ const makeStyles = (theme) => StyleSheet.create({
   },
   weekCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   sectionTitle:  { fontSize: 16, fontWeight: '700', color: theme.textPrimary },
+  goalsCard: {
+    marginHorizontal: 20, marginTop: 12, padding: 16, borderRadius: 18,
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder, gap: 12,
+  },
+  goalsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  goalsLink: { fontSize: 12, fontWeight: '700' },
+  goalRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  goalLabel: { fontSize: 13, fontWeight: '600', color: theme.textSecondary, marginBottom: 6 },
+  goalTrack: { height: 8, borderRadius: 99, backgroundColor: theme.surfaceElevated, overflow: 'hidden' },
+  goalFill: { height: '100%', borderRadius: 99 },
+  goalPct: { fontSize: 13, fontWeight: '800', width: 42, textAlign: 'right' },
+  aiCard: {
+    marginHorizontal: 20, marginTop: 12, padding: 14, borderRadius: 16, gap: 10,
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.primary + '40',
+  },
+  aiHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  aiIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  aiTitle: { fontSize: 13, fontWeight: '800', color: theme.textPrimary },
+  aiHeadline: { fontSize: 12, color: theme.textSecondary, marginTop: 1 },
+  aiTip: { fontSize: 12.5, color: theme.textSecondary, lineHeight: 18 },
+  sectionWrap: { marginTop: 20 },
+  linkText: { color: theme.primary, fontSize: 13, fontWeight: '600' },
+  eventCard: {
+    width: 190, padding: 14, borderRadius: 16, gap: 6,
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  eventIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  eventName: { fontSize: 14, fontWeight: '700', color: theme.textPrimary, minHeight: 36 },
+  eventMeta: { fontSize: 11.5, color: theme.textMuted },
+  eventBadge: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7, marginTop: 2 },
+  eventBadgeText: { fontSize: 11, fontWeight: '800' },
+  newsCard: {
+    width: 220, borderRadius: 16, overflow: 'hidden',
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  newsImage: { width: '100%', height: 100 },
+  newsBody: { padding: 12, gap: 4 },
+  newsCategory: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  newsTitle: { fontSize: 13, fontWeight: '700', color: theme.textPrimary, lineHeight: 17 },
   sectionPad:    { marginHorizontal: 20, marginBottom: 12 },
   statsRow: { flexDirection: 'row' },
   statItem: { flex: 1, alignItems: 'center' },
@@ -264,6 +475,14 @@ const makeStyles = (theme) => StyleSheet.create({
   },
   quickIcon:  { width: 38, height: 38, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   quickLabel: { flex: 1, fontSize: 13, fontWeight: '600', color: theme.textPrimary },
+
+  guidedCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginTop: 12,
+    padding: 14, borderRadius: 16, borderWidth: 1,
+  },
+  guidedIcon: { width: 46, height: 46, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
+  guidedTitle: { fontSize: 14, fontWeight: '900', color: theme.textPrimary },
+  guidedSub: { fontSize: 11, color: theme.textSecondary, marginTop: 3, lineHeight: 15 },
 
   recentSection: { marginHorizontal: 20, marginTop: 24 },
   recentHeader:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },

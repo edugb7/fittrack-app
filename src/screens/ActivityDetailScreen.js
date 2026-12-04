@@ -1,12 +1,23 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
-import Map from '../components/Map';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Image,
+  ActivityIndicator,
+  Share,
+} from 'react-native';
+import Map, { Polyline, Marker } from '../components/Map';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeStore } from '../store/useThemeStore';
 import { ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
 import { pickAndUploadPhoto } from '../services/photoService';
+import { exportGpx } from '../services/extraService';
 import { formatDistance, formatDuration, formatPace, formatSpeed, formatDate, estimateCalories } from '../utils/format';
+import { Alert } from '../utils/alert';
 
 export default function ActivityDetailScreen({ route, navigation }) {
   const theme  = useThemeStore((s) => s.theme);
@@ -31,6 +42,24 @@ export default function ActivityDetailScreen({ route, navigation }) {
       Alert.alert('Error', e.message || 'No se pudo subir la foto');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleShare = async () => {
+    try {
+      await Share.share({
+        message: `🏃 ${activity.title || typeName} — ${formatDistance(activity.distance)} en ${formatDuration(activity.duration)} con FitTrack 💪`,
+      });
+    } catch {}
+  };
+
+  const handleGpx = async () => {
+    if (!activity.id) return;
+    try {
+      const gpx = await exportGpx(activity.id);
+      await Share.share({ message: gpx, title: 'Actividad GPX' });
+    } catch {
+      Alert.alert('Error', 'No se pudo exportar el GPX');
     }
   };
 
@@ -125,6 +154,27 @@ export default function ActivityDetailScreen({ route, navigation }) {
             </>
           )}
         </TouchableOpacity>
+      </View>
+
+      {/* Acciones */}
+      <View style={s.actionsRow}>
+        <TouchableOpacity style={s.actionChip} onPress={handleShare}>
+          <Ionicons name="share-social-outline" size={18} color={theme.primary} />
+          <Text style={[s.actionChipText, { color: theme.primary }]}>Compartir</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={s.actionChip} onPress={handleGpx}>
+          <Ionicons name="download-outline" size={18} color={theme.secondary} />
+          <Text style={[s.actionChipText, { color: theme.secondary }]}>GPX</Text>
+        </TouchableOpacity>
+        {activity.id && (
+          <TouchableOpacity
+            style={s.actionChip}
+            onPress={() => navigation.navigate('Analysis', { activityId: activity.id })}
+          >
+            <Ionicons name="stats-chart-outline" size={18} color={theme.accentAlt} />
+            <Text style={[s.actionChipText, { color: theme.accentAlt }]}>Análisis</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Stats grid */}
@@ -236,6 +286,12 @@ const makeStyles = (theme) => StyleSheet.create({
     borderColor: 'rgba(148,163,184,0.5)',
   },
   photoBtnText: { fontWeight: '700', fontSize: 14 },
+  actionsRow: { flexDirection: 'row', gap: 10, marginHorizontal: 20, marginBottom: 20 },
+  actionChip: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(148,163,184,0.4)',
+  },
+  actionChipText: { fontSize: 13, fontWeight: '700' },
   map:      { flex: 1 },
   expandBtn: {
     position: 'absolute', bottom: 10, right: 10,

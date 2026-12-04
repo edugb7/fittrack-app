@@ -9,7 +9,9 @@ import { SafeAreaProvider }               from 'react-native-safe-area-context';
 import * as Linking                       from 'expo-linking';
 
 import { useThemeStore }                  from './src/store/useThemeStore';
+import { useLanguageStore }               from './src/i18n';
 import { initApiToken, setApiToken, clearApiToken } from './src/services/api';
+import { flushQueue } from './src/services/offlineQueue';
 import { PlayerProvider }                 from './src/music/PlayerContext';
 
 // Auth
@@ -32,6 +34,22 @@ import SettingsScreen       from './src/screens/SettingsScreen';
 import RankingScreen        from './src/screens/RankingScreen';
 import ChallengesScreen     from './src/screens/ChallengesScreen';
 import HistoryScreen        from './src/screens/HistoryScreen';
+import GoalsScreen          from './src/screens/GoalsScreen';
+import AchievementsScreen   from './src/screens/AchievementsScreen';
+import ClubsScreen          from './src/screens/ClubsScreen';
+import NotificationsScreen  from './src/screens/NotificationsScreen';
+import TrainingPlanScreen   from './src/screens/TrainingPlanScreen';
+import WellnessScreen       from './src/screens/WellnessScreen';
+import AnalysisScreen       from './src/screens/AnalysisScreen';
+import HeatmapScreen        from './src/screens/HeatmapScreen';
+import RouteDetailScreen    from './src/screens/RouteDetailScreen';
+import NewsScreen           from './src/screens/NewsScreen';
+import EventsScreen         from './src/screens/EventsScreen';
+import ThemeScreen          from './src/screens/ThemeScreen';
+import WorkoutImportScreen  from './src/screens/WorkoutImportScreen';
+import MyWhooshScreen       from './src/screens/MyWhooshScreen';
+import GuidedClassScreen    from './src/screens/GuidedClassScreen';
+import GuidedVideoScreen    from './src/screens/GuidedVideoScreen';
 
 const Tab   = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -81,14 +99,19 @@ export default function App() {
   const [loading, setLoading]     = useState(true);
   const [userToken, setUserToken] = useState(null);
   const { theme, loadTheme }      = useThemeStore();
+  const loadLanguage              = useLanguageStore((s) => s.loadLanguage);
 
   useEffect(() => {
     const init = async () => {
       await loadTheme();
+      await loadLanguage();
       await initApiToken();
       try {
         const token = await AsyncStorage.getItem('token');
         setUserToken(token || null);
+        if (token) {
+          flushQueue().catch(() => {});
+        }
       } catch { setUserToken(null); }
       finally { setLoading(false); }
     };
@@ -159,6 +182,22 @@ export default function App() {
                 <Stack.Screen name="Ranking"         component={RankingScreen} />
                 <Stack.Screen name="Challenges"      component={ChallengesScreen} />
                 <Stack.Screen name="History"         component={HistoryScreen} />
+                <Stack.Screen name="Goals"           component={GoalsScreen} />
+                <Stack.Screen name="Achievements"    component={AchievementsScreen} />
+                <Stack.Screen name="Clubs"           component={ClubsScreen} />
+                <Stack.Screen name="Notifications"   component={NotificationsScreen} />
+                <Stack.Screen name="TrainingPlan"    component={TrainingPlanScreen} />
+                <Stack.Screen name="Wellness"        component={WellnessScreen} />
+                <Stack.Screen name="Analysis"        component={AnalysisScreen} />
+                <Stack.Screen name="Heatmap"         component={HeatmapScreen} />
+                <Stack.Screen name="RouteDetail"     component={RouteDetailScreen} />
+                <Stack.Screen name="News"            component={NewsScreen} />
+                <Stack.Screen name="Events"          component={EventsScreen} />
+                <Stack.Screen name="Theme"           component={ThemeScreen} />
+                <Stack.Screen name="WorkoutImport"   component={WorkoutImportScreen} />
+                <Stack.Screen name="MyWhoosh"        component={MyWhooshScreen} />
+                <Stack.Screen name="GuidedClass"     component={GuidedClassScreen} />
+                <Stack.Screen name="GuidedVideo"     component={GuidedVideoScreen} />
               </>
             )}
           </Stack.Navigator>

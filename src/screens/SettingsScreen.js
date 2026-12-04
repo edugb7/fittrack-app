@@ -1,7 +1,13 @@
 import React, { useState, useEffect, useCallback, memo } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Switch, Alert, Linking,
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  Switch,
+  Linking,
 } from 'react-native';
 import { Ionicons }           from '@expo/vector-icons';
 import { useSafeAreaInsets }  from 'react-native-safe-area-context';
@@ -12,7 +18,9 @@ import { createActivity } from '../services/activityService';
 import {
   initHealthKit, isHealthKitAvailable, getTodayHealthSummary, getRecentWorkouts,
 } from '../services/health/health';
+import { getWatchSummary } from '../services/extraService';
 import { getSpotifyStatus, connectSpotify, disconnectSpotify } from '../music/spotify/spotifyService';
+import { Alert } from '../utils/alert';
 
 // ── Campo de perfil con estado local (evita re-render del padre en cada letra) ─
 
@@ -63,6 +71,7 @@ export default function SettingsScreen() {
   const [saving,     setSaving]     = useState(false);
   const [hkEnabled,  setHkEnabled]  = useState(false);
   const [hkSummary,  setHkSummary]  = useState(null);
+  const [watch,      setWatch]      = useState(null);
   const [importing,  setImporting]  = useState(false);
   const [spotifyConnected, setSpotifyConn]  = useState(false);
   const [spotifyUser,      setSpotifyUser]  = useState('');
@@ -78,6 +87,8 @@ export default function SettingsScreen() {
     getSpotifyStatus()
       .then((s) => { setSpotifyConn(s.connected); setSpotifyUser(s.spotifyUserId || ''); })
       .catch(() => {});
+
+    getWatchSummary().then(setWatch).catch(() => {});
   }, []);
 
   const handleFieldCommit = useCallback((field, value) => {
@@ -299,6 +310,21 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </>
         )}
+
+        <View style={[s.row, { paddingVertical: 12, borderTopWidth: 1, borderTopColor: theme.surfaceBorder, marginTop: 8 }]}>
+          <View style={[s.rowIcon, { backgroundColor: theme.primary + '20' }]}>
+            <Ionicons name="logo-apple" size={20} color={theme.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.rowLabel}>Apple Watch</Text>
+            <Text style={s.rowSub}>
+              {watch
+                ? `Racha ${watch.currentStreak} días · récord ${watch.longestStreak}`
+                : 'Sincroniza con el reloj'}
+            </Text>
+          </View>
+          <Ionicons name="watch-outline" size={20} color={theme.textMuted} />
+        </View>
       </View>
 
       {/* ── Spotify ─────────────────────────────────────────────────────────── */}

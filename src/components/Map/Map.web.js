@@ -23,6 +23,7 @@ export default function Map({
   region,
   initialRegion,
   routeCoords = [],
+  routes = [],
   markers = [],
   onPress,
   interactive = true,
@@ -109,7 +110,18 @@ export default function Map({
       if (!m || m.latitude == null) return;
       L.marker([m.latitude, m.longitude], { icon: pinIcon }).addTo(layer);
     });
-  }, [routeCoords, markers]);
+
+    routes.forEach((line) => {
+      const valid = (line || []).filter((p) => p && p.latitude != null && p.longitude != null);
+      if (valid.length > 1) {
+        L.polyline(valid.map((p) => [p.latitude, p.longitude]), {
+          color: '#A855F7',
+          weight: 3,
+          opacity: 0.55,
+        }).addTo(layer);
+      }
+    });
+  }, [routeCoords, markers, routes]);
 
   return (
     <div

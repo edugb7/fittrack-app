@@ -1,0 +1,257 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
+import { useThemeStore } from '../store/useThemeStore';
+import { parseWorkoutText, importWorkoutWithAi } from '../services/extraService';
+import { Alert } from '../utils/alert';
+
+const SOURCES = [
+  { key: 'NOTE', label: 'Nota', icon: 'document-text-outline', hint: 'Escribe o pega tu rutina' },
+  { key: 'VIDEO', label: 'Vídeo', icon: 'logo-youtube', hint: 'Pega el enlace de YouTube' },
+  { key: 'INTERNET', label: 'Internet', icon: 'globe-outline', hint: 'Pega el texto de una web' },
+];
+
+const EXAMPLE = `- 4x10 sentadillas 80kg
+- 3 series de 12 flexiones
+- Press banca 4x8 70 kg
+- 3x15 abdominales`;
+
+export default function WorkoutImportScreen() {
+  const theme = useThemeStore((s) => s.theme);
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  const [source, setSource] = useState('NOTE');
+  const [text, setText] = useState('');
+  const [url, setUrl] = useState('');
+  const [preview, setPreview] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const s = makeStyles(theme);
+
+  const current = SOURCES.find((x) => x.key === source);
+
+  const handlePreview = async () => {
+    if (source === 'VIDEO' && !url.trim()) {
+      return Alert.alert('Falta el enlace', 'Pega la URL del vídeo de YouTube');
+    }
+    if (source !== 'VIDEO' && !text.trim()) {
+      return Alert.alert('Falta el texto', 'Escribe o pega la rutina');
+    }
+    setLoading(true);
+    try {
+      const payload = { sourceType: source };
+      if (source === 'VIDEO') {
+        payload.url = url.trim();
+        payload.text = text.trim() || null;
+      } else {
+        payload.text = text;
+      }
+      const result = await parseWorkoutText(payload);
+      setPreview(Array.isArray(result) ? result : []);
+      if (!result.length) {
+        Alert.alert('Sin resultados', 'No se han detectado ejercicios. Prueba con "4x10 sentadillas 80kg".');
+      }
+    } catch {
+      Alert.alert('Error', 'No se pudo analizar el contenido');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const payload = { sourceType: source };
+      if (source === 'VIDEO') {
+        payload.url = url.trim();
+        payload.text = text.trim() || null;
+      } else {
+        payload.text = text;
+      }
+      await importWorkoutWithAi(payload);
+      Alert.alert('¡Guardado!', 'El entrenamiento se ha añadido a tus entrenamientos', [
+        { text: 'Ver', onPress: () => navigation.goBack() },
+      ]);
+    } catch {
+      Alert.alert('Error', 'No se pudo guardar el entrenamiento');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[s.container, { paddingTop: insets.top }]}
+    >
+      <View style={s.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={s.backBtn}>
+          <Ionicons name="arrow-back" size={22} color={theme.textPrimary} />
+        </TouchableOpacity>
+        <Text style={s.title}>Importar entrenamiento</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 40 }}>
+        <View style={s.aiBanner}>
+          <Ionicons name="sparkles" size={18} color={theme.primary} />
+          <Text style={s.aiText}>La IA detecta los ejercicios por ti</Text>
+        </View>
+
+        <View style={s.sourceRow}>
+          {SOURCES.map((item) => (
+            <TouchableOpacity
+              key={item.key}
+              style={[s.sourceBtn, source === item.key && { backgroundColor: theme.primary + '20', borderColor: theme.primary }]}
+              onPress={() => { setSource(item.key); setPreview([]); }}
+            >
+              <Ionicons name={item.icon} size={20} color={source === item.key ? theme.primary : theme.textSecondary} />
+              <Text style={[s.sourceText, source === item.key && { color: theme.primary }]}>{item.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <Text style={s.label}>{current.hint}</Text>
+
+        {source === 'VIDEO' && (
+          <TextInput
+            style={s.input}
+            placeholder="https://www.youtube.com/watch?v=..."
+            placeholderTextColor={theme.textMuted}
+            value={url}
+            onChangeText={setUrl}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        )}
+
+        <TextInput
+          style={[s.input, s.textArea]}
+          placeholder={source === 'VIDEO' ? 'Título del vídeo (opcional, ayuda a la IA)' : EXAMPLE}
+          placeholderTextColor={theme.textMuted}
+          value={text}
+          onChangeText={setText}
+          multiline
+          numberOfLines={6}
+          textAlignVertical="top"
+        />
+
+        {source !== 'VIDEO' && !text && (
+          <TouchableOpacity onPress={() => setText(EXAMPLE)} style={s.exampleBtn}>
+            <Text style={[s.exampleText, { color: theme.primary }]}>Usar ejemplo</Text>
+          </TouchableOpacity>
+        )}
+
+        <TouchableOpacity style={s.previewBtn} onPress={handlePreview} disabled={loading}>
+          {loading ? <ActivityIndicator color={theme.primary} /> : (
+            <>
+              <Ionicons name="sparkles-outline" size={18} color={theme.primary} />
+              <Text style={[s.previewText, { color: theme.primary }]}>Analizar con IA</Text>
+            </>
+          )}
+        </TouchableOpacity>
+
+        {preview.length > 0 && (
+          <View style={s.resultCard}>
+            <Text style={s.resultTitle}>Ejercicios detectados ({preview.length})</Text>
+            {preview.map((ex, i) => (
+              <View key={`${ex.name}-${i}`} style={s.exerciseRow}>
+                <View style={[s.exIndex, { backgroundColor: theme.primary + '20' }]}>
+                  <Text style={[s.exIndexText, { color: theme.primary }]}>{i + 1}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.exName}>{ex.name}</Text>
+                  <Text style={s.exMeta}>
+                    {ex.sets ? `${ex.sets} series` : ''}
+                    {ex.reps ? ` × ${ex.reps}` : ''}
+                    {ex.weight ? ` · ${ex.weight} kg` : ''}
+                    {ex.muscleGroup ? ` · ${ex.muscleGroup}` : ''}
+                  </Text>
+                </View>
+              </View>
+            ))}
+
+            <TouchableOpacity style={s.saveBtn} onPress={handleSave} disabled={saving}>
+              {saving ? <ActivityIndicator color="#fff" /> : (
+                <>
+                  <Ionicons name="save-outline" size={18} color="#fff" />
+                  <Text style={s.saveText}>Guardar entrenamiento</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const makeStyles = (theme) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  header: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 16, paddingVertical: 12,
+  },
+  backBtn: {
+    width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  title: { fontSize: 18, fontWeight: '800', color: theme.textPrimary },
+  aiBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 4,
+    padding: 12, borderRadius: 12, backgroundColor: theme.primary + '15',
+  },
+  aiText: { fontSize: 13, fontWeight: '700', color: theme.textPrimary },
+  sourceRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginTop: 16 },
+  sourceBtn: {
+    flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, borderRadius: 14,
+    borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surface,
+  },
+  sourceText: { fontSize: 12, fontWeight: '700', color: theme.textSecondary },
+  label: {
+    fontSize: 12, fontWeight: '700', color: theme.textSecondary,
+    marginLeft: 16, marginTop: 18, marginBottom: 8,
+  },
+  input: {
+    marginHorizontal: 16, backgroundColor: theme.surfaceElevated, borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: theme.textPrimary,
+    borderWidth: 1, borderColor: theme.surfaceBorder, marginBottom: 10,
+  },
+  textArea: { minHeight: 130 },
+  exampleBtn: { marginHorizontal: 16, paddingVertical: 4 },
+  exampleText: { fontSize: 13, fontWeight: '700' },
+  previewBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginHorizontal: 16, marginTop: 16, paddingVertical: 13, borderRadius: 12,
+    borderWidth: 1, borderColor: theme.primary + '50',
+  },
+  previewText: { fontSize: 14, fontWeight: '800' },
+  resultCard: {
+    marginHorizontal: 16, marginTop: 18, padding: 16, borderRadius: 16,
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  resultTitle: { fontSize: 14, fontWeight: '800', color: theme.textPrimary, marginBottom: 12 },
+  exerciseRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  exIndex: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  exIndexText: { fontSize: 12, fontWeight: '800' },
+  exName: { fontSize: 14, fontWeight: '700', color: theme.textPrimary },
+  exMeta: { fontSize: 12, color: theme.textSecondary, marginTop: 1 },
+  saveBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: theme.primary, borderRadius: 12, paddingVertical: 13, marginTop: 14,
+  },
+  saveText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+});

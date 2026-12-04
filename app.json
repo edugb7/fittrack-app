@@ -20,7 +20,8 @@
         "NSHealthUpdateUsageDescription": "Necesitamos actualizar tus datos de Salud para registrar actividades",
         "NSPhotoLibraryUsageDescription": "Necesitamos acceso a tus fotos para adjuntarlas a las actividades",
         "NSCameraUsageDescription": "Necesitamos acceso a la cámara para hacer fotos de tus actividades"
-      }
+      },
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.edugb7.fittrack",
@@ -55,6 +56,12 @@
           "healthUpdatePermission": "FitTrack necesita guardar tus entrenamientos en Salud para que aparezcan en Apple Watch."
         }
       ]
-    ]
+    ],
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0B0B14"
+    }
   }
 }

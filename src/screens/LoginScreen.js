@@ -1,13 +1,21 @@
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
-  Alert, KeyboardAvoidingView, Platform, ActivityIndicator, ScrollView,
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import { Ionicons }          from '@expo/vector-icons';
 import AsyncStorage          from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, setApiToken }  from '../services/api';
 import { useThemeStore }     from '../store/useThemeStore';
+import { Alert } from '../utils/alert';
 
 export default function LoginScreen({ navigation, setUserToken }) {
   const theme  = useThemeStore((s) => s.theme);

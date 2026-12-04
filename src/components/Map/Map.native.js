@@ -1,7 +1,7 @@
 import React from 'react';
 import MapView, { Polyline, Marker } from 'react-native-maps';
 
-export default function Map({ style, region, initialRegion, routeCoords = [], markers = [], onPress }) {
+export default function Map({ style, region, initialRegion, routeCoords = [], routes = [], markers = [], onPress }) {
   const base = region || initialRegion;
 
   if (!base) {
@@ -19,6 +19,11 @@ export default function Map({ style, region, initialRegion, routeCoords = [], ma
       }}
       onPress={onPress}
     >
+      {routes.map((line, i) => (
+        line && line.length > 1 ? (
+          <Polyline key={`r${i}`} coordinates={line} strokeColor="#A855F7" strokeWidth={3} />
+        ) : null
+      ))}
       {routeCoords.length > 1 && (
         <Polyline coordinates={routeCoords} strokeColor="#4F46E5" strokeWidth={4} />
       )}
