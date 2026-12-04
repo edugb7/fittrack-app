@@ -45,8 +45,12 @@ export function useTrackingController(selected) {
   // Multi-sport session: the active sport can change while recording.
   const [activeSport, setActiveSport] = useState(selected?.backendType || 'RUNNING');
   const [segments, setSegments] = useState([]);
+  // Disciplines chosen before starting a multi-sport session (in order).
+  const [plan, setPlan] = useState([]);
+  const [planIndex, setPlanIndex] = useState(0);
   const activeSportRef = useRef(selected?.backendType || 'RUNNING');
   const segmentsRef = useRef([]);
+  const planRef = useRef([]);
   const segStartDurationRef = useRef(0);
   const segStartDistanceRef = useRef(0);
 
@@ -163,9 +167,13 @@ export function useTrackingController(selected) {
     setSegments([]);
     segStartDurationRef.current = 0;
     segStartDistanceRef.current = 0;
-    const initialSport = selected?.backendType || 'RUNNING';
+    // A planned multi-sport session starts with its first discipline.
+    const initialSport = planRef.current.length > 0
+      ? planRef.current[0]
+      : (selected?.backendType || 'RUNNING');
     activeSportRef.current = initialSport;
     setActiveSport(initialSport);
+    setPlanIndex(0);
     startTimeRef.current = new Date();
     setStatus('running');
     await beginSensors();
@@ -197,6 +205,43 @@ export function useTrackingController(selected) {
     activeSportRef.current = backendType;
     setActiveSport(backendType);
   }, [closeSegment, status]);
+
+  /**
+   * Selects the sport before starting. Keeps the highlighted chip, the metrics
+   * panel and the eventual payload in sync (fixes the "nothing selected" bug).
+   */
+  const selectSport = useCallback((backendType) => {
+    if (!backendType) return;
+    activeSportRef.current = backendType;
+    setActiveSport(backendType);
+  }, []);
+
+  /** Sets the ordered disciplines of a multi-sport session. */
+  const setDisciplines = useCallback((list) => {
+    const clean = (list || []).filter(Boolean);
+    planRef.current = clean;
+    setPlan(clean);
+    setPlanIndex(0);
+    if (clean.length > 0) {
+      activeSportRef.current = clean[0];
+      setActiveSport(clean[0]);
+    }
+  }, []);
+
+  /** Jumps to the next planned discipline, closing the current segment. */
+  const nextDiscipline = useCallback(() => {
+    const list = planRef.current;
+    if (list.length === 0) return false;
+    const next = Math.min(planIndex + 1, list.length - 1);
+    if (next === planIndex) return false;
+    if (status !== 'idle') closeSegment();
+    setPlanIndex(next);
+    activeSportRef.current = list[next];
+    setActiveSport(list[next]);
+    return true;
+  }, [closeSegment, planIndex, status]);
+
+  const canNextDiscipline = plan.length > 1 && planIndex < plan.length - 1;
 
   const pause = useCallback(() => {
     trackers();
@@ -343,6 +388,12 @@ export function useTrackingController(selected) {
     activeSport,
     segments,
     switchSport,
+    selectSport,
+    plan,
+    planIndex,
+    setDisciplines,
+    nextDiscipline,
+    canNextDiscipline,
     routeCoords,
     gpsPoints,
     distance,

@@ -17,6 +17,8 @@ export const ACTIVITIES_LIST = [
   { name: 'Fuerza',     icon: 'fitness',    backendType: 'STRENGTH', color: '#FBBF24' },
   { name: 'Yoga',       icon: 'leaf',       backendType: 'YOGA',     color: '#C084FC' },
   { name: 'Pilates',    icon: 'body',       backendType: 'PILATES',  color: '#F472B6' },
+  { name: 'Pádel',      icon: 'tennisball', backendType: 'PADEL',    color: '#EAB308' },
+  { name: 'Tenis',      icon: 'tennisball-outline', backendType: 'TENNIS', color: '#84CC16' },
   { name: 'Senderismo', icon: 'trail-sign', backendType: 'HIKING',   color: '#34D399' },
   { name: 'Multideporte', icon: 'shuffle',  backendType: 'MULTISPORT', color: '#8B5CF6' },
 ];

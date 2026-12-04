@@ -14,9 +14,15 @@ import HealthKit
 @MainActor
 final class WorkoutManager: NSObject, ObservableObject {
     @Published var isRunning = false
+    @Published var isPaused = false
     @Published var distance: Double = 0          // meters
     @Published var duration: TimeInterval = 0    // seconds
     @Published var heartRate: Double = 0
+
+    /// Current discipline, so the watch can show which sport is being recorded.
+    @Published var discipline: String = "Correr"
+    @Published var disciplineIndex: Int = 0
+    @Published var disciplineCount: Int = 1
 
     private let healthStore = HKHealthStore()
     private var session: HKWorkoutSession?
@@ -55,15 +61,54 @@ final class WorkoutManager: NSObject, ObservableObject {
             session?.startActivity(with: Date())
             builder?.beginCollection(withStart: Date()) { _, _ in }
             isRunning = true
+            isPaused = false
             startTimer()
         } catch {
             print("Workout start failed: \(error)")
         }
     }
 
+    /// Pauses the HealthKit session and the on-screen timer.
+    func pause() {
+        guard isRunning, !isPaused else { return }
+        session?.pause()
+        timer?.invalidate()
+        timer = nil
+        isPaused = true
+    }
+
+    /// Resumes the HealthKit session and restarts the timer.
+    func resume() {
+        guard isRunning, isPaused else { return }
+        session?.resume()
+        isPaused = false
+        startTimer()
+    }
+
+    func togglePause() {
+        if isPaused { resume() } else { pause() }
+    }
+
+    /// Moves to the next planned discipline (multi-sport sessions).
+    func nextDiscipline(_ names: [String]) {
+        guard !names.isEmpty else { return }
+        disciplineIndex = min(disciplineIndex + 1, names.count - 1)
+        discipline = names[disciplineIndex]
+        disciplineCount = names.count
+    }
+
+    /// Configures the discipline list received from the phone.
+    func setDisciplines(_ names: [String]) {
+        guard !names.isEmpty else { return }
+        disciplineCount = names.count
+        disciplineIndex = 0
+        discipline = names[0]
+    }
+
     func stop() {
         timer?.invalidate()
         isRunning = false
+        isPaused = false
         session?.end()
         builder?.endCollection(withEnd: Date()) { [weak self] _, _ in
             self?.builder?.finishWorkout { _, _ in

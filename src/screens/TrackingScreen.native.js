@@ -44,9 +44,19 @@ export default function TrackingScreen({ route: navRoute }) {
   const { track: currentTrack, playing } = usePlayer();
 
   const initType = navRoute?.params?.activityType;
+  const initBackend = navRoute?.params?.backendType;
   const [selected, setSelected] = useState(
-    ACTIVITIES_LIST.find((a) => a.name === initType) || ACTIVITIES_LIST[0]
+    ACTIVITIES_LIST.find((a) => a.backendType === initBackend)
+      || ACTIVITIES_LIST.find((a) => a.name === initType)
+      || ACTIVITIES_LIST[0]
   );
+
+  // Multi-sport plan: ordered disciplines chosen before starting.
+  const [plan, setPlan] = useState([]);
+  const [planIndex, setPlanIndex] = useState(0);
+  const MULTISPORT_TYPES = ['MULTISPORT', 'TRIATHLON', 'DUATHLON', 'AQUATHLON'];
+  const DISCIPLINES = ['SWIMMING', 'CYCLING', 'RUNNING', 'WALKING', 'HIKING', 'STRENGTH', 'CROSSFIT'];
+  const isMultisportSelected = MULTISPORT_TYPES.includes(selected.backendType);
 
   const [status,      setStatus]      = useState('idle');
   const [location,    setLocation]    = useState(null);
@@ -75,6 +85,26 @@ export default function TrackingScreen({ route: navRoute }) {
 
   const isGpsAct = !['CrossFit', 'Fuerza', 'Yoga'].includes(selected.name);
   const s        = makeStyles(theme);
+
+  const canNextDiscipline = plan.length > 1 && planIndex < plan.length - 1;
+  const togglePlanSport = (backendType) => {
+    setPlan((prev) => (prev.includes(backendType)
+      ? prev.filter((k) => k !== backendType)
+      : [...prev, backendType]));
+  };
+  const applyPlan = () => {
+    if (plan.length === 0) return;
+    setPlanIndex(0);
+    const first = ACTIVITIES_LIST.find((a) => a.backendType === plan[0]);
+    if (first) setSelected(first);
+  };
+  const nextDiscipline = () => {
+    if (!canNextDiscipline) return;
+    const next = planIndex + 1;
+    setPlanIndex(next);
+    const meta = ACTIVITIES_LIST.find((a) => a.backendType === plan[next]);
+    if (meta) setSelected(meta);
+  };
 
   const hrZone = heartRate > 0 ? Math.min(5, Math.max(1, Math.ceil((heartRate / 190) * 5))) : 0;
   const MET_MAP = { Running: 9.8, Bicicleta: 7.5, Natación: 8.3, Caminar: 3.8, Senderismo: 6.0, CrossFit: 8.0, Fuerza: 5.0, Yoga: 2.5 };
@@ -204,9 +234,22 @@ export default function TrackingScreen({ route: navRoute }) {
     const startISO = (startTime || new Date()).toISOString();
     const endISO   = new Date().toISOString();
 
+    const isMulti = plan.length > 1;
     const payload = {
-      activityType:   selected.backendType,
-      title:          `${selected.name} ${new Date().toLocaleDateString('es-ES')}`,
+      activityType:   isMulti ? 'MULTISPORT' : selected.backendType,
+      title:          `${isMulti ? 'Multideporte' : selected.name} ${new Date().toLocaleDateString('es-ES')}`,
+      segments:       isMulti
+        ? plan.map((key, i) => {
+          const meta = ACTIVITIES_LIST.find((a) => a.backendType === key);
+          return {
+            activityType: key,
+            title: meta ? meta.name : key,
+            duration: Math.round(duration / plan.length),
+            distance: Math.round(finalDist / plan.length),
+            orderIndex: i,
+          };
+        })
+        : undefined,
       distance:       Math.round(finalDist),
       duration,
       avgSpeed:       finalDist > 0 && duration > 0 ? (finalDist / duration) * 3.6 : 0,
@@ -428,6 +471,49 @@ export default function TrackingScreen({ route: navRoute }) {
               })}
             </ScrollView>
 
+            {/* Multideporte: elegir disciplinas */}
+            {isMultisportSelected && (
+              <View style={s.planCard}>
+                <Text style={s.planTitle}>Deportes de esta sesión</Text>
+                <Text style={s.planHint}>Elige en orden; podrás saltar durante la sesión.</Text>
+                <View style={s.planChips}>
+                  {DISCIPLINES.map((key) => {
+                    const meta = ACTIVITIES_LIST.find((a) => a.backendType === key);
+                    if (!meta) return null;
+                    const idx = plan.indexOf(key);
+                    const active = idx >= 0;
+                    return (
+                      <TouchableOpacity
+                        key={`plan-${key}`}
+                        style={[s.planChip, active && { borderColor: meta.color, backgroundColor: meta.color + '22' }]}
+                        onPress={() => togglePlanSport(key)}
+                      >
+                        {active ? (
+                          <View style={[s.planOrder, { backgroundColor: meta.color }]}>
+                            <Text style={s.planOrderText}>{idx + 1}</Text>
+                          </View>
+                        ) : (
+                          <Ionicons name="add" size={12} color={theme.textMuted} />
+                        )}
+                        <Ionicons name={meta.icon} size={12} color={active ? meta.color : theme.textMuted} />
+                        <Text style={[s.planChipText, active && { color: meta.color }]}>{meta.name}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <TouchableOpacity
+                  style={[s.planApply, plan.length === 0 && { opacity: 0.5 }]}
+                  onPress={applyPlan}
+                  disabled={plan.length === 0}
+                >
+                  <Ionicons name="checkmark-circle" size={14} color="#fff" />
+                  <Text style={s.planApplyText}>
+                    Usar {plan.length || ''} {plan.length === 1 ? 'deporte' : 'deportes'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {/* Música */}
             <View style={s.musicRow}>
               <TouchableOpacity
@@ -533,6 +619,15 @@ export default function TrackingScreen({ route: navRoute }) {
               <TouchableOpacity style={s.sideBtn} onPress={pauseTracking}>
                 <Ionicons name="pause" size={26} color={theme.textPrimary} />
               </TouchableOpacity>
+              {plan.length > 1 && (
+                <TouchableOpacity
+                  style={[s.sideBtn, !canNextDiscipline && { opacity: 0.4 }]}
+                  onPress={nextDiscipline}
+                  disabled={!canNextDiscipline}
+                >
+                  <Ionicons name="play-skip-forward" size={22} color={theme.textPrimary} />
+                </TouchableOpacity>
+              )}
               <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
                 <TouchableOpacity style={[s.mainBtn, { backgroundColor: color }]}
                   onPress={finishTracking} disabled={saving}>
@@ -582,6 +677,26 @@ const makeStyles = (theme) => StyleSheet.create({
   },
   dotStart: { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: '#fff' },
   dotEnd:   { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: '#fff' },
+
+  planCard: {
+    marginTop: 4, marginBottom: 10, padding: 12, borderRadius: 14,
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.primary + '44', gap: 8,
+  },
+  planTitle: { fontSize: 12, fontWeight: '900', color: theme.textPrimary },
+  planHint: { fontSize: 10, color: theme.textMuted },
+  planChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  planChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6,
+    borderRadius: 16, borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surfaceElevated,
+  },
+  planOrder: { width: 14, height: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  planOrderText: { fontSize: 8, fontWeight: '900', color: '#fff' },
+  planChipText: { fontSize: 10, fontWeight: '800', color: theme.textSecondary },
+  planApply: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 9, borderRadius: 10, backgroundColor: theme.primary,
+  },
+  planApplyText: { color: '#fff', fontSize: 11, fontWeight: '800' },
 
   hrBadge: {
     position: 'absolute', left: 14,

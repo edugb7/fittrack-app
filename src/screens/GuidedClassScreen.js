@@ -15,6 +15,7 @@ import { getGuidedClass, getGuidedTemplateClass } from '../services/guidedServic
 import { ACTIVITIES_LIST } from '../theme/colors';
 import { useT, LANGUAGES } from '../i18n';
 import { useNarration } from '../i18n/useNarration';
+import useWorkoutCoach, { formatDistance } from '../coach/useWorkoutCoach';
 import LanguageSelector from '../components/LanguageSelector';
 import { Alert } from '../utils/alert';
 
@@ -54,10 +55,6 @@ const formatTotal = (seconds) => {
   return mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} min`;
 };
 
-const formatDistance = (meters) => {
-  if (!meters || meters <= 0) return null;
-  return meters >= 1000 ? `${(meters / 1000).toFixed(meters % 1000 === 0 ? 0 : 1)} km` : `${Math.round(meters)} m`;
-};
 
 const stepDetail = (step) => {
   if (!step) return '';
@@ -84,22 +81,46 @@ export default function GuidedClassScreen() {
   const [guided, setGuided] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [stepIndex, setStepIndex] = useState(0);
-  const [remaining, setRemaining] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [finished, setFinished] = useState(false);
-  const tickRef = useRef(null);
+  const [soundOn, setSoundOn] = useState(true);
+  const [voiceOn, setVoiceOn] = useState(true);
 
   const steps = useMemo(() => guided?.steps || [], [guided]);
   const segments = useMemo(() => guided?.segments || [], [guided]);
+
+  // Timer, sets/rests, distance tracking and audible alerts.
+  const coach = useWorkoutCoach({
+    steps,
+    speak,
+    stopSpeaking: stop,
+    soundOn,
+    voiceOn,
+  });
+
+  const stepIndex = coach.stepIndex;
   const current = steps[stepIndex];
+  const playing = coach.running;
+  const finished = coach.done;
+  const remaining = coach.remaining;
+
   const totalSeconds = guided?.totalSeconds || steps.reduce((acc, st) => acc + (st.estimatedSeconds || 0), 0);
   const elapsedBefore = useMemo(
     () => steps.slice(0, stepIndex).reduce((acc, st) => acc + (st.estimatedSeconds || 0), 0),
     [steps, stepIndex],
   );
-  const elapsedInStep = current ? Math.max(0, (current.estimatedSeconds || 0) - remaining) : 0;
-  const progress = totalSeconds > 0 ? Math.min(1, (elapsedBefore + elapsedInStep) / totalSeconds) : 0;
+  const stepSeconds = Math.max(1, current?.durationSeconds || current?.estimatedSeconds || 1);
+  // Before pressing play there is no countdown yet: preview the block length.
+  const idleSeconds = Math.max(1, current?.durationSeconds
+    || Math.round((current?.estimatedSeconds || 0) / Math.max(1, current?.sets || 1))
+    || 1);
+  const displayRemaining = (playing || coach.elapsed > 0 || coach.mode === 'rest')
+    ? remaining
+    : idleSeconds;
+  const stepProgress = coach.targetDistance > 0
+    ? Math.min(1, coach.distance / coach.targetDistance)
+    : Math.min(1, coach.elapsed / stepSeconds);
+  const progress = totalSeconds > 0
+    ? Math.min(1, (elapsedBefore + stepProgress * (current?.estimatedSeconds || 0)) / totalSeconds)
+    : 0;
 
   // ── Load (re-runs when the language changes) ────────────────────────────
   useEffect(() => {
@@ -113,9 +134,7 @@ export default function GuidedClassScreen() {
           : await getGuidedClass(workoutId, lang);
         if (cancelled) return;
         setGuided(data);
-        setStepIndex(0);
-        setRemaining(data?.steps?.[0]?.estimatedSeconds || 0);
-        setFinished(false);
+        coach.reset();
       } catch (e) {
         if (cancelled) return;
         setError(e?.response?.data?.message || t('guided.errorTitle'));
@@ -125,62 +144,19 @@ export default function GuidedClassScreen() {
     };
     load();
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workoutId, templateKey, lang, t]);
 
   const goToStep = useCallback((index) => {
-    const next = Math.max(0, Math.min(index, steps.length - 1));
-    setStepIndex(next);
-    setRemaining(steps[next]?.estimatedSeconds || 0);
-    setFinished(false);
-  }, [steps]);
+    coach.jumpTo(index);
+  }, [coach]);
 
   const nextStep = useCallback(() => {
-    if (stepIndex >= steps.length - 1) {
-      setPlaying(false);
-      setFinished(true);
-      setRemaining(0);
-      stop();
-      return;
-    }
-    goToStep(stepIndex + 1);
-  }, [goToStep, stepIndex, steps.length, stop]);
-
-  // Countdown while the class is running.
-  useEffect(() => {
-    if (!playing || finished) return undefined;
-    tickRef.current = setInterval(() => {
-      setRemaining((prev) => (prev > 1 ? prev - 1 : 0));
-    }, 1000);
-    return () => {
-      if (tickRef.current) clearInterval(tickRef.current);
-      tickRef.current = null;
-    };
-  }, [playing, finished, stepIndex]);
-
-  // When a block hits zero, move on or finish.
-  useEffect(() => {
-    if (!playing || finished || remaining > 0) return;
-    if (stepIndex >= steps.length - 1) {
-      setPlaying(false);
-      setFinished(true);
-      return;
-    }
-    const next = stepIndex + 1;
-    setStepIndex(next);
-    setRemaining(steps[next]?.estimatedSeconds || 0);
-  }, [remaining, playing, finished, stepIndex, steps]);
-
-  // Read the coach cue aloud when the block changes while running.
-  useEffect(() => {
-    if (!playing || finished || !current) return;
-    speak(`${current.title}. ${current.cue}`);
-  }, [stepIndex, playing, finished, current, speak]);
+    coach.skipStep();
+  }, [coach]);
 
   const restart = () => {
-    setFinished(false);
-    setStepIndex(0);
-    setRemaining(steps[0]?.estimatedSeconds || 0);
-    setPlaying(true);
+    coach.restart();
   };
 
   const handleExit = () => {
@@ -254,18 +230,38 @@ export default function GuidedClassScreen() {
           <Ionicons name="sparkles" size={15} color={theme.primary} />
           <Text style={s.videoBtnText}>{t('guided.video')}</Text>
         </TouchableOpacity>
+
+        {/* Avisos sonoros y voz del coach */}
+        <TouchableOpacity
+          style={[s.narrateBtn, soundOn && { backgroundColor: theme.accentAlt + '22', borderColor: theme.accentAlt }]}
+          onPress={() => setSoundOn((v) => !v)}
+        >
+          <Ionicons
+            name={soundOn ? 'notifications' : 'notifications-off-outline'}
+            size={15}
+            color={soundOn ? theme.accentAlt : theme.textSecondary}
+          />
+          <Text style={[s.narrateText, soundOn && { color: theme.accentAlt }]}>
+            {soundOn ? 'Avisos' : 'Silencio'}
+          </Text>
+        </TouchableOpacity>
+
         {supported ? (
           <TouchableOpacity
-            style={[s.narrateBtn, speaking && { backgroundColor: theme.primary, borderColor: theme.primary }]}
-            onPress={() => (speaking ? stop() : speak(`${current?.title}. ${current?.cue}`))}
+            style={[s.narrateBtn, voiceOn && { backgroundColor: theme.primary + '22', borderColor: theme.primary }]}
+            onPress={() => {
+              const next = !voiceOn;
+              setVoiceOn(next);
+              if (!next) stop();
+            }}
           >
             <Ionicons
-              name={speaking ? 'volume-high' : 'volume-mute-outline'}
+              name={voiceOn ? 'volume-high' : 'volume-mute-outline'}
               size={15}
-              color={speaking ? '#fff' : theme.textSecondary}
+              color={voiceOn ? theme.primary : theme.textSecondary}
             />
-            <Text style={[s.narrateText, speaking && { color: '#fff' }]}>
-              {speaking ? t('video.stopNarration') : t('video.narrate')}
+            <Text style={[s.narrateText, voiceOn && { color: theme.primary }]}>
+              {voiceOn ? 'Voz' : 'Mudo'}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -276,9 +272,24 @@ export default function GuidedClassScreen() {
           <View style={[s.progressFill, { width: `${Math.round(progress * 100)}%`, backgroundColor: phase.color }]} />
         </View>
         <Text style={s.progressText}>
-          {formatClock(elapsedBefore + elapsedInStep)} / {formatClock(totalSeconds)}
+          {formatClock(elapsedBefore + stepProgress * (current?.estimatedSeconds || 0))}
+          {' / '}{formatClock(totalSeconds)}
         </Text>
       </View>
+
+      {/* Aviso del coach (tiempo, serie, distancia) */}
+      {coach.alert ? (
+        <TouchableOpacity
+          style={[s.alertBanner, { backgroundColor: theme.accentAlt + '1F', borderColor: theme.accentAlt + '66' }]}
+          onPress={coach.clearAlert}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="notifications" size={16} color={theme.accentAlt} />
+          <Text style={[s.alertText, { color: theme.textPrimary }]} numberOfLines={2}>
+            {coach.alert.text}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 + insets.bottom }}>
         {finished ? (
@@ -321,7 +332,7 @@ export default function GuidedClassScreen() {
                   {segments.map((segment) => {
                     const meta = sportMeta(segment.activityType);
                     const active = current?.segmentIndex === segment.index;
-                    const dist = formatDistance(segment.distance);
+                    const dist = segment.distance > 0 ? formatDistance(segment.distance) : null;
                     return (
                       <TouchableOpacity
                         key={segment.index}
@@ -369,7 +380,36 @@ export default function GuidedClassScreen() {
               </View>
 
               <Text style={s.stepTitle}>{current?.title}</Text>
-              <Text style={[s.timer, { color: phase.color }]}>{formatClock(remaining)}</Text>
+
+              {/* Distance series show metres covered; timed blocks show a countdown */}
+              {coach.targetDistance > 0 ? (
+                <>
+                  <Text style={[s.timer, { color: phase.color }]}>
+                    {formatDistance(coach.distance)}
+                  </Text>
+                  <Text style={s.timerSub}>de {formatDistance(coach.targetDistance)}</Text>
+                  <View style={s.distanceTrack}>
+                    <View style={[s.distanceFill, {
+                      width: `${Math.round(Math.min(1, coach.distance / coach.targetDistance) * 100)}%`,
+                      backgroundColor: phase.color,
+                    }]} />
+                  </View>
+                  {coach.gpsError ? (
+                    <Text style={s.gpsWarn}>Sin GPS: se usa el tiempo estimado como referencia</Text>
+                  ) : null}
+                </>
+              ) : (
+                <Text style={[s.timer, { color: phase.color }]}>{formatClock(displayRemaining)}</Text>
+              )}
+
+              {coach.totalSets > 1 ? (
+                <View style={[s.setPill, { backgroundColor: phase.color + '22' }]}>
+                  <Ionicons name="layers-outline" size={12} color={phase.color} />
+                  <Text style={[s.setPillText, { color: phase.color }]}>
+                    {coach.mode === 'rest' ? 'Descanso' : 'Serie'} {coach.setNumber} / {coach.totalSets}
+                  </Text>
+                </View>
+              ) : null}
 
               {stepDetail(current) ? (
                 <View style={s.stepMetaRow}>
@@ -399,9 +439,7 @@ export default function GuidedClassScreen() {
 
               <TouchableOpacity
                 style={[s.playBtn, { backgroundColor: phase.color }]}
-                onPress={() => {
-                  if (playing) { stop(); setPlaying(false); } else { setPlaying(true); }
-                }}
+                onPress={coach.toggle}
               >
                 <Ionicons name={playing ? 'pause' : 'play'} size={32} color="#fff" />
               </TouchableOpacity>
@@ -411,7 +449,11 @@ export default function GuidedClassScreen() {
               </TouchableOpacity>
             </View>
 
-            <Text style={s.playHint}>{playing ? t('guided.playing') : t('guided.play')}</Text>
+            <Text style={s.playHint}>
+              {playing
+                ? (coach.mode === 'rest' ? 'Descanso en marcha: prepárate para la siguiente serie' : t('guided.playing'))
+                : t('guided.play')}
+            </Text>
 
             {guided.coachNotes ? (
               <View style={s.notesCard}>
@@ -527,6 +569,23 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   stepCounter: { flex: 1, textAlign: 'right', fontSize: 10, fontWeight: '800', color: theme.textMuted },
   stepTitle: { fontSize: 20, fontWeight: '900', color: theme.textPrimary, textAlign: 'center', marginTop: 14 },
   timer: { fontSize: 56, fontWeight: '900', marginVertical: 6, letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  timerSub: { fontSize: 12, fontWeight: '700', color: theme.textMuted, marginBottom: 10 },
+  distanceTrack: {
+    width: '100%', height: 8, borderRadius: 4, backgroundColor: theme.surfaceElevated,
+    overflow: 'hidden', marginBottom: 12,
+  },
+  distanceFill: { height: 8, borderRadius: 4 },
+  gpsWarn: { fontSize: 10, color: theme.warning || '#F59E0B', fontWeight: '700', marginBottom: 10 },
+  setPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4,
+    borderRadius: 20, marginBottom: 12,
+  },
+  setPillText: { fontSize: 11, fontWeight: '900' },
+  alertBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 10,
+    paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1,
+  },
+  alertText: { flex: 1, fontSize: 12, fontWeight: '800', lineHeight: 17 },
   stepMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
   stepMeta: { fontSize: 12, fontWeight: '700', color: theme.textMuted },
   cueBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, width: '100%', padding: 12, borderRadius: 12 },

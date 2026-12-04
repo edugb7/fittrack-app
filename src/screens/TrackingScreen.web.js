@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Linking, Share,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import Map from '../components/Map';
 import YouTubeWorkoutModal from '../music/YouTubeWorkoutModal';
 import HealthMetricsPanel from '../components/HealthMetricsPanel';
@@ -13,20 +13,47 @@ import { useThemeStore } from '../store/useThemeStore';
 import { ACTIVITIES_LIST } from '../theme/colors';
 import { updateBeacon } from '../services/extraService';
 
+const MULTISPORT_TYPES = ['MULTISPORT', 'TRIATHLON', 'DUATHLON', 'AQUATHLON'];
+const DISCIPLINES = ['SWIMMING', 'CYCLING', 'RUNNING', 'WALKING', 'HIKING', 'STRENGTH', 'CROSSFIT'];
+
+const sportOf = (backendType) =>
+  ACTIVITIES_LIST.find((a) => a.backendType === backendType) || ACTIVITIES_LIST[0];
+
 export default function TrackingScreen() {
   const theme = useThemeStore((s) => s.theme);
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const [selected, setSelected] = useState(ACTIVITIES_LIST[0]);
+  const route = useRoute();
+
+  // Pick up the sport chosen on the Home screen so "Caminar" really starts walking.
+  const initialSport = useMemo(() => {
+    const params = route.params || {};
+    if (params.backendType) {
+      return ACTIVITIES_LIST.find((a) => a.backendType === params.backendType) || ACTIVITIES_LIST[0];
+    }
+    if (params.activityType) {
+      return ACTIVITIES_LIST.find((a) => a.name === params.activityType) || ACTIVITIES_LIST[0];
+    }
+    return ACTIVITIES_LIST[0];
+  }, [route.params]);
+
+  const [selected, setSelected] = useState(initialSport);
+  const [disciplineDraft, setDisciplineDraft] = useState([]);
 
   const {
     location, recenter, routeCoords, distance, duration, heartRate,
     speedKmh, paceSecPerKm, elevationGain, maxHeartRate, hrZone, calories, cadence, steps,
     status, saving, error, savedActivity, start, pause, resume, stop,
-    activeSport, segments, switchSport,
+    activeSport, switchSport, selectSport,
+    plan, planIndex, setDisciplines, nextDiscipline, canNextDiscipline,
   } = useTrackingController(selected);
 
   const [showVideo, setShowVideo] = useState(false);
+
+  // Keep the controller and the chip row in sync with the picked sport.
+  useEffect(() => {
+    selectSport(selected.backendType);
+  }, [selected, selectSport]);
 
   const shareBeacon = async () => {
     const loc = await recenter();
@@ -42,10 +69,30 @@ export default function TrackingScreen() {
   const isRunning = status === 'running';
   const isPaused = status === 'paused';
   const region = location || { latitude: 40.4168, longitude: -3.7038 };
+  const isMultisport = MULTISPORT_TYPES.includes(activeSport);
+  const activeMeta = sportOf(activeSport);
+
+  const toggleDiscipline = (backendType) => {
+    setDisciplineDraft((prev) => (prev.includes(backendType)
+      ? prev.filter((k) => k !== backendType)
+      : [...prev, backendType]));
+  };
+
+  const applyDisciplines = () => {
+    if (disciplineDraft.length === 0) return;
+    setDisciplines(disciplineDraft);
+    setSelected(sportOf(disciplineDraft[0]));
+  };
 
   return (
     <View style={[s.container, { paddingTop: insets.top + 8 }]}>
-      <Text style={s.title}>Grabar actividad</Text>
+      <View style={s.headerRow}>
+        <Text style={s.title}>Grabar actividad</Text>
+        <View style={[s.sportBadge, { backgroundColor: activeMeta.color + '22' }]}>
+          <Ionicons name={activeMeta.icon} size={13} color={activeMeta.color} />
+          <Text style={[s.sportBadgeText, { color: activeMeta.color }]}>{activeMeta.name}</Text>
+        </View>
+      </View>
 
       <View style={s.mapWrap}>
         <Map style={s.map} region={region} routeCoords={routeCoords} />
@@ -70,7 +117,7 @@ export default function TrackingScreen() {
           <Ionicons name="radio" size={16} color={theme.primary} />
           <Text style={[s.mediaText, { color: theme.primary }]}>Beacon</Text>
         </TouchableOpacity>
-        {selected.backendType === 'CYCLING' && (
+        {activeSport === 'CYCLING' && (
           <TouchableOpacity
             style={[s.mediaBtn, { borderColor: '#00C2A840' }]}
             onPress={() => navigation.navigate('MyWhoosh')}
@@ -81,6 +128,7 @@ export default function TrackingScreen() {
         )}
       </View>
 
+      {/* Sport chips: select while idle, switch discipline while recording */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -96,8 +144,8 @@ export default function TrackingScreen() {
               onPress={() => {
                 if (isIdle) {
                   setSelected(a);
+                  selectSport(a.backendType);
                 } else if (a.backendType !== activeSport) {
-                  // Cambiar de deporte en marcha cierra el segmento anterior.
                   switchSport(a.backendType);
                 }
               }}
@@ -108,6 +156,79 @@ export default function TrackingScreen() {
           );
         })}
       </ScrollView>
+
+      {/* Multi-sport setup: choose the disciplines before starting */}
+      {isIdle && isMultisport ? (
+        <View style={s.planCard}>
+          <View style={s.planHeader}>
+            <Ionicons name="shuffle" size={15} color={theme.primary} />
+            <Text style={s.planTitle}>Deportes de esta sesión</Text>
+          </View>
+          <Text style={s.planHint}>
+            Elige en orden las disciplinas. Podrás saltar de una a otra durante el entrenamiento.
+          </Text>
+
+          <View style={s.planChips}>
+            {DISCIPLINES.map((key) => {
+              const meta = sportOf(key);
+              const index = disciplineDraft.indexOf(key);
+              const active = index >= 0;
+              return (
+                <TouchableOpacity
+                  key={`plan-${key}`}
+                  style={[s.planChip, active && { backgroundColor: meta.color + '22', borderColor: meta.color }]}
+                  onPress={() => toggleDiscipline(key)}
+                >
+                  {active ? (
+                    <View style={[s.planOrder, { backgroundColor: meta.color }]}>
+                      <Text style={s.planOrderText}>{index + 1}</Text>
+                    </View>
+                  ) : (
+                    <Ionicons name="add" size={13} color={theme.textMuted} />
+                  )}
+                  <Ionicons name={meta.icon} size={13} color={active ? meta.color : theme.textMuted} />
+                  <Text style={[s.planChipText, active && { color: meta.color }]}>{meta.name}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <TouchableOpacity
+            style={[s.planApply, disciplineDraft.length === 0 && { opacity: 0.5 }]}
+            onPress={applyDisciplines}
+            disabled={disciplineDraft.length === 0}
+          >
+            <Ionicons name="checkmark-circle" size={15} color="#fff" />
+            <Text style={s.planApplyText}>
+              Usar {disciplineDraft.length || ''} {disciplineDraft.length === 1 ? 'deporte' : 'deportes'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {/* Active multi-sport plan */}
+      {plan.length > 0 && !isIdle ? (
+        <View style={s.activePlan}>
+          {plan.map((key, i) => {
+            const meta = sportOf(key);
+            const current = i === planIndex;
+            const done = i < planIndex;
+            return (
+              <View
+                key={`ap-${key}-${i}`}
+                style={[s.activePlanItem, current && { backgroundColor: meta.color + '22', borderColor: meta.color }]}
+              >
+                <Ionicons
+                  name={done ? 'checkmark-circle' : current ? 'radio-button-on' : 'ellipse-outline'}
+                  size={13}
+                  color={done ? theme.success : current ? meta.color : theme.textMuted}
+                />
+                <Text style={[s.activePlanText, current && { color: meta.color }]}>{meta.name}</Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -126,76 +247,72 @@ export default function TrackingScreen() {
           calories={calories}
           cadence={cadence}
           steps={steps}
-          activityType={selected.backendType}
+          activityType={activeSport}
         />
       </ScrollView>
 
-      {!isIdle ? (
-        <View style={s.switchWrap}>
-          <Text style={s.switchLabel}>Cambiar deporte (crea un segmento)</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            {ACTIVITIES_LIST.map((a) => {
-              const active = a.backendType === activeSport;
-              return (
-                <TouchableOpacity
-                  key={`sw-${a.backendType}`}
-                  style={[s.switchChip, active && { backgroundColor: a.color, borderColor: a.color }]}
-                  onPress={() => !active && switchSport(a.backendType)}
-                >
-                  <Ionicons name={a.icon} size={12} color={active ? '#fff' : a.color} />
-                  <Text style={[s.switchChipText, active && { color: '#fff' }]}>{a.name}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-      ) : null}
-
-      {segments.length > 0 ? (
-        <View style={s.segmentsRow}>
-          {segments.map((seg, i) => (
-            <View key={`${seg.activityType}-${i}`} style={[s.segmentChip, { borderColor: theme.primary + '55' }]}>
-              <Text style={s.segmentChipText}>
-                {seg.title} · {Math.floor(seg.duration / 60)}:{String(seg.duration % 60).padStart(2, '0')}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
       {error ? <Text style={s.error}>{error}</Text> : null}
-      {savedActivity ? <Text style={s.success}>Actividad guardada</Text> : null}
+      {savedActivity ? (
+        <TouchableOpacity
+          style={s.savedBanner}
+          onPress={() => navigation.navigate('ActivityDetail', { activity: savedActivity })}
+        >
+          <Ionicons name="checkmark-circle" size={15} color={theme.success} />
+          <Text style={s.success}>Actividad guardada</Text>
+          <Text style={[s.successLink, { color: theme.primary }]}>Editar</Text>
+        </TouchableOpacity>
+      ) : null}
 
+      {/* Session controls: pause / next discipline / stop */}
       <View style={[s.controls, { paddingBottom: insets.bottom + 12 }]}>
-        {isIdle && (
-          <TouchableOpacity style={[s.btn, { backgroundColor: selected.color }]} onPress={start}>
+        {isIdle ? (
+          <TouchableOpacity
+            style={[s.btn, { backgroundColor: activeMeta.color }]}
+            onPress={start}
+          >
             <Ionicons name="play" size={22} color="#fff" />
-            <Text style={s.btnText}>Empezar</Text>
+            <Text style={s.btnText}>Empezar {activeMeta.name}</Text>
           </TouchableOpacity>
-        )}
-        {isRunning && (
-          <TouchableOpacity style={[s.btn, { backgroundColor: theme.warning || '#F59E0B' }]} onPress={pause}>
-            <Ionicons name="pause" size={22} color="#fff" />
-            <Text style={s.btnText}>Pausar</Text>
-          </TouchableOpacity>
-        )}
-        {isPaused && (
-          <TouchableOpacity style={[s.btn, { backgroundColor: selected.color }]} onPress={resume}>
-            <Ionicons name="play" size={22} color="#fff" />
-            <Text style={s.btnText}>Reanudar</Text>
-          </TouchableOpacity>
-        )}
-        {!isIdle && (
-          <TouchableOpacity style={[s.btn, s.stopBtn]} onPress={stop} disabled={saving}>
-            {saving ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <>
-                <Ionicons name="stop" size={22} color="#fff" />
-                <Text style={s.btnText}>Guardar</Text>
-              </>
-            )}
-          </TouchableOpacity>
+        ) : (
+          <>
+            <TouchableOpacity
+              style={[s.btn, s.btnHalf, { backgroundColor: isPaused ? activeMeta.color : '#F59E0B' }]}
+              onPress={isPaused ? resume : pause}
+            >
+              <Ionicons name={isPaused ? 'play' : 'pause'} size={20} color="#fff" />
+              <Text style={s.btnText}>{isPaused ? 'Reanudar' : 'Pausar'}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[s.btn, s.btnHalf, {
+                backgroundColor: theme.surface,
+                borderWidth: 1,
+                borderColor: theme.surfaceBorder,
+              }]}
+              onPress={nextDiscipline}
+              disabled={!canNextDiscipline}
+            >
+              <Ionicons
+                name="play-skip-forward"
+                size={20}
+                color={canNextDiscipline ? theme.textPrimary : theme.textMuted}
+              />
+              <Text style={[s.btnText, { color: canNextDiscipline ? theme.textPrimary : theme.textMuted }]}>
+                Siguiente
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={[s.btn, s.stopBtn]} onPress={stop} disabled={saving}>
+              {saving ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <>
+                  <Ionicons name="stop" size={20} color="#fff" />
+                  <Text style={s.btnText}>Parar</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </>
         )}
       </View>
 
@@ -206,20 +323,28 @@ export default function TrackingScreen() {
 
 const makeStyles = (theme) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background, paddingHorizontal: 16 },
-  title: { fontSize: 22, fontWeight: '800', color: theme.textPrimary, marginBottom: 12 },
-  mapWrap: { height: 180, borderRadius: 18, overflow: 'hidden', backgroundColor: theme.card, flexShrink: 0 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  title: { fontSize: 22, fontWeight: '800', color: theme.textPrimary },
+  sportBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5,
+    borderRadius: 20,
+  },
+  sportBadgeText: { fontSize: 12, fontWeight: '800' },
+
+  mapWrap: { height: 170, borderRadius: 18, overflow: 'hidden', backgroundColor: theme.card, flexShrink: 0 },
   map: { flex: 1 },
   locateBtn: {
     position: 'absolute', right: 12, bottom: 12, width: 40, height: 40, borderRadius: 20,
     alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface,
     borderWidth: 1, borderColor: theme.surfaceBorder,
   },
-  mediaRow: { flexDirection: 'row', gap: 10, marginTop: 14, marginBottom: 4, zIndex: 2 },
+  mediaRow: { flexDirection: 'row', gap: 10, marginTop: 12, marginBottom: 4, zIndex: 2 },
   mediaBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: 10, borderRadius: 12, borderWidth: 1, backgroundColor: theme.card,
   },
   mediaText: { fontSize: 13, fontWeight: '700' },
+
   chipScroll: { flexGrow: 0, flexShrink: 0, height: 46 },
   chipRow: { gap: 8, paddingVertical: 4, alignItems: 'center' },
   chip: {
@@ -228,34 +353,50 @@ const makeStyles = (theme) => StyleSheet.create({
     borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card,
   },
   chipText: { fontSize: 12, fontWeight: '700' },
-  stats: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, marginBottom: 8 },
-  metricsScroll: { flexGrow: 1, flexShrink: 1, marginTop: 10 },
-  stat: { flex: 1, alignItems: 'center' },
-  statValue: { fontSize: 20, fontWeight: '800' },
-  statLabel: { fontSize: 11, color: theme.textMuted, marginTop: 2 },
-  switchWrap: { marginTop: 8 },
-  switchLabel: {
-    fontSize: 9, fontWeight: '900', color: theme.textMuted, textTransform: 'uppercase',
-    letterSpacing: 0.4, marginBottom: 6,
+
+  planCard: {
+    marginTop: 8, padding: 14, borderRadius: 16, backgroundColor: theme.surface,
+    borderWidth: 1, borderColor: theme.primary + '44', gap: 8,
   },
-  switchChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6,
-    borderRadius: 999, borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surface,
+  planHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  planTitle: { fontSize: 13, fontWeight: '900', color: theme.textPrimary },
+  planHint: { fontSize: 11, color: theme.textMuted, lineHeight: 16 },
+  planChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  planChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 7,
+    borderRadius: 20, borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surfaceElevated,
   },
-  switchChipText: { fontSize: 10, fontWeight: '800', color: theme.textSecondary },
-  segmentsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
-  segmentChip: {
-    paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, borderWidth: 1,
-    backgroundColor: theme.surface,
+  planOrder: { width: 15, height: 15, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  planOrderText: { fontSize: 9, fontWeight: '900', color: '#fff' },
+  planChipText: { fontSize: 11, fontWeight: '800', color: theme.textSecondary },
+  planApply: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 4,
+    paddingVertical: 10, borderRadius: 11, backgroundColor: theme.primary,
   },
-  segmentChipText: { fontSize: 10, fontWeight: '800', color: theme.textPrimary },
+  planApplyText: { color: '#fff', fontSize: 12, fontWeight: '800' },
+
+  activePlan: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  activePlanItem: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5,
+    borderRadius: 16, borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surface,
+  },
+  activePlanText: { fontSize: 10, fontWeight: '800', color: theme.textSecondary },
+
+  metricsScroll: { flexGrow: 1, flexShrink: 1, marginTop: 8 },
   error: { color: '#EF4444', textAlign: 'center', marginTop: 6, fontSize: 12 },
-  success: { color: '#10B981', textAlign: 'center', marginTop: 6, fontWeight: '700', fontSize: 12 },
-  controls: { marginTop: 10, flexDirection: 'row', gap: 12 },
-  btn: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 8, paddingVertical: 16, borderRadius: 16,
+  savedBanner: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    marginTop: 6, paddingVertical: 8, borderRadius: 10, backgroundColor: theme.success + '18',
   },
-  stopBtn: { backgroundColor: '#EF4444' },
-  btnText: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  success: { color: '#10B981', fontWeight: '700', fontSize: 12 },
+  successLink: { fontSize: 12, fontWeight: '800' },
+
+  controls: { marginTop: 8, flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  btn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 7, paddingVertical: 15, borderRadius: 16, flex: 1,
+  },
+  btnHalf: { flex: 1, minWidth: 100 },
+  stopBtn: { backgroundColor: '#EF4444', flexBasis: '100%', flexGrow: 1 },
+  btnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
 });

@@ -110,3 +110,11 @@ export const parseWorkoutText = (payload) =>
   api.post('/ai/parse-workout', payload).then((r) => r.data);
 export const importWorkoutWithAi = (payload) =>
   api.post('/ai/import-workout', payload).then((r) => r.data);
+
+// AI workout generator (equipment + format based)
+export const getGeneratorEquipment = () =>
+  api.get('/ai/equipment').then((r) => r.data);
+export const generateWorkout = (payload) =>
+  api.post('/ai/generate-workout', payload).then((r) => r.data);
+export const generateAndSaveWorkout = (payload) =>
+  api.post('/ai/generate-workout/save', payload).then((r) => r.data);

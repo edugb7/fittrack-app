@@ -5,6 +5,9 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Image,
+  Linking,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +15,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
 import { useActivityStore } from '../store/useActivityStore';
-import { getMyProfile } from '../services/dataService';
+import { getMyProfile, updateMyProfile } from '../services/dataService';
+import { getMyClubs } from '../services/extraService';
+import * as ImagePicker from 'expo-image-picker';
+import { BASE_URL, getTokenCache } from '../services/api';
 import { ACTIVITY_COLORS, ACTIVITY_TYPE_MAP } from '../theme/colors';
 import { formatDistance, formatDuration } from '../utils/format';
 import { Alert } from '../utils/alert';
@@ -24,6 +30,8 @@ export default function ProfileScreen({ setUserToken }) {
   const { activities, stats, fetchStats, clear } = useActivityStore();
 
   const [profile, setProfile] = useState(null);
+  const [clubs, setClubs] = useState([]);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const s = makeStyles(theme);
 
   useFocusEffect(useCallback(() => {
@@ -33,7 +41,57 @@ export default function ProfileScreen({ setUserToken }) {
       .catch(() => {
         AsyncStorage.getItem('user').then((u) => { if (u) setProfile(JSON.parse(u)); });
       });
+    getMyClubs().then((list) => setClubs(Array.isArray(list) ? list : [])).catch(() => setClubs([]));
   }, []));
+
+  /** Opens the gallery, uploads the avatar and refreshes the profile. */
+  const handleChangePhoto = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permiso', 'Necesitamos acceso a tus fotos');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+    });
+    if (result.canceled || !result.assets?.length) return;
+
+    const asset = result.assets[0];
+    const token = getTokenCache();
+    if (!token) return;
+
+    setUploadingPhoto(true);
+    try {
+      const name = asset.fileName || asset.uri.split('/').pop() || 'avatar.jpg';
+      const form = new FormData();
+      if (asset.file) form.append('photo', asset.file, name);
+      else form.append('photo', { uri: asset.uri, name, type: asset.mimeType || 'image/jpeg' });
+
+      const res = await fetch(`${BASE_URL}/users/me/photo`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      if (!res.ok) throw new Error('upload');
+      const updated = await res.json();
+      setProfile(updated);
+    } catch {
+      Alert.alert('Error', 'No se pudo subir la foto de perfil');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };;
+
+  const openSocial = (network, handle) => {
+    if (!handle) return;
+    const url = network === 'instagram'
+      ? `https://www.instagram.com/${handle}`
+      : `https://www.facebook.com/${handle}`;
+    Linking.openURL(url).catch(() => {});
+  };
 
   const displayName  = profile?.name || 'Atleta';
   const initials     = displayName.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
@@ -82,17 +140,26 @@ export default function ProfileScreen({ setUserToken }) {
     <ScrollView style={s.container} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
       {/* Header */}
       <View style={[s.header, { paddingTop: insets.top + 20 }]}>
-        {/* Avatar */}
-        <View style={s.avatarWrap}>
+        {/* Avatar with personal photo */}
+        <TouchableOpacity style={s.avatarWrap} onPress={handleChangePhoto} activeOpacity={0.85}>
           <View style={[s.avatar, { borderColor: theme.primary }]}>
-            <Text style={[s.avatarText, { color: theme.primary }]}>{initials}</Text>
+            {profile?.profileImageUrl ? (
+              <Image source={{ uri: profile.profileImageUrl }} style={s.avatarImage} />
+            ) : (
+              <Text style={[s.avatarText, { color: theme.primary }]}>{initials}</Text>
+            )}
+          </View>
+          <View style={[s.cameraDot, { backgroundColor: theme.primary }]}>
+            {uploadingPhoto
+              ? <ActivityIndicator size="small" color="#fff" />
+              : <Ionicons name="camera" size={11} color="#fff" />}
           </View>
           {profile?.syncedWithHealthKit !== false && (
-            <View style={[s.hkDot, { backgroundColor: theme.secondary }]}>
+            <View style={[s.hkDot, { backgroundColor: theme.secondary }]}> 
               <Ionicons name="heart" size={10} color="#fff" />
             </View>
           )}
-        </View>
+        </TouchableOpacity>
 
         <Text style={s.name}>{displayName}</Text>
         {profile?.username && <Text style={s.username}>@{profile.username}</Text>}
@@ -117,11 +184,61 @@ export default function ProfileScreen({ setUserToken }) {
           </View>
         </View>
 
+        {/* Social profiles */}
+        {(profile?.instagram || profile?.facebook) ? (
+          <View style={s.socialRow}>
+            {profile?.instagram ? (
+              <TouchableOpacity style={s.socialChip} onPress={() => openSocial('instagram', profile.instagram)}>
+                <Ionicons name="logo-instagram" size={14} color="#E1306C" />
+                <Text style={s.socialText}>@{profile.instagram}</Text>
+              </TouchableOpacity>
+            ) : null}
+            {profile?.facebook ? (
+              <TouchableOpacity style={s.socialChip} onPress={() => openSocial('facebook', profile.facebook)}>
+                <Ionicons name="logo-facebook" size={14} color="#1877F2" />
+                <Text style={s.socialText}>@{profile.facebook}</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
         <TouchableOpacity style={s.editBtn} onPress={() => navigation.navigate('Settings')}>
           <Ionicons name="pencil-outline" size={15} color={theme.primary} />
           <Text style={s.editBtnText}>Editar perfil</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Clubs */}
+      {clubs.length > 0 ? (
+        <View style={s.clubSection}>
+          <View style={s.clubHeader}>
+            <Text style={s.clubTitle}>Mis clubes</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Clubs')}>
+              <Text style={[s.clubLink, { color: theme.primary }]}>Ver todos</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {clubs.map((club) => (
+              <TouchableOpacity
+                key={club.id}
+                style={s.clubCard}
+                onPress={() => navigation.navigate('Clubs')}
+                activeOpacity={0.85}
+              >
+                <View style={[s.clubIcon, { backgroundColor: theme.primary + '20' }]}>
+                  <Ionicons name="people" size={16} color={theme.primary} />
+                </View>
+                <View>
+                  <Text style={s.clubName} numberOfLines={1}>{club.name}</Text>
+                  <Text style={s.clubMeta} numberOfLines={1}>
+                    {club.sport || 'Club'}{club.memberCount ? ` · ${club.memberCount} miembros` : ''}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
 
       {/* Stats cards */}
       <View style={s.statsGrid}>
@@ -199,6 +316,29 @@ const makeStyles = (theme) => StyleSheet.create({
     width: 92, height: 92, borderRadius: 30, borderWidth: 2.5,
     backgroundColor: theme.primary + '20', justifyContent: 'center', alignItems: 'center',
   },
+  avatarImage: { width: '100%', height: '100%', borderRadius: 999 },
+  cameraDot: {
+    position: 'absolute', bottom: 2, right: 2, width: 24, height: 24, borderRadius: 12,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: theme.background,
+  },
+  socialRow: { flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap', justifyContent: 'center' },
+  socialChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5,
+    borderRadius: 16, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  socialText: { fontSize: 11, fontWeight: '700', color: theme.textSecondary },
+  clubSection: { marginTop: 8, paddingHorizontal: 16 },
+  clubHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  clubTitle: { fontSize: 14, fontWeight: '900', color: theme.textPrimary },
+  clubLink: { fontSize: 11, fontWeight: '800' },
+  clubCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, paddingVertical: 10,
+    borderRadius: 14, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
+    minWidth: 150, maxWidth: 210,
+  },
+  clubIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  clubName: { fontSize: 12, fontWeight: '800', color: theme.textPrimary },
+  clubMeta: { fontSize: 10, color: theme.textMuted, marginTop: 1 },
   avatarText: { fontSize: 34, fontWeight: '900' },
   hkDot: {
     position: 'absolute', bottom: -2, right: -2,

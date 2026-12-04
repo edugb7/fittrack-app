@@ -64,6 +64,20 @@ struct ContentView: View {
 
     private var runningView: some View {
         VStack(spacing: 10) {
+            // Current discipline (multi-sport aware)
+            HStack(spacing: 6) {
+                Image(systemName: "figure.run")
+                    .font(.caption2)
+                Text(workout.discipline)
+                    .font(.caption2.weight(.bold))
+                if workout.disciplineCount > 1 {
+                    Text("\(workout.disciplineIndex + 1)/\(workout.disciplineCount)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .foregroundStyle(workout.isPaused ? .orange : .purple)
+
             HStack(spacing: 16) {
                 metric(value: String(format: "%.2f", workout.distance / 1000), unit: "km")
                 metric(value: timeString(workout.duration), unit: "tiempo")
@@ -71,14 +85,53 @@ struct ContentView: View {
             HStack(spacing: 16) {
                 metric(value: String(format: "%.0f", workout.heartRate), unit: "bpm")
             }
+
+            // Pause / resume
+            Button {
+                workout.togglePause()
+                session.sendCommand(workout.isPaused ? "pause" : "resume")
+            } label: {
+                Label(workout.isPaused ? "Reanudar" : "Pausar",
+                      systemImage: workout.isPaused ? "play.fill" : "pause.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.orange)
+
+            // Next discipline (only for multi-sport sessions)
+            if workout.disciplineCount > 1,
+               workout.disciplineIndex < workout.disciplineCount - 1 {
+                Button {
+                    workout.nextDiscipline(session.receivedDisciplines)
+                    session.sendCommand("next")
+                } label: {
+                    Label("Siguiente", systemImage: "forward.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+
             Button(role: .destructive) {
                 workout.stop()
+                session.sendCommand("stop")
             } label: {
                 Label("Parar", systemImage: "stop.fill")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .tint(.red)
+        }
+        .onChange(of: session.receivedDisciplines) { _, names in
+            workout.setDisciplines(names)
+        }
+        .onChange(of: session.receivedCommand) { _, command in
+            switch command {
+            case "pause": workout.pause()
+            case "resume": workout.resume()
+            case "next": workout.nextDiscipline(session.receivedDisciplines)
+            case "stop": workout.stop()
+            default: break
+            }
         }
     }
 

@@ -18,7 +18,9 @@ import { useThemeStore }      from '../store/useThemeStore';
 import { createWorkout, importWorkout, getMyWorkouts, deleteWorkout,
   getWorkoutTemplates, cloneWorkoutTemplate }
   from '../services/dataService';
-import { getCrossfitBenchmarks } from '../services/extraService';
+import { getCrossfitBenchmarks, getGeneratorEquipment, generateWorkout,
+  generateAndSaveWorkout }
+  from '../services/extraService';
 import { ACTIVITIES_LIST }    from '../theme/colors';
 import { Alert } from '../utils/alert';
 
@@ -88,6 +90,18 @@ const TEMPLATE_FILTERS = [
 
 const MULTISPORT_TYPES = ['TRIATHLON', 'DUATHLON', 'AQUATHLON', 'MULTISPORT'];
 const SEGMENT_SPORTS = ['SWIMMING', 'CYCLING', 'RUNNING', 'WALKING', 'HIKING', 'MULTISPORT'];
+
+const GENERATOR_FORMATS = [
+  { key: 'AMRAP',     label: 'AMRAP',    icon: 'repeat-outline',   hint: 'Tantas rondas como puedas' },
+  { key: 'EMOM',      label: 'EMOM',     icon: 'timer-outline',    hint: 'Cada minuto en el minuto' },
+  { key: 'FOR_TIME',  label: 'For Time', icon: 'stopwatch-outline', hint: 'Lo más rápido posible' },
+  { key: 'TABATA',    label: 'Tabata',   icon: 'flash-outline',    hint: '20 s / 10 s × 8' },
+  { key: 'STRENGTH',  label: 'Fuerza',   icon: 'barbell-outline',  hint: 'Series y repeticiones' },
+  { key: 'INTERVALS', label: 'Intervalos', icon: 'pulse-outline',  hint: 'Bloques de cardio' },
+  { key: 'FLOW',      label: 'Flow',     icon: 'body-outline',     hint: 'Yoga / Pilates' },
+];
+
+const GENERATOR_DURATIONS = [10, 15, 20, 30, 45];
 
 const formatMinutes = (seconds) => {
   if (!seconds) return '—';
@@ -169,7 +183,23 @@ export default function WorkoutBuilderScreen() {
   const [loadedTemplate, setLoadedTemplate] = useState(null);
   const [cloningKey,     setCloningKey]     = useState(null);
 
+  // AI generator state
+  const [equipmentOptions, setEquipmentOptions] = useState([]);
+  const [genEquipment,   setGenEquipment]   = useState([]);
+  const [genFormat,      setGenFormat]      = useState('AMRAP');
+  const [genMinutes,     setGenMinutes]     = useState(20);
+  const [genGoal,        setGenGoal]        = useState('');
+  const [generating,     setGenerating]     = useState(false);
+  const [generated,      setGenerated]      = useState(null);
+  const [savingGenerated, setSavingGenerated] = useState(false);
+
   useEffect(() => { loadWorkouts(); }, []);
+
+  useEffect(() => {
+    getGeneratorEquipment()
+      .then((data) => setEquipmentOptions(Array.isArray(data) ? data : []))
+      .catch(() => setEquipmentOptions([]));
+  }, []);
 
   useEffect(() => {
     getCrossfitBenchmarks()
@@ -192,7 +222,15 @@ export default function WorkoutBuilderScreen() {
   const addExercise = useCallback((ex) => {
     setExercises((prev) => [
       ...prev,
-      { ...ex, sets: 3, reps: 12, restSeconds: 60, weight: null, orderIndex: prev.length },
+      {
+        ...ex,
+        sets: 3,
+        reps: 12,
+        durationSeconds: null,
+        restSeconds: 60,
+        weight: null,
+        orderIndex: prev.length,
+      },
     ]);
   }, []);
 
@@ -250,6 +288,7 @@ export default function WorkoutBuilderScreen() {
         icon: 'barbell-outline',
         sets: e.sets ?? 1,
         reps: e.reps ?? 0,
+        durationSeconds: e.durationSeconds ?? null,
         restSeconds: e.restSeconds ?? 0,
         weight: e.weight ?? null,
         orderIndex: i,
@@ -258,6 +297,80 @@ export default function WorkoutBuilderScreen() {
     setLoadedTemplate(t);
     setTab('build');
   }, []);
+
+  const toggleGenEquipment = useCallback((key) => {
+    setGenEquipment((prev) => (prev.includes(key)
+      ? prev.filter((k) => k !== key)
+      : [...prev, key]));
+  }, []);
+
+  const handleGenerate = async () => {
+    setGenerating(true);
+    setGenerated(null);
+    try {
+      const data = await generateWorkout({
+        activityType: actType,
+        equipment: genEquipment,
+        format: genFormat,
+        durationMinutes: genMinutes,
+        difficulty,
+        goal: genGoal.trim() || null,
+      });
+      setGenerated(data);
+    } catch (e) {
+      Alert.alert('Error', e?.response?.data?.message || 'No se pudo generar el entrenamiento');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const loadGeneratedIntoBuilder = useCallback((g) => {
+    setName(g.name || '');
+    setActType(g.activityType || 'CROSSFIT');
+    setDifficulty(g.difficulty || 'INTERMEDIATE');
+    setWodType(g.wodType || 'FOR_TIME');
+    setRounds(g.rounds ? String(g.rounds) : '');
+    setTimeCapMin(g.timeCapSeconds ? String(Math.round(g.timeCapSeconds / 60)) : '');
+    setRepScheme(g.repScheme || '');
+    setCoachNotes(g.coachNotes || '');
+    setEquipment(g.equipment || '');
+    setExercises((g.exercises || []).map((e, i) => ({
+      name: e.name,
+      muscle: e.muscleGroup || 'Full body',
+      icon: 'barbell-outline',
+      sets: e.sets ?? 1,
+      reps: e.reps ?? 0,
+      durationSeconds: e.durationSeconds ?? null,
+      restSeconds: e.restSeconds ?? 0,
+      weight: e.weight ?? null,
+      orderIndex: i,
+    })));
+    setSegments([]);
+    setLoadedTemplate(null);
+    setTab('build');
+  }, []);
+
+  const saveGeneratedDirectly = async (g) => {
+    setSavingGenerated(true);
+    try {
+      await generateAndSaveWorkout({
+        activityType: g.activityType,
+        equipment: genEquipment,
+        format: genFormat,
+        durationMinutes: genMinutes,
+        difficulty,
+        goal: genGoal.trim() || null,
+      });
+      Alert.alert('✅ Guardado', `"${g.name}" añadido a tus entrenamientos`);
+      setGenerated(null);
+      loadWorkouts();
+      setTab('saved');
+    } catch (e) {
+      Alert.alert('Error', e?.response?.data?.message || 'No se pudo guardar');
+    } finally {
+      setSavingGenerated(false);
+    }
+  };
 
   const openGuidedClass = useCallback((params) => {
     navigation.navigate('GuidedClass', params);
@@ -313,13 +426,14 @@ export default function WorkoutBuilderScreen() {
         coachNotes: coachNotes.trim() || null,
         equipment: equipment.trim() || null,
         exercises: exercises.map((e, i) => ({
-          name:        e.name,
-          sets:        e.sets,
-          reps:        e.reps,
-          restSeconds: e.restSeconds,
-          weight:      e.weight || null,
-          muscleGroup: e.muscle?.toUpperCase(),
-          orderIndex:  i,
+          name:            e.name,
+          sets:            e.sets,
+          reps:            e.reps,
+          durationSeconds: e.durationSeconds || null,
+          restSeconds:     e.restSeconds,
+          weight:          e.weight || null,
+          muscleGroup:     e.muscle?.toUpperCase(),
+          orderIndex:      i,
         })),
       });
       Alert.alert('✅ Guardado', `"${name}" guardado correctamente`);
@@ -420,6 +534,7 @@ export default function WorkoutBuilderScreen() {
         <View style={s.tabs}>
           {[
             { k: 'templates', l: 'Plantillas', icon: 'albums-outline' },
+            { k: 'ai',        l: 'IA',         icon: 'sparkles-outline' },
             { k: 'build',     l: 'Crear',      icon: 'create-outline' },
             { k: 'saved',     l: `Míos (${savedWorkouts.length})`, icon: 'bookmark-outline' },
           ].map((t) => (
@@ -449,6 +564,7 @@ export default function WorkoutBuilderScreen() {
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              style={s.hScroll}
               contentContainerStyle={{ gap: 8, paddingVertical: 4, paddingRight: 8 }}
             >
               {TEMPLATE_FILTERS.map((f) => {
@@ -592,7 +708,7 @@ export default function WorkoutBuilderScreen() {
           <>
             <ScrollView
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={[s.content, { paddingBottom: 140 + insets.bottom }]}
+              contentContainerStyle={[s.content, { paddingBottom: 190 + insets.bottom }]}
               keyboardShouldPersistTaps="handled"
             >
               {/* Nombre del entrenamiento */}
@@ -628,7 +744,7 @@ export default function WorkoutBuilderScreen() {
 
               {/* Tipo de actividad */}
               <Text style={s.fieldLabel}>Tipo de actividad</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll}
                 contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
                 {ACTIVITIES_LIST.map((a) => (
                   <TouchableOpacity key={a.backendType}
@@ -704,8 +820,8 @@ export default function WorkoutBuilderScreen() {
                     );
                   })}
 
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ gap: 7 }}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll}
+                    contentContainerStyle={{ gap: 7, paddingRight: 4 }}>
                     {SEGMENT_SPORTS.map((key) => {
                       const meta = ACTIVITIES_LIST.find((a) => a.backendType === key);
                       if (!meta) return null;
@@ -865,14 +981,23 @@ export default function WorkoutBuilderScreen() {
                           <Ionicons name="trash-outline" size={17} color={theme.error} />
                         </TouchableOpacity>
                       </View>
-                      <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
                         <ExerciseField theme={theme} initialValue={ex.sets}
                           label="Series" onCommit={(v) => updateEx(i, 'sets', v)} />
                         <ExerciseField theme={theme} initialValue={ex.reps}
                           label="Reps"   onCommit={(v) => updateEx(i, 'reps', v)} />
+                        <ExerciseField theme={theme} initialValue={ex.durationSeconds}
+                          label="Seg"    onCommit={(v) => updateEx(i, 'durationSeconds', v)} />
                         <ExerciseField theme={theme} initialValue={ex.restSeconds}
                           label="Desc(s)" onCommit={(v) => updateEx(i, 'restSeconds', v)} />
                       </View>
+                      {Number(ex.durationSeconds) > 0 ? (
+                        <Text style={[s.exHint, { color: theme.accentAlt }]}>
+                          <Ionicons name="notifications-outline" size={11} color={theme.accentAlt} />
+                          {' '}Bloque de tiempo: la app avisará a los {Math.max(1, Math.round(Number(ex.durationSeconds) / 60))} min
+                          {ex.sets > 1 ? ` en cada una de las ${ex.sets} series` : ''}
+                        </Text>
+                      ) : null}
                     </View>
                   ))}
                 </>
@@ -918,6 +1043,222 @@ export default function WorkoutBuilderScreen() {
               )}
             </View>
           </>
+        ) : tab === 'ai' ? (
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[s.content, { paddingBottom: 40 + insets.bottom }]}
+          >
+            <View style={[s.aiHero, { borderColor: theme.primary + '44' }]}>
+              <View style={[s.aiHeroIcon, { backgroundColor: theme.primary + '20' }]}>
+                <Ionicons name="sparkles" size={20} color={theme.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.aiHeroTitle}>Genera tu entrenamiento con IA</Text>
+                <Text style={s.aiHeroText}>
+                  Dime qué material tienes y el formato que quieres y creo la sesión por ti.
+                </Text>
+              </View>
+            </View>
+
+            {/* Deporte */}
+            <Text style={s.fieldLabel}>Deporte</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll}
+              contentContainerStyle={s.hScrollContent}>
+              {ACTIVITIES_LIST.map((a) => (
+                <TouchableOpacity key={`gen-${a.backendType}`}
+                  style={[s.chip, actType === a.backendType && { backgroundColor: a.color }]}
+                  onPress={() => setActType(a.backendType)}>
+                  <Ionicons name={a.icon} size={14}
+                    color={actType === a.backendType ? '#fff' : a.color} />
+                  <Text style={[s.chipText, actType === a.backendType && { color: '#fff' }]}>
+                    {a.name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            {/* Material */}
+            <View style={s.labelRow}>
+              <Text style={s.fieldLabel}>Material disponible</Text>
+              {genEquipment.length > 0 && (
+                <TouchableOpacity onPress={() => setGenEquipment([])}>
+                  <Text style={[s.clearLink, { color: theme.primary }]}>Limpiar</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            <View style={s.gearGrid}>
+              {equipmentOptions.filter((o) => o.key !== 'BODYWEIGHT').map((o) => {
+                const active = genEquipment.includes(o.key);
+                return (
+                  <TouchableOpacity
+                    key={o.key}
+                    style={[s.gearChip, active && { backgroundColor: theme.primary + '22', borderColor: theme.primary }]}
+                    onPress={() => toggleGenEquipment(o.key)}
+                  >
+                    <Ionicons name={o.icon || 'barbell-outline'} size={14}
+                      color={active ? theme.primary : theme.textMuted} />
+                    <Text style={[s.gearText, active && { color: theme.primary }]}>{o.label}</Text>
+                    {active ? <Ionicons name="checkmark-circle" size={14} color={theme.primary} /> : null}
+                  </TouchableOpacity>
+                );
+              })}
+              {equipmentOptions.length === 0 && (
+                <Text style={s.aiEmpty}>Cargando material…</Text>
+              )}
+            </View>
+
+            {/* Formato */}
+            <Text style={s.fieldLabel}>Formato</Text>
+            <View style={s.wodTypeRow}>
+              {GENERATOR_FORMATS.map((f) => {
+                const active = genFormat === f.key;
+                return (
+                  <TouchableOpacity
+                    key={f.key}
+                    style={[s.wodTypeChip, active && { backgroundColor: theme.primary, borderColor: theme.primary }]}
+                    onPress={() => setGenFormat(f.key)}
+                  >
+                    <Ionicons name={f.icon} size={13} color={active ? '#fff' : theme.textSecondary} />
+                    <Text style={[s.wodTypeText, active && { color: '#fff' }]}>{f.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {/* Duración */}
+            <Text style={s.fieldLabel}>Duración (min)</Text>
+            <View style={s.durRow}>
+              {GENERATOR_DURATIONS.map((m) => (
+                <TouchableOpacity
+                  key={`dur-${m}`}
+                  style={[s.durChip, genMinutes === m && { backgroundColor: theme.secondary, borderColor: theme.secondary }]}
+                  onPress={() => setGenMinutes(m)}
+                >
+                  <Text style={[s.durText, genMinutes === m && { color: '#fff' }]}>{m}'</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Dificultad */}
+            <Text style={s.fieldLabel}>Dificultad</Text>
+            <View style={s.diffRow}>
+              {DIFFICULTIES.map((d) => (
+                <TouchableOpacity key={`gen-diff-${d}`}
+                  style={[s.diffChip,
+                    difficulty === d && { backgroundColor: DIFF_COLORS[d], borderColor: DIFF_COLORS[d] }]}
+                  onPress={() => setDifficulty(d)}>
+                  <Text style={[s.diffText, difficulty === d && { color: '#fff' }]}>
+                    {DIFF_LABELS[d]}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Objetivo */}
+            <Text style={s.fieldLabel}>Objetivo (opcional)</Text>
+            <TextInput
+              style={s.goalInput}
+              value={genGoal}
+              onChangeText={setGenGoal}
+              placeholder="Ej. perder grasa, mejorar hombros, sin saltos"
+              placeholderTextColor={theme.textMuted}
+            />
+
+            <TouchableOpacity
+              style={[s.generateBtn, generating && { opacity: 0.7 }]}
+              onPress={handleGenerate}
+              disabled={generating}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="sparkles" size={19} color="#fff" />
+              <Text style={s.generateBtnText}>
+                {generating ? 'Generando…' : 'Generar entrenamiento'}
+              </Text>
+            </TouchableOpacity>
+
+            {generated ? (
+              <View style={[s.genResult, { borderColor: theme.primary + '55' }]}>
+                <View style={s.genResultHeader}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.genResultName}>{generated.name}</Text>
+                    <Text style={s.genResultDesc}>{generated.description}</Text>
+                  </View>
+                </View>
+
+                <View style={s.genMetaRow}>
+                  <View style={s.genMeta}>
+                    <Ionicons name="time-outline" size={12} color={theme.textMuted} />
+                    <Text style={s.genMetaText}>{formatMinutes(generated.estimatedDuration)}</Text>
+                  </View>
+                  <View style={s.genMeta}>
+                    <Ionicons name="list-outline" size={12} color={theme.textMuted} />
+                    <Text style={s.genMetaText}>{generated.exercises?.length || 0} bloques</Text>
+                  </View>
+                  <View style={s.genMeta}>
+                    <Ionicons name="barbell-outline" size={12} color={theme.textMuted} />
+                    <Text style={s.genMetaText} numberOfLines={1}>{generated.equipment}</Text>
+                  </View>
+                </View>
+
+                {generated.repScheme ? (
+                  <View style={[s.genScheme, { backgroundColor: theme.surfaceElevated }]}>
+                    <Text style={s.genSchemeText}>{generated.repScheme}</Text>
+                  </View>
+                ) : null}
+
+                {(generated.exercises || []).map((e, i) => (
+                  <View key={`gen-ex-${i}`} style={s.genExRow}>
+                    <View style={[s.genExNum, { backgroundColor: theme.primary + '22' }]}>
+                      <Text style={[s.genExNumText, { color: theme.primary }]}>{i + 1}</Text>
+                    </View>
+                    <Text style={s.genExName} numberOfLines={1}>{e.name}</Text>
+                    <Text style={s.genExMeta}>
+                      {e.durationSeconds ? `${e.durationSeconds}s` : `${e.reps ?? ''}`}
+                      {e.sets && e.sets > 1 ? ` · ${e.sets} series` : ''}
+                    </Text>
+                  </View>
+                ))}
+
+                {(generated.warnings || []).map((w, i) => (
+                  <View key={`gen-w-${i}`} style={s.genWarning}>
+                    <Ionicons name="information-circle-outline" size={13} color={theme.warning || '#F59E0B'} />
+                    <Text style={s.genWarningText}>{w}</Text>
+                  </View>
+                ))}
+
+                <View style={s.genActions}>
+                  <TouchableOpacity
+                    style={[s.genActionPrimary, { backgroundColor: theme.primary }]}
+                    onPress={() => loadGeneratedIntoBuilder(generated)}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="create-outline" size={15} color="#fff" />
+                    <Text style={s.genActionPrimaryText}>Editar</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[s.genActionGhost, { borderColor: theme.primary + '66' }]}
+                    onPress={() => saveGeneratedDirectly(generated)}
+                    disabled={savingGenerated}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="save-outline" size={15} color={theme.primary} />
+                    <Text style={[s.genActionGhostText, { color: theme.primary }]}>
+                      {savingGenerated ? 'Guardando…' : 'Guardar'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[s.genActionGhost, { borderColor: theme.surfaceBorder }]}
+                    onPress={handleGenerate}
+                    disabled={generating}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="refresh" size={15} color={theme.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
+          </ScrollView>
         ) : (
           <FlatList
             data={savedWorkouts}
@@ -947,7 +1288,10 @@ export default function WorkoutBuilderScreen() {
                 </View>
                 {(item.exercises || []).slice(0, 3).map((ex, i) => (
                   <Text key={i} style={s.savedEx}>
-                    {i + 1}. {ex.name}{ex.sets ? ` — ${ex.sets}×${ex.reps}` : ''}
+                    {i + 1}. {ex.name}
+                    {ex.durationSeconds
+                      ? ` — ${ex.sets || 1}×${ex.durationSeconds}s`
+                      : ex.sets ? ` — ${ex.sets}×${ex.reps}` : ''}
                   </Text>
                 ))}
                 {(item.exercises?.length || 0) > 3 && (
@@ -1016,7 +1360,7 @@ export default function WorkoutBuilderScreen() {
 
 const makeStyles = (theme, insets) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background, paddingTop: insets.top },
-  header:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 14, gap: 12 },
+  header:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, paddingBottom: 14, gap: 12 },
   backBtn:   { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center' },
   title:     { flex: 1, fontSize: 20, fontWeight: '900', color: theme.textPrimary },
   importBtn: {
@@ -1025,13 +1369,13 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     borderWidth: 1.5, borderColor: theme.primary,
     justifyContent: 'center', alignItems: 'center',
   },
-  tabs:          { flexDirection: 'row', marginHorizontal: 20, backgroundColor: theme.surface, borderRadius: 12, padding: 4, marginBottom: 16 },
-  tab:           { flex: 1, flexDirection: 'row', gap: 5, paddingVertical: 9, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
+  tabs:          { flexDirection: 'row', marginHorizontal: 24, backgroundColor: theme.surface, borderRadius: 12, padding: 4, marginBottom: 16 },
+  tab:           { flex: 1, flexDirection: 'row', gap: 4, paddingVertical: 9, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
   wodCard: {
-    marginTop: 16, padding: 14, borderRadius: 18,
+    padding: 16, borderRadius: 18,
     backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
   },
-  wodHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
+  wodHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
   wodIcon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   wodTitle: { fontSize: 14, fontWeight: '800', color: theme.textPrimary },
   wodSub: { fontSize: 11, color: theme.textMuted, marginTop: 1 },
@@ -1073,7 +1417,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   },
   wodNotes: { minHeight: 62, textAlignVertical: 'top' },
   tabActive:     { backgroundColor: theme.primary },
-  tabText:       { fontSize: 12, fontWeight: '700', color: theme.textSecondary },
+  tabText:       { fontSize: 11, fontWeight: '700', color: theme.textSecondary },
   tabTextActive: { color: '#fff' },
 
   introTitle: { fontSize: 17, fontWeight: '900', color: theme.textPrimary, marginBottom: 4 },
@@ -1121,8 +1465,8 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   },
   guidedBtnText: { fontSize: 12, fontWeight: '800' },
   segCard: {
-    marginTop: 12, padding: 12, borderRadius: 14, backgroundColor: theme.surface,
-    borderWidth: 1, borderColor: theme.surfaceBorder, gap: 8,
+    padding: 14, borderRadius: 14, backgroundColor: theme.surface,
+    borderWidth: 1, borderColor: theme.surfaceBorder, gap: 10,
   },
   segRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   segSport: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -1136,6 +1480,72 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed',
   },
+  // ── Generador IA ──
+  aiHero: {
+    flexDirection: 'row', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1,
+    backgroundColor: theme.surface,
+  },
+  aiHeroIcon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  aiHeroTitle: { fontSize: 14, fontWeight: '900', color: theme.textPrimary },
+  aiHeroText: { fontSize: 12, color: theme.textSecondary, lineHeight: 17, marginTop: 3 },
+  hScroll: { flexGrow: 0, flexShrink: 0 },
+  hScrollContent: { gap: 8, paddingRight: 8, paddingVertical: 2 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  clearLink: { fontSize: 11, fontWeight: '800', marginTop: 10 },
+  gearGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  gearChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingVertical: 9,
+    borderRadius: 12, borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surface,
+  },
+  gearText: { fontSize: 12, fontWeight: '700', color: theme.textSecondary },
+  aiEmpty: { fontSize: 12, color: theme.textMuted },
+  durRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  durChip: {
+    paddingHorizontal: 16, paddingVertical: 9, borderRadius: 12, borderWidth: 1,
+    borderColor: theme.surfaceBorder, backgroundColor: theme.surface, minWidth: 52, alignItems: 'center',
+  },
+  durText: { fontSize: 13, fontWeight: '800', color: theme.textSecondary },
+  goalInput: {
+    backgroundColor: theme.surface, color: theme.textPrimary, borderRadius: 12, borderWidth: 1,
+    borderColor: theme.surfaceBorder, paddingHorizontal: 14, paddingVertical: 12, fontSize: 13,
+  },
+  generateBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9,
+    marginTop: 8, paddingVertical: 15, borderRadius: 14, backgroundColor: theme.primary,
+    shadowColor: theme.primary, shadowOpacity: 0.35, shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 }, elevation: 8,
+  },
+  generateBtnText: { color: '#fff', fontSize: 15, fontWeight: '900' },
+  genResult: {
+    marginTop: 6, padding: 14, borderRadius: 16, borderWidth: 1, backgroundColor: theme.surface, gap: 8,
+  },
+  genResultHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  genResultName: { fontSize: 16, fontWeight: '900', color: theme.textPrimary },
+  genResultDesc: { fontSize: 11, color: theme.textMuted, marginTop: 3, lineHeight: 16 },
+  genMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  genMeta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  genMetaText: { fontSize: 11, fontWeight: '600', color: theme.textMuted },
+  genScheme: { padding: 10, borderRadius: 10 },
+  genSchemeText: { fontSize: 12, fontWeight: '700', color: theme.textPrimary, lineHeight: 17 },
+  genExRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  genExNum: { width: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  genExNumText: { fontSize: 11, fontWeight: '900' },
+  genExName: { flex: 1, fontSize: 13, fontWeight: '700', color: theme.textPrimary },
+  genExMeta: { fontSize: 11, fontWeight: '700', color: theme.textMuted },
+  genWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 2 },
+  genWarningText: { flex: 1, fontSize: 11, color: theme.textMuted, lineHeight: 16 },
+  genActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  genActionPrimary: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 11, borderRadius: 11,
+  },
+  genActionPrimaryText: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  genActionGhost: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 11, borderRadius: 11, borderWidth: 1,
+  },
+  genActionGhostText: { fontSize: 13, fontWeight: '800' },
+
   savedActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
   savedAction: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
@@ -1155,7 +1565,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   },
   templateHintText: { flex: 1, fontSize: 12, fontWeight: '700', color: theme.primary },
 
-  content:     { paddingHorizontal: 20, gap: 12 },
+  content:     { paddingHorizontal: 24, paddingTop: 4, gap: 14 },
 
   nameInput: {
     backgroundColor: theme.surface,
@@ -1168,7 +1578,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     borderWidth:     1,
     borderColor:     theme.surfaceBorder,
   },
-  fieldLabel: { fontSize: 13, fontWeight: '700', color: theme.textSecondary, marginTop: 4, marginBottom: -4 },
+  fieldLabel: { fontSize: 13, fontWeight: '700', color: theme.textSecondary, marginTop: 10, marginBottom: 6 },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     backgroundColor: theme.surface, borderRadius: 20,
@@ -1187,6 +1597,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   exNumText:  { fontSize: 11, fontWeight: '800', color: '#fff' },
   exName:     { fontSize: 14, fontWeight: '700', color: theme.textPrimary, flex: 1 },
   exMuscle:   { fontSize: 11, color: theme.textMuted },
+  exHint:     { fontSize: 10, fontWeight: '700' },
 
   libItem:    { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: theme.surfaceBorder },
   libIcon:    { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
