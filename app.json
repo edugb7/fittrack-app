@@ -28,10 +28,18 @@
     "android": {
       "package": "com.edugb7.fittrack",
       "permissions": [
-        "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION",
-        "CAMERA",
-        "READ_MEDIA_IMAGES"
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "web": {
@@ -64,6 +72,16 @@
       "image": "./assets/splash.png",
       "resizeMode": "contain",
       "backgroundColor": "#0B0B14"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "854f0595-ada2-4318-b2a3-89121fa9cd37"
+      }
+    },
+    "owner": "educroppet",
+    "runtimeVersion": "1.0.0",
+    "updates": {
+      "url": "https://u.expo.dev/854f0595-ada2-4318-b2a3-89121fa9cd37"
     }
   }
 }
