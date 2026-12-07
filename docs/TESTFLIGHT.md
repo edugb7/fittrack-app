@@ -131,7 +131,7 @@ eas whoami
 ### 2.3 Vincular el proyecto a Expo
 
 ```bash
-cd strava-clone
+cd fittrack-app
 eas init
 ```
 

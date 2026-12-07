@@ -36,7 +36,7 @@ Debe responder `{"status":"UP"}`. Si no, revisa el firewall.
 ### 2.2 Configurar la app
 
 ```bash
-cd ~/Workspace/KnowMad/strava-clone
+cd ~/Workspace/KnowMad/fittrack-app
 cp .env.example .env
 # edita .env:
 # EXPO_PUBLIC_API_URL=http://TU_IP:8080
