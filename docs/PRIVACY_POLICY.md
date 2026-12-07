@@ -9,7 +9,7 @@
 
 ## 1. Quién trata tus datos
 
-- **Responsable:** [TU NOMBRE O RAZÓN SOCIAL]
+- **Responsable:** Eduardo González Blanco
 - **Correo de contacto:** edugonzalezblanco@gmail.com
 - **País:** España (Unión Europea)
 
