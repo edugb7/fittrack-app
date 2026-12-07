@@ -33,6 +33,7 @@ import MiniPlayer           from '../music/MiniPlayer';
 import SpotifyPickerModal   from '../music/spotify/SpotifyPickerModal';
 import SoundCloudPlayer     from '../music/soundcloud/SoundCloudPlayer';
 import YouTubeWorkoutModal  from '../music/YouTubeWorkoutModal';
+import { videosForSport }   from '../music/videoCatalog';
 import HealthMetricsPanel   from '../components/HealthMetricsPanel';
 import { Alert } from '../utils/alert';
 
@@ -73,6 +74,7 @@ export default function TrackingScreen({ route: navRoute }) {
   const [showSpotify, setShowSpotify] = useState(false);
   const [showSC,      setShowSC]      = useState(false);
   const [showVideo,   setShowVideo]   = useState(false);
+  const [selectedVideo, setSelectedVideo] = useState(null);
 
   // Refs (evitan stale closures)
   const watchRef         = useRef(null);
@@ -154,57 +156,13 @@ export default function TrackingScreen({ route: navRoute }) {
   }, [stopPulse]);
 
   // ── Start tracking ──────────────────────────────────────────────────────
+  // La sesión se graba en LiveActivity: así el vídeo y las métricas se ven juntos.
   const startTracking = async () => {
-    // Reset refs + state
-    routeCoordsRef.current = [];
-    gpsPointsRef.current   = [];
-    distanceRef.current    = 0;
-
-    setRouteCoords([]);
-    setDistance(0);
-    setDuration(0);
-    setHeartRate(0);
-    setLiveSpeed(0);
-    setStartTime(new Date());
-    setStatus('running');
-    startPulse();
-    Vibration.vibrate(100);
-
-    timerRef.current = setInterval(() => setDuration((d) => d + 1), 1000);
-    startHeartRateTracking((bpm) => setHeartRate(bpm));
-
-    if (!isGpsAct) return;
-
-    watchRef.current = await watchPosition((coords) => {
-      // Filtrar puntos poco precisos
-      if (coords.accuracy && coords.accuracy > 25) return;
-
-      const newCoord = { latitude: coords.latitude, longitude: coords.longitude };
-
-      if (coords.speed > 0) setLiveSpeed(coords.speed * 3.6);
-
-      const prev = routeCoordsRef.current;
-      if (prev.length > 0) {
-        const last = prev[prev.length - 1];
-        const d    = haversineDistance(last, newCoord);
-        if (d < 1) return;           // ignorar puntos <1m (ruido GPS estático)
-        if (d > 500) return;         // saltos erráticos (>500m en 1s, imposible)
-        distanceRef.current += d;
-        setDistance(distanceRef.current);
-      }
-
-      // Crear NUEVO array (importante para que React detecte cambio)
-      const newArr = [...prev, newCoord];
-      routeCoordsRef.current = newArr;
-      gpsPointsRef.current   = [...gpsPointsRef.current, coords];
-
-      setRouteCoords(newArr);    // forzar re-render del Polyline
-      setLocation(newCoord);
-
-      mapRef.current?.animateCamera(
-        { center: newCoord, zoom: 17 },
-        { duration: 350 }
-      );
+    navigation.navigate('LiveActivity', {
+      backendType:  selected.backendType,
+      activityName: selected.name,
+      plan,
+      video:        selectedVideo,
     });
   };
 
@@ -544,6 +502,16 @@ export default function TrackingScreen({ route: navRoute }) {
               )}
             </View>
 
+            {selectedVideo && (
+              <View style={[s.trackPill, { backgroundColor: '#FF000014' }]}>
+                <Ionicons name="logo-youtube" size={12} color="#FF0000" />
+                <Text style={s.trackPillText} numberOfLines={1}>{selectedVideo.title}</Text>
+                <TouchableOpacity onPress={() => setSelectedVideo(null)}>
+                  <Ionicons name="close-circle" size={14} color={theme.textMuted} />
+                </TouchableOpacity>
+              </View>
+            )}
+
             {currentTrack && (
               <View style={[s.trackPill, {
                 backgroundColor: (currentTrack.source === 'soundcloud' ? '#FF5500' : theme.spotify) + '18'
@@ -660,7 +628,12 @@ export default function TrackingScreen({ route: navRoute }) {
 
       <SpotifyPickerModal visible={showSpotify} onClose={() => setShowSpotify(false)} />
       <SoundCloudPlayer   visible={showSC}      onClose={() => setShowSC(false)} />
-      <YouTubeWorkoutModal visible={showVideo}  onClose={() => setShowVideo(false)} />
+      <YouTubeWorkoutModal
+        visible={showVideo}
+        onClose={() => setShowVideo(false)}
+        videos={videosForSport(selected.backendType)}
+        onSelect={setSelectedVideo}
+      />
     </View>
   );
 }

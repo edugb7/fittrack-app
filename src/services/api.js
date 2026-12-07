@@ -1,9 +1,39 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Configurable via EXPO_PUBLIC_API_URL (see .env.example).
-// Falls back to localhost for web/local development.
-export const BASE_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
+/**
+ * Resolves the API base URL.
+ *
+ * Order of precedence:
+ *  1. EXPO_PUBLIC_API_URL, when it is a real public host.
+ *  2. On web, the backend running on the same host as the page but on :8090.
+ *     This makes the app work from a phone on the LAN (192.168.x.x) without
+ *     recompiling, where "localhost" would point at the phone itself.
+ *  3. localhost fallback for native development.
+ */
+const configuredUrl = (process.env.EXPO_PUBLIC_API_URL || '').trim();
+
+const isLocalhostUrl = (url) => /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url);
+
+const resolveBaseUrl = () => {
+  if (configuredUrl && !isLocalhostUrl(configuredUrl)) {
+    return configuredUrl.replace(/\/+$/, '');
+  }
+
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    const { protocol, hostname } = window.location;
+    // Over https the API must also be https, and it cannot be guessed from the
+    // static host: fall back to the configured value.
+    if (protocol === 'https:') {
+      return (configuredUrl || `https://${hostname}`).replace(/\/+$/, '');
+    }
+    return `${protocol}//${hostname}:8090`;
+  }
+
+  return (configuredUrl || 'http://localhost:8080').replace(/\/+$/, '');
+};
+
+export const BASE_URL = resolveBaseUrl();
 
 let tokenCache = null;
 let isInitialized = false;

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,8 @@ import {
   Image,
   Linking,
   ActivityIndicator,
+  RefreshControl,
+  Share,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,10 +18,13 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
 import { useActivityStore } from '../store/useActivityStore';
 import { getMyProfile, updateMyProfile } from '../services/dataService';
-import { getMyClubs } from '../services/extraService';
+import { getMyClubs, getStreak, getRecords, getAchievements, getGoals } from '../services/extraService';
+import {
+  WeeklyCard, FormCard, StreakCard, RecordsRow, TrophyRow, GoalsList, SportSplit, RecentActivities,
+} from '../components/ProfileSections';
 import * as ImagePicker from 'expo-image-picker';
 import { BASE_URL, getTokenCache } from '../services/api';
-import { ACTIVITY_COLORS, ACTIVITY_TYPE_MAP } from '../theme/colors';
+import { ACTIVITY_TYPE_MAP } from '../theme/colors';
 import { formatDistance, formatDuration } from '../utils/format';
 import { Alert } from '../utils/alert';
 
@@ -27,22 +32,56 @@ export default function ProfileScreen({ setUserToken }) {
   const theme    = useThemeStore((s) => s.theme);
   const insets   = useSafeAreaInsets();
   const navigation = useNavigation();
-  const { activities, stats, fetchStats, clear } = useActivityStore();
+  const { activities, stats, fetchStats, fetchActivities, clear } = useActivityStore();
 
   const [profile, setProfile] = useState(null);
   const [clubs, setClubs] = useState([]);
+  const [streak, setStreak] = useState(null);
+  const [records, setRecords] = useState([]);
+  const [achievements, setAchievements] = useState([]);
+  const [goals, setGoals] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const lastExtrasFetch = useRef(0);
   const s = makeStyles(theme);
+
+  const loadExtras = useCallback(() => Promise.allSettled([
+    getMyClubs(),
+    getStreak(),
+    getRecords(),
+    getAchievements(),
+    getGoals(),
+  ]).then(([clubsRes, streakRes, recordsRes, achievementsRes, goalsRes]) => {
+    if (clubsRes.status === 'fulfilled') setClubs(Array.isArray(clubsRes.value) ? clubsRes.value : []);
+    if (streakRes.status === 'fulfilled') setStreak(streakRes.value || null);
+    if (recordsRes.status === 'fulfilled') setRecords(Array.isArray(recordsRes.value) ? recordsRes.value : []);
+    if (achievementsRes.status === 'fulfilled') {
+      setAchievements(Array.isArray(achievementsRes.value) ? achievementsRes.value : []);
+    }
+    if (goalsRes.status === 'fulfilled') setGoals(Array.isArray(goalsRes.value) ? goalsRes.value : []);
+  }), []);
 
   useFocusEffect(useCallback(() => {
     fetchStats();
+    fetchActivities();
     getMyProfile()
       .then(setProfile)
       .catch(() => {
         AsyncStorage.getItem('user').then((u) => { if (u) setProfile(JSON.parse(u)); });
       });
-    getMyClubs().then((list) => setClubs(Array.isArray(list) ? list : [])).catch(() => setClubs([]));
-  }, []));
+    // Los bloques secundarios se piden en una sola tanda y como mucho una vez por minuto.
+    if (Date.now() - lastExtrasFetch.current > 60_000) {
+      lastExtrasFetch.current = Date.now();
+      loadExtras();
+    }
+  }, [fetchStats, fetchActivities, loadExtras]));
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    lastExtrasFetch.current = Date.now();
+    await Promise.allSettled([fetchStats(), fetchActivities(), loadExtras()]);
+    setRefreshing(false);
+  }, [fetchStats, fetchActivities, loadExtras]);
 
   /** Opens the gallery, uploads the avatar and refreshes the profile. */
   const handleChangePhoto = async () => {
@@ -98,12 +137,76 @@ export default function ProfileScreen({ setUserToken }) {
   const totalActivities = stats?.totalActivities || activities.length;
   const totalDistance   = stats?.totalDistance   || activities.reduce((s, a) => s + (a.distance || 0), 0);
   const totalDuration   = stats?.totalDuration   || activities.reduce((s, a) => s + (a.duration || 0), 0);
+  const totalCalories   = stats?.totalCalories   || 0;
 
-  const byType = (stats?.activitiesByType) || activities.reduce((acc, a) => {
-    const t = a.activityType ? (ACTIVITY_TYPE_MAP[a.activityType] || a.activityType) : 'Otro';
-    acc[t] = (acc[t] || 0) + 1;
-    return acc;
-  }, {});
+  const handleShare = () => {
+    Share.share({
+      message: `${displayName} en FitTrack · ${totalActivities} actividades · ${formatDistance(totalDistance)}`,
+    }).catch(() => {});
+  };
+
+  const byType = useMemo(() => {
+    if (stats?.activitiesByType && Object.keys(stats.activitiesByType).length > 0) {
+      return Object.entries(stats.activitiesByType).reduce((acc, [key, value]) => {
+        const label = ACTIVITY_TYPE_MAP[key] || key;
+        acc[label] = (acc[label] || 0) + Number(value || 0);
+        return acc;
+      }, {});
+    }
+    return activities.reduce((acc, a) => {
+      const t = a.activityType ? (ACTIVITY_TYPE_MAP[a.activityType] || a.activityType) : 'Otro';
+      acc[t] = (acc[t] || 0) + 1;
+      return acc;
+    }, {});
+  }, [stats, activities]);
+
+  const week = useMemo(() => {
+    const days = [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    for (let i = 6; i >= 0; i -= 1) {
+      const date = new Date(today);
+      date.setDate(today.getDate() - i);
+      days.push({ date, distance: 0, duration: 0, elevation: 0, count: 0 });
+    }
+    const buckets = new Map(days.map((d) => [d.date.getTime(), d]));
+    activities.forEach((a) => {
+      if (!a?.date) return;
+      const when = new Date(a.date);
+      if (Number.isNaN(when.getTime())) return;
+      when.setHours(0, 0, 0, 0);
+      const bucket = buckets.get(when.getTime());
+      if (!bucket) return;
+      bucket.distance += a.distance || 0;
+      bucket.duration += a.duration || 0;
+      bucket.elevation += a.elevationGain || 0;
+      bucket.count += 1;
+    });
+    const total = days.reduce((acc, d) => ({
+      distance: acc.distance + d.distance,
+      duration: acc.duration + d.duration,
+      elevation: acc.elevation + d.elevation,
+      count: acc.count + d.count,
+    }), { distance: 0, duration: 0, elevation: 0, count: 0 });
+    return { days, total };
+  }, [activities]);
+
+  const form = useMemo(() => {
+    const hoursSince = (days) => {
+      const from = Date.now() - days * 86400000;
+      return activities.reduce((acc, a) => {
+        const ts = a?.date ? new Date(a.date).getTime() : 0;
+        return ts >= from ? acc + (a.duration || 0) / 3600 : acc;
+      }, 0);
+    };
+    const weekly = hoursSince(7);
+    const chronic = hoursSince(28) / 4;
+    return {
+      fitness: Math.round(chronic * 10) / 10,
+      fatigue: Math.round(weekly * 10) / 10,
+      form: Math.round((chronic - weekly) * 10) / 10,
+    };
+  }, [activities]);
 
   const handleLogout = () => {
     Alert.alert('Cerrar sesión', '¿Seguro que quieres salir?', [
@@ -137,9 +240,18 @@ export default function ProfileScreen({ setUserToken }) {
   ];
 
   return (
-    <ScrollView style={s.container} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+    <ScrollView
+      style={s.container}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ paddingBottom: 40 }}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} />
+      }
+    >
+      <View style={[s.cover, { height: insets.top + 130, backgroundColor: theme.primary + '14' }]} />
+
       {/* Header */}
-      <View style={[s.header, { paddingTop: insets.top + 20 }]}>
+      <View style={[s.header, { paddingTop: insets.top + 24 }]}>
         {/* Avatar with personal photo */}
         <TouchableOpacity style={s.avatarWrap} onPress={handleChangePhoto} activeOpacity={0.85}>
           <View style={[s.avatar, { borderColor: theme.primary }]}>
@@ -202,10 +314,35 @@ export default function ProfileScreen({ setUserToken }) {
           </View>
         ) : null}
 
-        <TouchableOpacity style={s.editBtn} onPress={() => navigation.navigate('Settings')}>
-          <Ionicons name="pencil-outline" size={15} color={theme.primary} />
-          <Text style={s.editBtnText}>Editar perfil</Text>
-        </TouchableOpacity>
+        <View style={s.profileActions}>
+          <TouchableOpacity style={s.editBtn} onPress={() => navigation.navigate('Settings')}>
+            <Ionicons name="pencil-outline" size={15} color={theme.primary} />
+            <Text style={s.editBtnText}>Editar perfil</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.shareBtn} onPress={handleShare}>
+            <Ionicons name="share-social-outline" size={15} color={theme.textSecondary} />
+          </TouchableOpacity>
+          <TouchableOpacity style={s.shareBtn} onPress={() => navigation.navigate('Settings')}>
+            <Ionicons name="settings-outline" size={15} color={theme.textSecondary} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Quick actions */}
+      <View style={s.quickActions}>
+        {[
+          { icon: 'play-circle', label: 'Grabar', color: theme.primary, onPress: () => navigation.navigate('Track') },
+          { icon: 'barbell-outline', label: 'Entrenar', color: theme.accent, onPress: () => navigation.navigate('WorkoutBuilder') },
+          { icon: 'map-outline', label: 'Rutas', color: theme.secondary, onPress: () => navigation.navigate('RouteMap') },
+          { icon: 'time-outline', label: 'Historial', color: theme.textSecondary, onPress: () => navigation.navigate('History') },
+        ].map((action) => (
+          <TouchableOpacity key={action.label} style={s.quickItem} onPress={action.onPress} activeOpacity={0.8}>
+            <View style={[s.quickIcon, { backgroundColor: action.color + '18' }]}>
+              <Ionicons name={action.icon} size={19} color={action.color} />
+            </View>
+            <Text style={s.quickLabel}>{action.label}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       {/* Clubs */}
@@ -246,39 +383,34 @@ export default function ProfileScreen({ setUserToken }) {
           { label: 'Actividades',  value: String(totalActivities),        icon: 'flash' },
           { label: 'Distancia',    value: formatDistance(totalDistance),   icon: 'map' },
           { label: 'Tiempo total', value: formatDuration(totalDuration),   icon: 'time' },
+          { label: 'Calorías',     value: totalCalories ? `${Math.round(totalCalories)}` : '—', icon: 'flame' },
           { label: 'Deporte fav',  value: Object.entries(byType).sort((a, b) => b[1] - a[1])[0]?.[0] || '—', icon: 'trophy' },
+          { label: 'Racha',        value: streak?.currentStreak ? `${streak.currentStreak} d` : '—', icon: 'flame-outline' },
         ].map((item) => (
           <View key={item.label} style={s.statCard}>
             <Ionicons name={item.icon} size={18} color={theme.primary} style={{ marginBottom: 6 }} />
-            <Text style={s.statValue}>{item.value}</Text>
+            <Text style={s.statValue} numberOfLines={1}>{item.value}</Text>
             <Text style={s.statLabel}>{item.label}</Text>
           </View>
         ))}
       </View>
 
-      {/* By type breakdown */}
-      {Object.keys(byType).length > 0 && (
-        <View style={s.section}>
-          <Text style={s.sectionTitle}>Por actividad</Text>
-          {Object.entries(byType)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 5)
-            .map(([type, count]) => {
-              const color = ACTIVITY_COLORS[type] || theme.primary;
-              const pct   = totalActivities > 0 ? (count / totalActivities) * 100 : 0;
-              return (
-                <View key={type} style={s.typeRow}>
-                  <View style={[s.typeDot, { backgroundColor: color }]} />
-                  <Text style={s.typeName}>{type}</Text>
-                  <View style={s.typeBar}>
-                    <View style={[s.typeBarFill, { width: `${pct}%`, backgroundColor: color }]} />
-                  </View>
-                  <Text style={s.typeCount}>{count}</Text>
-                </View>
-              );
-            })}
-        </View>
-      )}
+      <WeeklyCard week={week} theme={theme} />
+      <StreakCard streak={streak} theme={theme} />
+      <FormCard form={form} theme={theme} />
+      <RecordsRow records={records} theme={theme} onPress={() => navigation.navigate('Achievements')} />
+      <TrophyRow achievements={achievements} theme={theme} onPress={() => navigation.navigate('Achievements')} />
+      <GoalsList goals={goals} theme={theme} onPress={() => navigation.navigate('Goals')} />
+      <SportSplit byType={byType} totalActivities={totalActivities} theme={theme} />
+      <RecentActivities
+        activities={activities.slice(0, 3)}
+        theme={theme}
+        onPress={(activity) => (
+          activity?.id
+            ? navigation.navigate('ActivityDetail', { activity })
+            : navigation.navigate('History')
+        )}
+      />
 
       {/* Menu */}
       <View style={s.section}>
@@ -310,6 +442,7 @@ export default function ProfileScreen({ setUserToken }) {
 const makeStyles = (theme) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
 
+  cover: { position: 'absolute', top: 0, left: 0, right: 0 },
   header: { alignItems: 'center', paddingHorizontal: 20, paddingBottom: 24 },
   avatarWrap: { position: 'relative', marginBottom: 14 },
   avatar: {
@@ -363,6 +496,18 @@ const makeStyles = (theme) => StyleSheet.create({
     borderColor: theme.primary, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 18,
   },
   editBtnText: { color: theme.primary, fontWeight: '700', fontSize: 13 },
+  profileActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  shareBtn: {
+    width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderColor: theme.surfaceBorder, backgroundColor: theme.surface,
+  },
+  quickActions: {
+    flexDirection: 'row', justifyContent: 'space-between', gap: 10,
+    paddingHorizontal: 20, marginTop: 4, marginBottom: 4,
+  },
+  quickItem: { flex: 1, alignItems: 'center', gap: 6 },
+  quickIcon: { width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  quickLabel: { fontSize: 11, fontWeight: '700', color: theme.textSecondary },
 
   statsGrid: {
     flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 20, gap: 12, marginBottom: 8,
@@ -376,13 +521,6 @@ const makeStyles = (theme) => StyleSheet.create({
 
   section:      { marginHorizontal: 20, marginTop: 20 },
   sectionTitle: { fontSize: 17, fontWeight: '800', color: theme.textPrimary, marginBottom: 12 },
-
-  typeRow:    { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
-  typeDot:    { width: 10, height: 10, borderRadius: 5 },
-  typeName:   { width: 80, fontSize: 13, fontWeight: '600', color: theme.textPrimary },
-  typeBar:    { flex: 1, height: 6, backgroundColor: theme.surfaceElevated, borderRadius: 3, overflow: 'hidden' },
-  typeBarFill:{ height: '100%', borderRadius: 3 },
-  typeCount:  { fontSize: 13, fontWeight: '700', color: theme.textSecondary, width: 24, textAlign: 'right' },
 
   menuItem: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: theme.surface,

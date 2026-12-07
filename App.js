@@ -50,6 +50,7 @@ import WorkoutImportScreen  from './src/screens/WorkoutImportScreen';
 import MyWhooshScreen       from './src/screens/MyWhooshScreen';
 import GuidedClassScreen    from './src/screens/GuidedClassScreen';
 import GuidedVideoScreen    from './src/screens/GuidedVideoScreen';
+import LiveActivityScreen   from './src/screens/LiveActivityScreen';
 
 const Tab   = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -198,6 +199,11 @@ export default function App() {
                 <Stack.Screen name="MyWhoosh"        component={MyWhooshScreen} />
                 <Stack.Screen name="GuidedClass"     component={GuidedClassScreen} />
                 <Stack.Screen name="GuidedVideo"     component={GuidedVideoScreen} />
+                <Stack.Screen
+                  name="LiveActivity"
+                  component={LiveActivityScreen}
+                  options={{ animation: 'slide_from_bottom' }}
+                />
               </>
             )}
           </Stack.Navigator>

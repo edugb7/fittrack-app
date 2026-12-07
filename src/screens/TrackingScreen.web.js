@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Map from '../components/Map';
 import YouTubeWorkoutModal from '../music/YouTubeWorkoutModal';
+import { videosForSport } from '../music/videoCatalog';
 import HealthMetricsPanel from '../components/HealthMetricsPanel';
 import { useTrackingController } from './TrackingScreen.controller';
 import { useThemeStore } from '../store/useThemeStore';
@@ -49,6 +50,7 @@ export default function TrackingScreen() {
   } = useTrackingController(selected);
 
   const [showVideo, setShowVideo] = useState(false);
+  const [selectedVideo, setSelectedVideo] = useState(null);
 
   // Keep the controller and the chip row in sync with the picked sport.
   useEffect(() => {
@@ -268,7 +270,12 @@ export default function TrackingScreen() {
         {isIdle ? (
           <TouchableOpacity
             style={[s.btn, { backgroundColor: activeMeta.color }]}
-            onPress={start}
+            onPress={() => navigation.navigate('LiveActivity', {
+              backendType: activeSport,
+              activityName: activeMeta.name,
+              plan,
+              video: selectedVideo,
+            })}
           >
             <Ionicons name="play" size={22} color="#fff" />
             <Text style={s.btnText}>Empezar {activeMeta.name}</Text>
@@ -316,7 +323,12 @@ export default function TrackingScreen() {
         )}
       </View>
 
-      <YouTubeWorkoutModal visible={showVideo} onClose={() => setShowVideo(false)} />
+      <YouTubeWorkoutModal
+        visible={showVideo}
+        onClose={() => setShowVideo(false)}
+        videos={videosForSport(activeSport)}
+        onSelect={setSelectedVideo}
+      />
     </View>
   );
 }

@@ -18,26 +18,28 @@ import { useThemeStore }      from '../store/useThemeStore';
 import { createWorkout, importWorkout, getMyWorkouts, deleteWorkout,
   getWorkoutTemplates, cloneWorkoutTemplate }
   from '../services/dataService';
-import { getCrossfitBenchmarks, getGeneratorEquipment, generateWorkout,
+import { getCrossfitBenchmarks, getGeneratorEquipment, getGeneratorMuscles, generateWorkout,
   generateAndSaveWorkout }
   from '../services/extraService';
 import { ACTIVITIES_LIST }    from '../theme/colors';
 import { Alert } from '../utils/alert';
 
 const WOD_TYPES = [
-  { key: 'FOR_TIME', label: 'For Time', icon: 'stopwatch-outline' },
-  { key: 'AMRAP',    label: 'AMRAP',    icon: 'repeat-outline' },
-  { key: 'EMOM',     label: 'EMOM',     icon: 'timer-outline' },
-  { key: 'TABATA',   label: 'Tabata',   icon: 'flash-outline' },
-  { key: 'STRENGTH', label: 'Fuerza',   icon: 'barbell-outline' },
+  { key: 'FOR_TIME',     label: 'For Time',   icon: 'stopwatch-outline' },
+  { key: 'AMRAP',        label: 'AMRAP',      icon: 'repeat-outline' },
+  { key: 'EMOM',         label: 'EMOM',       icon: 'timer-outline' },
+  { key: 'TABATA',       label: 'Tabata',     icon: 'flash-outline' },
+  { key: 'STRENGTH',     label: 'Fuerza',     icon: 'barbell-outline' },
+  { key: 'HYPERTROPHY',  label: 'Hipertrofia', icon: 'fitness-outline' },
 ];
 
 const WOD_HINT = {
-  FOR_TIME: 'Completa el trabajo lo más rápido posible. Se puntúa por tiempo.',
-  AMRAP:    'Tantas rondas como puedas en el tiempo dado. Se puntúa por rondas + reps.',
-  EMOM:     'Cada minuto en el minuto: una serie al inicio de cada minuto.',
-  TABATA:   '20 s de trabajo / 10 s de descanso, 8 intervalos por bloque.',
-  STRENGTH: 'Series y repeticiones con carga progresiva, sin reloj.',
+  FOR_TIME:    'Completa el trabajo lo más rápido posible. Se puntúa por tiempo.',
+  AMRAP:       'Tantas rondas como puedas en el tiempo dado. Se puntúa por rondas + reps.',
+  EMOM:        'Cada minuto en el minuto: una serie al inicio de cada minuto.',
+  TABATA:      '20 s de trabajo / 10 s de descanso, 8 intervalos por bloque.',
+  STRENGTH:    'Series y repeticiones con carga progresiva, sin reloj.',
+  HYPERTROPHY: 'Series de 8-15 reps con máquinas o pesos, descansos cortos y foco en un músculo.',
 };
 
 const EXERCISE_LIBRARY = [
@@ -55,6 +57,20 @@ const EXERCISE_LIBRARY = [
   { name: 'Box jumps',         muscle: 'Piernas',   icon: 'arrow-up-outline' },
   { name: 'Kettlebell swing',  muscle: 'Full body', icon: 'barbell-outline' },
   { name: 'Pull-ups',          muscle: 'Espalda',   icon: 'arrow-up-circle-outline' },
+  // Gimnasio: máquinas y poleas
+  { name: 'Press pecho máquina',   muscle: 'Pecho',   icon: 'barbell-outline' },
+  { name: 'Pec deck',              muscle: 'Pecho',   icon: 'fitness-outline' },
+  { name: 'Jalón al pecho',        muscle: 'Espalda', icon: 'arrow-down-circle-outline' },
+  { name: 'Remo en máquina',       muscle: 'Espalda', icon: 'barbell-outline' },
+  { name: 'Remo en polea baja',    muscle: 'Espalda', icon: 'git-branch-outline' },
+  { name: 'Press hombro máquina',  muscle: 'Hombros', icon: 'barbell-outline' },
+  { name: 'Face pull en polea',    muscle: 'Hombros', icon: 'git-branch-outline' },
+  { name: 'Prensa de piernas',     muscle: 'Piernas', icon: 'body-outline' },
+  { name: 'Extensión cuádriceps',  muscle: 'Piernas', icon: 'body-outline' },
+  { name: 'Curl femoral',          muscle: 'Piernas', icon: 'body-outline' },
+  { name: 'Hip thrust',            muscle: 'Glúteos', icon: 'body-outline' },
+  { name: 'Curl bíceps polea',     muscle: 'Brazos',  icon: 'barbell-outline' },
+  { name: 'Extensión tríceps polea', muscle: 'Brazos', icon: 'barbell-outline' },
 ];
 
 const DIFFICULTIES = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'];
@@ -92,13 +108,25 @@ const MULTISPORT_TYPES = ['TRIATHLON', 'DUATHLON', 'AQUATHLON', 'MULTISPORT'];
 const SEGMENT_SPORTS = ['SWIMMING', 'CYCLING', 'RUNNING', 'WALKING', 'HIKING', 'MULTISPORT'];
 
 const GENERATOR_FORMATS = [
-  { key: 'AMRAP',     label: 'AMRAP',    icon: 'repeat-outline',   hint: 'Tantas rondas como puedas' },
-  { key: 'EMOM',      label: 'EMOM',     icon: 'timer-outline',    hint: 'Cada minuto en el minuto' },
-  { key: 'FOR_TIME',  label: 'For Time', icon: 'stopwatch-outline', hint: 'Lo más rápido posible' },
-  { key: 'TABATA',    label: 'Tabata',   icon: 'flash-outline',    hint: '20 s / 10 s × 8' },
-  { key: 'STRENGTH',  label: 'Fuerza',   icon: 'barbell-outline',  hint: 'Series y repeticiones' },
-  { key: 'INTERVALS', label: 'Intervalos', icon: 'pulse-outline',  hint: 'Bloques de cardio' },
-  { key: 'FLOW',      label: 'Flow',     icon: 'body-outline',     hint: 'Yoga / Pilates' },
+  { key: 'AMRAP',       label: 'AMRAP',     icon: 'repeat-outline',   hint: 'Tantas rondas como puedas' },
+  { key: 'EMOM',        label: 'EMOM',      icon: 'timer-outline',    hint: 'Cada minuto en el minuto' },
+  { key: 'FOR_TIME',    label: 'For Time',  icon: 'stopwatch-outline', hint: 'Lo más rápido posible' },
+  { key: 'TABATA',      label: 'Tabata',    icon: 'flash-outline',    hint: '20 s / 10 s × 8' },
+  { key: 'STRENGTH',    label: 'Fuerza',    icon: 'barbell-outline',  hint: 'Series y repeticiones' },
+  { key: 'HYPERTROPHY', label: 'Gimnasio',  icon: 'fitness-outline',  hint: 'Hipertrofia con máquinas' },
+  { key: 'INTERVALS',   label: 'Intervalos', icon: 'pulse-outline',   hint: 'Bloques de cardio' },
+  { key: 'FLOW',        label: 'Flow',      icon: 'body-outline',     hint: 'Yoga / Pilates' },
+];
+
+const MUSCLE_TARGETS = [
+  { key: 'FULL_BODY', label: 'Todo el cuerpo', icon: 'body-outline' },
+  { key: 'BACK',      label: 'Espalda',        icon: 'arrow-up-circle-outline' },
+  { key: 'CHEST',     label: 'Pecho',          icon: 'fitness-outline' },
+  { key: 'LEGS',      label: 'Piernas',        icon: 'walk-outline' },
+  { key: 'GLUTES',    label: 'Glúteos',        icon: 'body-outline' },
+  { key: 'SHOULDERS', label: 'Hombros',        icon: 'barbell-outline' },
+  { key: 'ARMS',      label: 'Brazos',         icon: 'barbell-outline' },
+  { key: 'CORE',      label: 'Core',           icon: 'medal-outline' },
 ];
 
 const GENERATOR_DURATIONS = [10, 15, 20, 30, 45];
@@ -185,8 +213,10 @@ export default function WorkoutBuilderScreen() {
 
   // AI generator state
   const [equipmentOptions, setEquipmentOptions] = useState([]);
+  const [muscleOptions,  setMuscleOptions]  = useState(MUSCLE_TARGETS);
   const [genEquipment,   setGenEquipment]   = useState([]);
   const [genFormat,      setGenFormat]      = useState('AMRAP');
+  const [genTargetMuscle, setGenTargetMuscle] = useState('FULL_BODY');
   const [genMinutes,     setGenMinutes]     = useState(20);
   const [genGoal,        setGenGoal]        = useState('');
   const [generating,     setGenerating]     = useState(false);
@@ -199,6 +229,12 @@ export default function WorkoutBuilderScreen() {
     getGeneratorEquipment()
       .then((data) => setEquipmentOptions(Array.isArray(data) ? data : []))
       .catch(() => setEquipmentOptions([]));
+  }, []);
+
+  useEffect(() => {
+    getGeneratorMuscles()
+      .then((data) => setMuscleOptions(Array.isArray(data) && data.length ? data : MUSCLE_TARGETS))
+      .catch(() => setMuscleOptions(MUSCLE_TARGETS));
   }, []);
 
   useEffect(() => {
@@ -314,6 +350,7 @@ export default function WorkoutBuilderScreen() {
         format: genFormat,
         durationMinutes: genMinutes,
         difficulty,
+        targetMuscle: genTargetMuscle,
         goal: genGoal.trim() || null,
       });
       setGenerated(data);
@@ -334,6 +371,7 @@ export default function WorkoutBuilderScreen() {
     setRepScheme(g.repScheme || '');
     setCoachNotes(g.coachNotes || '');
     setEquipment(g.equipment || '');
+    if (g.targetMuscle) setGenTargetMuscle(g.targetMuscle);
     setExercises((g.exercises || []).map((e, i) => ({
       name: e.name,
       muscle: e.muscleGroup || 'Full body',
@@ -359,6 +397,7 @@ export default function WorkoutBuilderScreen() {
         format: genFormat,
         durationMinutes: genMinutes,
         difficulty,
+        targetMuscle: genTargetMuscle,
         goal: genGoal.trim() || null,
       });
       Alert.alert('✅ Guardado', `"${g.name}" añadido a tus entrenamientos`);
@@ -1056,7 +1095,7 @@ export default function WorkoutBuilderScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={s.aiHeroTitle}>Genera tu entrenamiento con IA</Text>
                 <Text style={s.aiHeroText}>
-                  Dime qué material tienes y el formato que quieres y creo la sesión por ti.
+                  Dime qué quieres entrenar hoy, qué material tienes y el formato, y creo la sesión por ti.
                 </Text>
               </View>
             </View>
@@ -1077,6 +1116,29 @@ export default function WorkoutBuilderScreen() {
                 </TouchableOpacity>
               ))}
             </ScrollView>
+
+            {/* Grupo muscular objetivo */}
+            <Text style={s.fieldLabel}>¿Qué quieres entrenar hoy?</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll}
+              contentContainerStyle={s.hScrollContent}>
+              {muscleOptions.map((m) => {
+                const active = genTargetMuscle === m.key;
+                return (
+                  <TouchableOpacity key={`gen-muscle-${m.key}`}
+                    style={[s.chip, active && { backgroundColor: theme.primary }]}
+                    onPress={() => setGenTargetMuscle(m.key)}>
+                    <Ionicons name={m.icon || 'body-outline'} size={14}
+                      color={active ? '#fff' : theme.textSecondary} />
+                    <Text style={[s.chipText, active && { color: '#fff' }]}>{m.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+            <Text style={s.muscleHint}>
+              {genTargetMuscle === 'FULL_BODY'
+                ? 'La IA repartirá el trabajo por todo el cuerpo.'
+                : `La IA creará una sesión centrada en ${(muscleOptions.find((m) => m.key === genTargetMuscle)?.label || '').toLowerCase()}.`}
+            </Text>
 
             {/* Material */}
             <View style={s.labelRow}>
@@ -1586,6 +1648,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     borderWidth: 1, borderColor: theme.surfaceBorder,
   },
   chipText:   { fontSize: 12, fontWeight: '600', color: theme.textPrimary },
+  muscleHint: { fontSize: 11, color: theme.textMuted, marginTop: 6, marginBottom: 2 },
   diffRow:    { flexDirection: 'row', gap: 10 },
   diffChip:   { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 12, borderWidth: 1.5, borderColor: theme.surfaceBorder },
   diffText:   { fontSize: 12, fontWeight: '700', color: theme.textSecondary },

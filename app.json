@@ -11,6 +11,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "newArchEnabled": false,
     "ios": {
       "bundleIdentifier": "com.edugb7.fittrack",
       "supportsTablet": true,
@@ -19,7 +20,8 @@
         "NSHealthShareUsageDescription": "Necesitamos acceder a tus datos de Salud para registrar actividades",
         "NSHealthUpdateUsageDescription": "Necesitamos actualizar tus datos de Salud para registrar actividades",
         "NSPhotoLibraryUsageDescription": "Necesitamos acceso a tus fotos para adjuntarlas a las actividades",
-        "NSCameraUsageDescription": "Necesitamos acceso a la cámara para hacer fotos de tus actividades"
+        "NSCameraUsageDescription": "Necesitamos acceso a la cámara para hacer fotos de tus actividades",
+        "ITSAppUsesNonExemptEncryption": false
       },
       "buildNumber": "1"
     },

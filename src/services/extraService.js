@@ -114,6 +114,8 @@ export const importWorkoutWithAi = (payload) =>
 // AI workout generator (equipment + format based)
 export const getGeneratorEquipment = () =>
   api.get('/ai/equipment').then((r) => r.data);
+export const getGeneratorMuscles = () =>
+  api.get('/ai/muscles').then((r) => r.data);
 export const generateWorkout = (payload) =>
   api.post('/ai/generate-workout', payload).then((r) => r.data);
 export const generateAndSaveWorkout = (payload) =>

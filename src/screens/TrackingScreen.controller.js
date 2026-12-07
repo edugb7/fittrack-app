@@ -41,6 +41,8 @@ export function useTrackingController(selected) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [savedActivity, setSavedActivity] = useState(null);
+  // Frozen metrics of the last finished session: reset() clears the live ones.
+  const [summary, setSummary] = useState(null);
 
   // Multi-sport session: the active sport can change while recording.
   const [activeSport, setActiveSport] = useState(selected?.backendType || 'RUNNING');
@@ -149,6 +151,7 @@ export function useTrackingController(selected) {
   const start = useCallback(async () => {
     setError(null);
     setSavedActivity(null);
+    setSummary(null);
     distanceRef.current = 0;
     durationRef.current = 0;
     gpsPointsRef.current = [];
@@ -296,6 +299,15 @@ export function useTrackingController(selected) {
     const startISO = (startTimeRef.current || new Date()).toISOString();
     const coords = routeCoordsRef.current;
 
+    const elevationGain = gpsPointsRef.current.reduce((acc, p, i, arr) => {
+      if (i === 0) return 0;
+      const prevAlt = arr[i - 1]?.altitude;
+      const alt = p?.altitude;
+      if (typeof alt !== 'number' || typeof prevAlt !== 'number') return acc;
+      const delta = alt - prevAlt;
+      return delta > 0.5 ? acc + delta : acc;
+    }, 0);
+
     const met = MET[activeSportRef.current] ?? 6;
     const calories = Math.round(
       ((met * 3.5 * BODY_WEIGHT_KG) / 200) * (durationRef.current / 60),
@@ -328,6 +340,20 @@ export function useTrackingController(selected) {
       endLongitude: coords[coords.length - 1]?.longitude,
     };
 
+    const snapshot = {
+      activityType: mainType,
+      title: payload.title,
+      distance: payload.distance,
+      duration: payload.duration,
+      avgSpeed: payload.avgSpeed,
+      avgHeartRate: payload.avgHeartRate,
+      calories: payload.calories,
+      elevationGain: Math.round(elevationGain),
+      cadence: payload.cadence,
+      steps: payload.stepCount,
+      segments: recordedSegments,
+    };
+
     try {
       const saved = await createActivity(payload);
       addActivity(saved);
@@ -344,6 +370,7 @@ export function useTrackingController(selected) {
       return null;
     } finally {
       setSaving(false);
+      setSummary(snapshot);
       reset();
     }
   }, [addActivity, closeSegment, reset, selected, trackers]);
@@ -411,6 +438,7 @@ export function useTrackingController(selected) {
     saving,
     error,
     savedActivity,
+    summary,
     start,
     pause,
     resume,

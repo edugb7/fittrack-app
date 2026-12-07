@@ -5,9 +5,12 @@
  * browser. On native it is a silent no-op (the visual alerts still fire).
  */
 
+import { Platform } from 'react-native';
+
 let context = null;
 
-const isWeb = () => typeof window !== 'undefined';
+// React Native also exposes `window`, so check the platform explicitly.
+const isWeb = () => Platform.OS === 'web' && typeof window !== 'undefined';
 
 /** Must be called from a user gesture (play button) to unlock audio. */
 export function ensureAudio() {

@@ -7,6 +7,9 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://finished-folks-experiences-when.trycloudflare.com"
+      },
       "ios": {
         "simulator": false,
         "resourceClass": "m-medium"
@@ -15,6 +18,9 @@
     "preview": {
       "distribution": "internal",
       "channel": "preview",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://finished-folks-experiences-when.trycloudflare.com"
+      },
       "ios": {
         "simulator": false,
         "resourceClass": "m-medium"
@@ -22,6 +28,9 @@
     },
     "production": {
       "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://finished-folks-experiences-when.trycloudflare.com"
+      },
       "ios": {
         "resourceClass": "m-medium"
       }
