@@ -15,6 +15,7 @@ import { useThemeStore } from '../store/useThemeStore';
 import { getPlans, createPlan, togglePlanSession, deletePlan } from '../services/extraService';
 import { ACTIVITIES_LIST } from '../theme/colors';
 import { Alert } from '../utils/alert';
+import PlanSessionSteps from '../components/PlanSessionSteps';
 
 export default function TrainingPlanScreen() {
   const theme = useThemeStore((s) => s.theme);
@@ -26,6 +27,7 @@ export default function TrainingPlanScreen() {
   const [weeks, setWeeks] = useState('4');
   const [activityType, setActivityType] = useState('RUNNING');
   const [loading, setLoading] = useState(true);
+  const [stepsSession, setStepsSession] = useState(null);
   const s = makeStyles(theme);
 
   const load = useCallback(() => {
@@ -145,11 +147,24 @@ export default function TrainingPlanScreen() {
                 <Text style={[s.sessionText, session.completed && { textDecorationLine: 'line-through', color: theme.textMuted }]}>
                   {session.sessionDate} · {session.activityType} · {Math.round((session.duration || 0) / 60)} min
                 </Text>
+                <TouchableOpacity
+                  onPress={() => setStepsSession(session)}
+                  hitSlop={10}
+                  style={s.stepsBtn}
+                >
+                  <Ionicons name="list-outline" size={16} color={theme.info} />
+                </TouchableOpacity>
               </TouchableOpacity>
             ))}
           </View>
         ))}
       </ScrollView>
+
+      <PlanSessionSteps
+        visible={!!stepsSession}
+        session={stepsSession}
+        onClose={() => setStepsSession(null)}
+      />
     </View>
   );
 }
@@ -183,5 +198,6 @@ const makeStyles = (theme) => StyleSheet.create({
   progressTrack: { height: 8, borderRadius: 99, backgroundColor: theme.surfaceElevated, overflow: 'hidden', marginBottom: 12 },
   progressFill: { height: '100%', borderRadius: 99 },
   session: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
-  sessionText: { fontSize: 13, color: theme.textPrimary },
+  sessionText: { flex: 1, fontSize: 13, color: theme.textPrimary },
+  stepsBtn: { padding: 4 },
 });
