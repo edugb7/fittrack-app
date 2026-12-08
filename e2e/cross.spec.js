@@ -147,7 +147,8 @@ test.describe('cross section', () => {
     await page.getByText('Generar WOD').click();
 
     await expect(page.getByText('Tabata 2 bloques')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('Burpees')).toBeVisible();
+    // The movement appears both in the scheme line and as its own row.
+    await expect(page.getByText('Burpees', { exact: true })).toBeVisible();
     await expect(page.getByText('8×').first()).toBeVisible();
   });
 
@@ -254,6 +255,85 @@ test.describe('cross section', () => {
     await expect(page.getByText('Espalda + bíceps').last()).toBeVisible({ timeout: 15_000 });
     expect(payload?.targetMuscles).toEqual(['BACK', 'BICEPS']);
     expect(payload?.equipment).toEqual(['DUMBBELLS']);
+  });
+
+  test('splits add up instead of replacing each other', async ({ page }) => {
+    await openCross(page);
+
+    let payload = null;
+    await page.route(`${API}/**`, async (route) => {
+      if (route.request().url().includes('/ai/generate-workout')) {
+        payload = route.request().postDataJSON();
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ name: 'WOD', exercises: [], warnings: [] }),
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+
+    // Two different focuses, both must survive into the request.
+    await page.getByText('Espalda + bíceps').click();
+    await page.getByText('Hombros + core').click();
+    await page.getByText('Generar WOD').click();
+
+    await expect.poll(() => payload?.targetMuscles ?? []).toEqual(
+      expect.arrayContaining(['BACK', 'BICEPS', 'SHOULDERS', 'CORE']),
+    );
+  });
+
+  test('muscles can be selected and cleared all at once', async ({ page }) => {
+    await openCross(page);
+
+    await page.getByText('Todos', { exact: true }).first().click();
+    // Every muscle of the catalog is now on, so the hint lists the focus.
+    await expect(page.getByText(/Sesión de .*espalda/)).toBeVisible();
+
+    await page.getByText('Ninguno', { exact: true }).click();
+    await expect(page.getByText('Sin enfoque: el coach reparte el trabajo por todo el cuerpo.')).toBeVisible();
+  });
+
+  test('the result shows the programmed scheme and the coach briefing', async ({ page }) => {
+    await openCross(page);
+
+    await page.route(`${API}/**`, async (route) => {
+      if (route.request().url().includes('/ai/generate-workout')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            name: 'Escalera 20\'',
+            description: 'WOD de CrossFit',
+            activityType: 'CROSSFIT',
+            difficulty: 'INTERMEDIATE',
+            targetMuscle: 'FULL_BODY',
+            estimatedDuration: 1200,
+            wodType: 'LADDER',
+            rounds: null,
+            timeCapSeconds: 1200,
+            repScheme: '21-15-9 por movimiento',
+            coachNotes: 'Ritmo conservador las primeras rondas.',
+            equipment: 'Barra',
+            usedEquipment: ['BARBELL'],
+            warnings: ['Para entrenar bíceps te falta material: Mancuernas.'],
+            exercises: [
+              { name: 'Thruster', sets: 1, reps: 21, orderIndex: 0, cue: 'Mancuernas más ligeras' },
+            ],
+          }),
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+
+    await page.getByText('Generar WOD').click();
+
+    await expect(page.getByText("Escalera 20'")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('21-15-9 por movimiento')).toBeVisible();
+    await expect(page.getByText('Briefing del coach')).toBeVisible();
+    await expect(page.getByText('Ritmo conservador las primeras rondas.')).toBeVisible();
+    await expect(page.getByText('Escalado: Mancuernas más ligeras')).toBeVisible();
+    await expect(page.getByText(/te falta material/)).toBeVisible();
   });
 
   test('starting a generated WOD opens the builder with its exercises loaded', async ({ page }) => {

@@ -59,6 +59,17 @@ const FOCUS_FALLBACK = [
 /** Equipment groups, so the list stays readable in a small screen. */
 const GEAR_GROUPS = [
   {
+    key: 'all',
+    label: 'Todo',
+    keys: [
+      'DUMBBELLS', 'BARBELL', 'KETTLEBELL', 'MED_BALL', 'SANDBAG', 'PLATE',
+      'MACHINE', 'CABLE_MACHINE', 'SMITH_MACHINE', 'BENCH',
+      'PULLUP_BAR', 'RINGS', 'BOX', 'WALL', 'MAT',
+      'JUMP_ROPE', 'ROWER', 'BIKE_ERG', 'SKI_ERG',
+      'BANDS',
+    ],
+  },
+  {
     key: 'free',
     label: 'Peso libre',
     keys: ['DUMBBELLS', 'BARBELL', 'KETTLEBELL', 'MED_BALL', 'SANDBAG', 'PLATE'],
@@ -76,7 +87,7 @@ const GEAR_GROUPS = [
   {
     key: 'cardio',
     label: 'Cardio',
-    keys: ['JUMP_ROPE', 'ROWER', 'BIKE_ERG'],
+    keys: ['JUMP_ROPE', 'ROWER', 'BIKE_ERG', 'SKI_ERG'],
   },
   {
     key: 'bands',
@@ -111,7 +122,7 @@ export default function CrossScreen() {
   const [equipment, setEquipment] = useState([]);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
   const [muscleOptions, setMuscleOptions] = useState(FOCUS_FALLBACK);
-  const [gearGroup, setGearGroup] = useState('machines');
+  const [gearGroup, setGearGroup] = useState('all');
   const [minutes, setMinutes] = useState(20);
   const [level, setLevel] = useState('INTERMEDIATE');
   const [generating, setGenerating] = useState(false);
@@ -159,13 +170,25 @@ export default function CrossScreen() {
       : [...prev, key]));
   };
 
-  const applySplit = (split) => {
-    setFocus(split.muscles);
+  /**
+   * A split is a shortcut, not a replacement: tapping it adds its muscles to
+   * whatever the athlete already picked, so "Pecho + tríceps" and "Core" can
+   * be combined into one session.
+   */
+  const toggleSplit = (split) => {
+    const allIncluded = split.muscles.every((key) => focus.includes(key));
+    setFocus((prev) => {
+      const base = prev.filter((k) => k !== 'FULL_BODY');
+      if (allIncluded) {
+        const next = base.filter((k) => !split.muscles.includes(k));
+        return next.length ? next : ['FULL_BODY'];
+      }
+      return [...new Set([...base, ...split.muscles])];
+    });
   };
 
   const activeSplit = SPLITS.find(
-    (split) => split.muscles.length === focus.length
-      && split.muscles.every((key) => focus.includes(key)),
+    (split) => split.muscles.every((key) => focus.includes(key)),
   )?.key;
 
   const gearOptions = equipmentOptions.filter((option) => option.key !== 'BODYWEIGHT');
@@ -200,6 +223,9 @@ export default function CrossScreen() {
         targetMuscles: focus.length ? focus : ['FULL_BODY'],
         targetMuscle: focus.join(',') || 'FULL_BODY',
         equipment,
+        // A fresh seed guarantees "Otra" builds a different session (structure,
+        // scheme and movements), not the same WOD with swapped names.
+        seed: Date.now(),
       });
       setWod(data);
     } catch (e) {
@@ -466,15 +492,30 @@ export default function CrossScreen() {
                 <TouchableOpacity
                   key={split.key}
                   style={[s.chip, active && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
-                  onPress={() => applySplit(split)}
+                  onPress={() => toggleSplit(split)}
                 >
                   <Text style={[s.chipText, active && { color: ACCENT }]}>{split.label}</Text>
                 </TouchableOpacity>
               );
             })}
           </View>
+          <Text style={s.hint}>
+            Los enfoques se suman: puedes combinar varios y añadir músculos sueltos abajo.
+          </Text>
 
-          <Text style={s.label}>Músculos</Text>
+          <View style={s.labelRow}>
+            <Text style={[s.label, { marginTop: 0 }]}>Músculos</Text>
+            <View style={s.labelActions}>
+              <TouchableOpacity onPress={() => setFocus([])}>
+                <Text style={s.labelAction}>Ninguno</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setFocus(muscleOptions.map((m) => m.key).filter((k) => k !== 'FULL_BODY'))}
+              >
+                <Text style={s.labelAction}>Todos</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
           <View style={s.chips}>
             {muscleOptions.map((muscle) => {
               const active = muscle.key === 'FULL_BODY'
@@ -497,12 +538,26 @@ export default function CrossScreen() {
             })}
           </View>
           <Text style={s.hint}>
-            {focus.includes('FULL_BODY') || focus.length === 0
-              ? 'Todo el cuerpo: el coach reparte el trabajo entre varios grupos.'
-              : `Sesión de ${focus.map((key) => (muscleOptions.find((m) => m.key === key)?.label || key).toLowerCase()).join(' + ')}.`}
+            {focus.length === 0
+              ? 'Sin enfoque: el coach reparte el trabajo por todo el cuerpo.'
+              : focus.includes('FULL_BODY')
+                ? 'Todo el cuerpo: el coach reparte el trabajo entre varios grupos.'
+                : `Sesión de ${focus.map((key) => (muscleOptions.find((m) => m.key === key)?.label || key).toLowerCase()).join(' + ')}.`}
           </Text>
 
-          <Text style={s.label}>Material</Text>
+          <View style={s.labelRow}>
+            <Text style={[s.label, { marginTop: 0 }]}>Material</Text>
+            <View style={s.labelActions}>
+              {equipment.length > 0 ? (
+                <TouchableOpacity onPress={() => setEquipment([])}>
+                  <Text style={s.labelAction}>Limpiar</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity onPress={() => setEquipment(gearOptions.map((o) => o.key))}>
+                <Text style={s.labelAction}>Todo</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
             <View style={s.chips}>
               {GEAR_GROUPS.map((group) => {
@@ -544,16 +599,11 @@ export default function CrossScreen() {
             ) : null}
           </View>
           <View style={s.gearFooter}>
-            <Text style={s.hint}>
+            <Text style={[s.hint, { flex: 1 }]}>
               {equipment.length === 0
                 ? 'Sin material: la sesión se construye con peso corporal.'
-                : `${equipment.length} seleccionados`}
+                : `${equipment.length} de ${gearOptions.length} seleccionados · puedes mezclar grupos`}
             </Text>
-            {equipment.length > 0 ? (
-              <TouchableOpacity onPress={() => setEquipment([])}>
-                <Text style={[s.hint, { color: ACCENT, fontWeight: '800' }]}>Limpiar</Text>
-              </TouchableOpacity>
-            ) : null}
           </View>
 
           <View style={s.rowTwo}>
@@ -613,15 +663,36 @@ export default function CrossScreen() {
                 <Text style={s.wodMetaText}>
                   {wod.wodType?.replace('_', ' ')} · {wod.estimatedDuration ? Math.round(wod.estimatedDuration / 60) : 0} min
                 </Text>
+                {wod.repScheme ? (
+                  <Text style={s.wodScheme}>{wod.repScheme}</Text>
+                ) : null}
               </View>
               {(wod.exercises || []).map((ex, i) => (
-                <View key={`${ex.name}-${i}`} style={s.wodRow}>
-                  <Text style={s.wodNum}>{i + 1}</Text>
-                  <Text style={s.wodExName} numberOfLines={1}>{ex.name}</Text>
-                  <Text style={s.wodExMeta}>
-                    {ex.durationSeconds ? `${ex.durationSeconds}s` : `${ex.reps ?? ''} reps`}
-                    {ex.sets > 1 ? ` · ${ex.sets}×` : ''}
-                  </Text>
+                <View key={`${ex.name}-${i}`} style={s.wodRowWrap}>
+                  <View style={s.wodRow}>
+                    <Text style={s.wodNum}>{i + 1}</Text>
+                    <Text style={s.wodExName} numberOfLines={1}>{ex.name}</Text>
+                    <Text style={s.wodExMeta}>
+                      {ex.durationSeconds ? `${ex.durationSeconds}s` : `${ex.reps ?? ''} reps`}
+                      {ex.sets > 1 ? ` · ${ex.sets}×` : ''}
+                    </Text>
+                  </View>
+                  {ex.cue ? <Text style={s.wodCue}>Escalado: {ex.cue}</Text> : null}
+                </View>
+              ))}
+              {wod.coachNotes ? (
+                <View style={s.coachBox}>
+                  <View style={s.coachHead}>
+                    <Ionicons name="clipboard-outline" size={14} color={ACCENT} />
+                    <Text style={s.coachTitle}>Briefing del coach</Text>
+                  </View>
+                  <Text style={s.coachText}>{wod.coachNotes}</Text>
+                </View>
+              ) : null}
+              {(wod.warnings || []).map((warning) => (
+                <View key={warning} style={s.warnBox}>
+                  <Ionicons name="alert-circle-outline" size={13} color={theme.warning || '#F59E0B'} />
+                  <Text style={s.warnText}>{warning}</Text>
                 </View>
               ))}
               <View style={s.wodActions}>
@@ -872,6 +943,12 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     fontSize: 11, fontWeight: '800', color: theme.textSecondary,
     marginTop: 18, marginBottom: 9,
   },
+  labelRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    marginTop: 18, marginBottom: 9,
+  },
+  labelActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  labelAction: { fontSize: 11, fontWeight: '800', color: ACCENT },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
@@ -901,13 +978,17 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   },
   wodName: { fontSize: 16, fontWeight: '900', color: theme.textPrimary },
   wodDesc: { fontSize: 11.5, color: theme.textMuted, marginTop: 3, lineHeight: 16 },
-  wodMeta: { marginTop: 8 },
+  wodMeta: { marginTop: 8, gap: 4 },
   wodMetaText: {
     fontSize: 10, fontWeight: '800', color: ACCENT, textTransform: 'uppercase', letterSpacing: 0.5,
   },
+  wodScheme: { fontSize: 11.5, fontWeight: '700', color: theme.textPrimary },
+  wodRowWrap: { borderBottomWidth: 1, borderBottomColor: theme.surfaceBorder },
   wodRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 9,
-    paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: theme.surfaceBorder,
+    flexDirection: 'row', alignItems: 'center', gap: 9, paddingTop: 7, paddingBottom: 2,
+  },
+  wodCue: {
+    fontSize: 10.5, color: theme.textMuted, marginLeft: 27, paddingBottom: 7, lineHeight: 14,
   },
   wodNum: {
     width: 18, fontSize: 11, fontWeight: '900', color: ACCENT, textAlign: 'center',
@@ -915,6 +996,19 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   wodExName: { flex: 1, fontSize: 13, fontWeight: '700', color: theme.textPrimary },
   wodExMeta: { fontSize: 11.5, color: theme.textSecondary },
   wodActions: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  coachBox: {
+    marginTop: 14, padding: 12, borderRadius: 12, backgroundColor: ACCENT_SOFT,
+  },
+  coachHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+  coachTitle: {
+    fontSize: 10, fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase', color: ACCENT,
+  },
+  coachText: { fontSize: 11.5, color: theme.textPrimary, lineHeight: 17 },
+  warnBox: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginTop: 10,
+    padding: 10, borderRadius: 10, backgroundColor: 'rgba(245,158,11,0.12)',
+  },
+  warnText: { flex: 1, fontSize: 11, color: theme.textSecondary, lineHeight: 15 },
   secondaryBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: theme.surfaceBorder,
