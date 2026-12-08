@@ -16,6 +16,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import Map from '../components/Map';
 import HealthMetricsPanel from '../components/HealthMetricsPanel';
 import YouTubeWorkoutModal from '../music/YouTubeWorkoutModal';
+import { usePlayer } from '../music/PlayerContext';
 import { videosForSport, youtubeThumb } from '../music/videoCatalog';
 import { useThemeStore } from '../store/useThemeStore';
 import { ACTIVITIES_LIST } from '../theme/colors';
@@ -52,6 +53,7 @@ export default function LiveActivityScreen() {
   ), [params.backendType, params.activityName]);
 
   const t = useTrackingController(selected);
+  const { track: currentTrack, playing: musicPlaying, pause: pauseMusic, resume: resumeMusic } = usePlayer();
   const [video, setVideo] = useState(params.video || null);
   const [videoOpen, setVideoOpen] = useState(Boolean(params.video));
   const [showPicker, setShowPicker] = useState(false);
@@ -78,6 +80,7 @@ export default function LiveActivityScreen() {
   const isRunning = t.status === 'running';
   const isPaused = t.status === 'paused';
   const usesSpeed = SPEED_SPORTS.includes(t.activeSport);
+  const isSoundCloud = currentTrack?.source === 'soundcloud';
   const paceLabel = usesSpeed ? 'Velocidad' : 'Ritmo';
   const paceValue = usesSpeed
     ? formatSpeed(t.distance, t.duration)
@@ -264,6 +267,38 @@ export default function LiveActivityScreen() {
               <Text style={[s.videoActionText, { color: theme.textMuted }]}>Ocultar</Text>
             </TouchableOpacity>
           </View>
+        </View>
+      ) : null}
+
+      {/* Now playing: what the user is listening to while the session records */}
+      {currentTrack ? (
+        <View style={[s.nowPlaying, {
+          borderColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '55',
+          backgroundColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '12',
+        }]}>
+          <View style={[s.npBadge, { backgroundColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '25' }]}>
+            <Ionicons
+              name={isSoundCloud ? 'cloud' : 'musical-notes'}
+              size={14}
+              color={isSoundCloud ? '#FF5500' : '#1DB954'}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.npLabel}>
+              {musicPlaying ? 'AHORA SUENA' : 'EN PAUSA'} · {isSoundCloud ? 'SOUNDCLOUD' : 'SPOTIFY'}
+            </Text>
+            <Text style={s.npTitle} numberOfLines={1}>{currentTrack.name}</Text>
+            {currentTrack.artist ? (
+              <Text style={s.npArtist} numberOfLines={1}>{currentTrack.artist}</Text>
+            ) : null}
+          </View>
+          <TouchableOpacity onPress={musicPlaying ? pauseMusic : resumeMusic} hitSlop={8}>
+            <Ionicons
+              name={musicPlaying ? 'pause-circle' : 'play-circle'}
+              size={30}
+              color={isSoundCloud ? '#FF5500' : '#1DB954'}
+            />
+          </TouchableOpacity>
         </View>
       ) : null}
 
@@ -455,6 +490,16 @@ const makeStyles = (theme) => StyleSheet.create({
     marginHorizontal: 14, marginBottom: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12,
   },
   errorText: { flex: 1, fontSize: 11, color: theme.textSecondary },
+
+  nowPlaying: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    marginHorizontal: 14, marginBottom: 10, paddingVertical: 9, paddingHorizontal: 12,
+    borderRadius: 14, borderWidth: 1,
+  },
+  npBadge: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  npLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5, color: theme.textMuted },
+  npTitle: { fontSize: 13, fontWeight: '800', color: theme.textPrimary, marginTop: 1 },
+  npArtist: { fontSize: 11, color: theme.textSecondary },
 
   heroRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 18, marginBottom: 10 },
   heroItem: { flex: 1, alignItems: 'center' },

@@ -16,6 +16,7 @@ import { useNavigation }     from '@react-navigation/native';
 
 import { useThemeStore }    from '../store/useThemeStore';
 import { useActivityStore } from '../store/useActivityStore';
+import { useSportStore }    from '../store/useSportStore';
 import { ACTIVITIES_LIST }  from '../theme/colors';
 import {
   watchPosition, getCurrentLocation, haversineDistance,
@@ -46,11 +47,13 @@ export default function TrackingScreen({ route: navRoute }) {
 
   const initType = navRoute?.params?.activityType;
   const initBackend = navRoute?.params?.backendType;
-  const [selected, setSelected] = useState(
-    ACTIVITIES_LIST.find((a) => a.backendType === initBackend)
-      || ACTIVITIES_LIST.find((a) => a.name === initType)
-      || ACTIVITIES_LIST[0]
-  );
+  // Sport picked on Home: params win, then the shared store (tab press).
+  const storedSport = useSportStore((st) => st.selectedSport);
+  const setStoredSport = useSportStore((st) => st.setSelectedSport);
+  const paramSport = ACTIVITIES_LIST.find((a) => a.backendType === initBackend)
+    || ACTIVITIES_LIST.find((a) => a.name === initType)
+    || null;
+  const [selected, setSelected] = useState(paramSport || storedSport || ACTIVITIES_LIST[0]);
 
   // Multi-sport plan: ordered disciplines chosen before starting.
   const [plan, setPlan] = useState([]);
@@ -76,6 +79,14 @@ export default function TrackingScreen({ route: navRoute }) {
   const [showVideo,   setShowVideo]   = useState(false);
   const [selectedVideo, setSelectedVideo] = useState(null);
 
+  // Arriving from Home (tab press or start button) while idle selects that sport.
+  // The store is the source of truth: route params stay from a previous
+  // navigation and would otherwise resurrect an old sport.
+  useEffect(() => {
+    if (status !== 'idle') return;
+    if (storedSport && storedSport.backendType !== selected.backendType) setSelected(storedSport);
+  }, [storedSport, status]);
+
   // Refs (evitan stale closures)
   const watchRef         = useRef(null);
   const timerRef         = useRef(null);
@@ -98,14 +109,14 @@ export default function TrackingScreen({ route: navRoute }) {
     if (plan.length === 0) return;
     setPlanIndex(0);
     const first = ACTIVITIES_LIST.find((a) => a.backendType === plan[0]);
-    if (first) setSelected(first);
+    if (first) { setSelected(first); setStoredSport(first); }
   };
   const nextDiscipline = () => {
     if (!canNextDiscipline) return;
     const next = planIndex + 1;
     setPlanIndex(next);
     const meta = ACTIVITIES_LIST.find((a) => a.backendType === plan[next]);
-    if (meta) setSelected(meta);
+    if (meta) { setSelected(meta); setStoredSport(meta); }
   };
 
   const hrZone = heartRate > 0 ? Math.min(5, Math.max(1, Math.ceil((heartRate / 190) * 5))) : 0;
@@ -418,7 +429,7 @@ export default function TrackingScreen({ route: navRoute }) {
                 return (
                   <TouchableOpacity key={act.name}
                     style={[s.chip, active && { backgroundColor: act.color }]}
-                    onPress={() => setSelected(act)}>
+                    onPress={() => { setSelected(act); setStoredSport(act); }}>
                     <Ionicons name={act.icon} size={14}
                       color={active ? '#fff' : act.color} />
                     <Text style={[s.chipText, active && { color: '#fff' }]}>
@@ -575,6 +586,25 @@ export default function TrackingScreen({ route: navRoute }) {
           </ScrollView>
         )}
 
+        {(isRunning || isPaused) && currentTrack && (
+          <View style={[s.trackPill, {
+            backgroundColor: (currentTrack.source === 'soundcloud' ? '#FF5500' : theme.spotify) + '18',
+          }]}>
+            <Ionicons
+              name={currentTrack.source === 'soundcloud' ? 'cloud' : 'musical-notes'}
+              size={13}
+              color={currentTrack.source === 'soundcloud' ? '#FF5500' : theme.spotify}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={[s.trackPillLabel, { color: theme.textMuted }]}>
+                {playing ? 'AHORA SUENA' : 'EN PAUSA'}
+              </Text>
+              <Text style={s.trackPillText} numberOfLines={1}>{currentTrack.name}</Text>
+            </View>
+            {playing && <Ionicons name="volume-high" size={13} color={theme.textMuted} />}
+          </View>
+        )}
+
         <View style={s.controls}>
           {status === 'idle' && (
             <TouchableOpacity style={[s.mainBtn, { backgroundColor: color }]}
@@ -723,6 +753,7 @@ const makeStyles = (theme) => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 6,
     borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8,
   },
+  trackPillLabel: { fontSize: 8, fontWeight: '900', letterSpacing: 0.5 },
   trackPillText: { flex: 1, fontSize: 12, fontWeight: '600', color: theme.textSecondary },
 
   statsGrid: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 16 },

@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useThemeStore } from '../store/useThemeStore';
 import { useActivityStore } from '../store/useActivityStore';
+import { useSportStore } from '../store/useSportStore';
 import { ACTIVITIES_LIST, ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
 import { formatDistance, formatDuration, formatDateTime } from '../utils/format';
 
@@ -22,7 +23,9 @@ export default function HomeScreen() {
   const { activities, stats, fetchActivities, fetchStats, loading } = useActivityStore();
 
   const [userName, setUserName]           = useState('');
-  const [selectedActivity, setSelected]   = useState(ACTIVITIES_LIST[0]);
+  // Shared with the Track tab so the sport picked here is the one it records.
+  const selectedActivity = useSportStore((s) => s.selectedSport);
+  const setSelected      = useSportStore((s) => s.setSelectedSport);
   const [refreshing, setRefreshing]       = useState(false);
   const [goals, setGoals]                 = useState([]);
   const [news, setNews]                   = useState([]);

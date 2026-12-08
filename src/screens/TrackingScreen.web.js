@@ -1,16 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Linking, Share,
+  View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Share,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Map from '../components/Map';
 import YouTubeWorkoutModal from '../music/YouTubeWorkoutModal';
+import SpotifyPickerModal from '../music/spotify/SpotifyPickerModal';
+import SoundCloudPlayer from '../music/soundcloud/SoundCloudPlayer';
+import { usePlayer } from '../music/PlayerContext';
 import { videosForSport } from '../music/videoCatalog';
 import HealthMetricsPanel from '../components/HealthMetricsPanel';
 import { useTrackingController } from './TrackingScreen.controller';
 import { useThemeStore } from '../store/useThemeStore';
+import { useSportStore } from '../store/useSportStore';
 import { ACTIVITIES_LIST } from '../theme/colors';
 import { updateBeacon } from '../services/extraService';
 
@@ -25,18 +29,22 @@ export default function TrackingScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const route = useRoute();
+  const { track: currentTrack, playing: musicPlaying, pause: pauseMusic, resume: resumeMusic } = usePlayer();
 
-  // Pick up the sport chosen on the Home screen so "Caminar" really starts walking.
+  // Sport picked on Home (route params win over the shared store).
+  const storedSport = useSportStore((st) => st.selectedSport);
+  const setStoredSport = useSportStore((st) => st.setSelectedSport);
+
   const initialSport = useMemo(() => {
     const params = route.params || {};
     if (params.backendType) {
-      return ACTIVITIES_LIST.find((a) => a.backendType === params.backendType) || ACTIVITIES_LIST[0];
+      return ACTIVITIES_LIST.find((a) => a.backendType === params.backendType) || storedSport;
     }
     if (params.activityType) {
-      return ACTIVITIES_LIST.find((a) => a.name === params.activityType) || ACTIVITIES_LIST[0];
+      return ACTIVITIES_LIST.find((a) => a.name === params.activityType) || storedSport;
     }
-    return ACTIVITIES_LIST[0];
-  }, [route.params]);
+    return storedSport;
+  }, [route.params, storedSport]);
 
   const [selected, setSelected] = useState(initialSport);
   const [disciplineDraft, setDisciplineDraft] = useState([]);
@@ -50,12 +58,22 @@ export default function TrackingScreen() {
   } = useTrackingController(selected);
 
   const [showVideo, setShowVideo] = useState(false);
+  const [showSpotify, setShowSpotify] = useState(false);
+  const [showSC, setShowSC] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState(null);
 
   // Keep the controller and the chip row in sync with the picked sport.
   useEffect(() => {
     selectSport(selected.backendType);
   }, [selected, selectSport]);
+
+  // Arriving from Home (tab press or start button) while idle selects that sport.
+  // The store is the source of truth here: route params stay from the previous
+  // navigation and would otherwise resurrect an old sport.
+  useEffect(() => {
+    if (status !== 'idle') return;
+    if (storedSport.backendType !== selected.backendType) setSelected(storedSport);
+  }, [storedSport, status]);
 
   const shareBeacon = async () => {
     const loc = await recenter();
@@ -73,6 +91,7 @@ export default function TrackingScreen() {
   const region = location || { latitude: 40.4168, longitude: -3.7038 };
   const isMultisport = MULTISPORT_TYPES.includes(activeSport);
   const activeMeta = sportOf(activeSport);
+  const isSoundCloud = currentTrack?.source === 'soundcloud';
 
   const toggleDiscipline = (backendType) => {
     setDisciplineDraft((prev) => (prev.includes(backendType)
@@ -83,7 +102,9 @@ export default function TrackingScreen() {
   const applyDisciplines = () => {
     if (disciplineDraft.length === 0) return;
     setDisciplines(disciplineDraft);
-    setSelected(sportOf(disciplineDraft[0]));
+    const first = sportOf(disciplineDraft[0]);
+    setSelected(first);
+    setStoredSport(first);
   };
 
   return (
@@ -105,18 +126,25 @@ export default function TrackingScreen() {
 
       <View style={s.mediaRow}>
         <TouchableOpacity style={[s.mediaBtn, { borderColor: '#FF000040' }]} onPress={() => setShowVideo(true)}>
-          <Ionicons name="logo-youtube" size={16} color="#FF0000" />
-          <Text style={[s.mediaText, { color: '#FF0000' }]}>Ver vídeo</Text>
+          <Ionicons name="logo-youtube" size={15} color="#FF0000" />
+          <Text style={[s.mediaText, { color: '#FF0000' }]}>Vídeo</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[s.mediaBtn, { borderColor: '#1DB95440' }]}
-          onPress={() => Linking.openURL('https://open.spotify.com/')}
+          onPress={() => setShowSpotify(true)}
         >
-          <Ionicons name="musical-notes" size={16} color="#1DB954" />
-          <Text style={[s.mediaText, { color: '#1DB954' }]}>Música</Text>
+          <Ionicons name="musical-notes" size={15} color="#1DB954" />
+          <Text style={[s.mediaText, { color: '#1DB954' }]}>Spotify</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[s.mediaBtn, { borderColor: '#FF550040' }]}
+          onPress={() => setShowSC(true)}
+        >
+          <Ionicons name="cloud" size={15} color="#FF5500" />
+          <Text style={[s.mediaText, { color: '#FF5500' }]}>SoundCloud</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[s.mediaBtn, { borderColor: theme.primary + '40' }]} onPress={shareBeacon}>
-          <Ionicons name="radio" size={16} color={theme.primary} />
+          <Ionicons name="radio" size={15} color={theme.primary} />
           <Text style={[s.mediaText, { color: theme.primary }]}>Beacon</Text>
         </TouchableOpacity>
         {activeSport === 'CYCLING' && (
@@ -124,11 +152,43 @@ export default function TrackingScreen() {
             style={[s.mediaBtn, { borderColor: '#00C2A840' }]}
             onPress={() => navigation.navigate('MyWhoosh')}
           >
-            <Ionicons name="bicycle" size={16} color="#00C2A8" />
+            <Ionicons name="bicycle" size={15} color="#00C2A8" />
             <Text style={[s.mediaText, { color: '#00C2A8' }]}>MyWhoosh</Text>
           </TouchableOpacity>
         )}
       </View>
+
+      {/* Now playing: stays visible both while idle and while recording */}
+      {currentTrack ? (
+        <View style={[s.nowPlaying, {
+          borderColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '55',
+          backgroundColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '12',
+        }]}>
+          <View style={[s.npBadge, { backgroundColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '25' }]}>
+            <Ionicons
+              name={isSoundCloud ? 'cloud' : 'musical-notes'}
+              size={14}
+              color={isSoundCloud ? '#FF5500' : '#1DB954'}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.npLabel}>
+              {musicPlaying ? 'AHORA SUENA' : 'EN PAUSA'} · {isSoundCloud ? 'SOUNDCLOUD' : 'SPOTIFY'}
+            </Text>
+            <Text style={s.npTitle} numberOfLines={1}>{currentTrack.name}</Text>
+            {currentTrack.artist ? (
+              <Text style={s.npArtist} numberOfLines={1}>{currentTrack.artist}</Text>
+            ) : null}
+          </View>
+          <TouchableOpacity onPress={musicPlaying ? pauseMusic : resumeMusic} hitSlop={8}>
+            <Ionicons
+              name={musicPlaying ? 'pause-circle' : 'play-circle'}
+              size={30}
+              color={isSoundCloud ? '#FF5500' : '#1DB954'}
+            />
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {/* Sport chips: select while idle, switch discipline while recording */}
       <ScrollView
@@ -146,6 +206,7 @@ export default function TrackingScreen() {
               onPress={() => {
                 if (isIdle) {
                   setSelected(a);
+                  setStoredSport(a);
                   selectSport(a.backendType);
                 } else if (a.backendType !== activeSport) {
                   switchSport(a.backendType);
@@ -329,6 +390,8 @@ export default function TrackingScreen() {
         videos={videosForSport(activeSport)}
         onSelect={setSelectedVideo}
       />
+      <SpotifyPickerModal visible={showSpotify} onClose={() => setShowSpotify(false)} />
+      <SoundCloudPlayer visible={showSC} onClose={() => setShowSC(false)} />
     </View>
   );
 }
@@ -350,12 +413,23 @@ const makeStyles = (theme) => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface,
     borderWidth: 1, borderColor: theme.surfaceBorder,
   },
-  mediaRow: { flexDirection: 'row', gap: 10, marginTop: 12, marginBottom: 4, zIndex: 2 },
+  mediaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12, marginBottom: 4, zIndex: 2 },
   mediaBtn: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 10, borderRadius: 12, borderWidth: 1, backgroundColor: theme.card,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    paddingVertical: 9, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1,
+    backgroundColor: theme.card, flexGrow: 1, flexBasis: 92,
   },
-  mediaText: { fontSize: 13, fontWeight: '700' },
+  mediaText: { fontSize: 12, fontWeight: '700' },
+
+  nowPlaying: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    marginTop: 10, paddingVertical: 9, paddingHorizontal: 12,
+    borderRadius: 14, borderWidth: 1,
+  },
+  npBadge: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  npLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5, color: theme.textMuted },
+  npTitle: { fontSize: 13, fontWeight: '800', color: theme.textPrimary, marginTop: 1 },
+  npArtist: { fontSize: 11, color: theme.textSecondary },
 
   chipScroll: { flexGrow: 0, flexShrink: 0, height: 46 },
   chipRow: { gap: 8, paddingVertical: 4, alignItems: 'center' },
