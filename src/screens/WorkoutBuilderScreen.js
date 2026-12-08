@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, memo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, memo } from 'react';
 import {
   View,
   Text,
@@ -353,6 +353,31 @@ export default function WorkoutBuilderScreen() {
     });
   }, []);
 
+  // Every concrete muscle group offered by the backend (FULL_BODY excluded).
+  const allMuscleKeys = useMemo(
+    () => muscleOptions.filter((m) => m.key !== 'FULL_BODY').map((m) => m.key),
+    [muscleOptions],
+  );
+  const allMusclesSelected = allMuscleKeys.length > 0
+    && allMuscleKeys.every((k) => genTargetMuscles.includes(k));
+
+  /** Selects every muscle group at once. */
+  const selectAllMuscles = useCallback(() => {
+    setGenTargetMuscles(allMuscleKeys);
+  }, [allMuscleKeys]);
+
+  /** Clears the selection, which the generator reads as full body. */
+  const clearMuscles = useCallback(() => setGenTargetMuscles([]), []);
+
+  /**
+   * Selecting every group is the same as asking for full body, and the backend
+   * balances that case better than a seven-way round-robin.
+   */
+  const resolvedTargetMuscles = useCallback(() => {
+    if (genTargetMuscles.length === 0 || allMusclesSelected) return ['FULL_BODY'];
+    return genTargetMuscles;
+  }, [genTargetMuscles, allMusclesSelected]);
+
   /** Minutes typed by the athlete override the presets. */
   const applyCustomMinutes = useCallback((raw) => {
     setCustomMinutes(raw);
@@ -372,9 +397,9 @@ export default function WorkoutBuilderScreen() {
         format: genFormat,
         durationMinutes: genMinutes,
         difficulty,
-        targetMuscles: genTargetMuscles.length ? genTargetMuscles : ['FULL_BODY'],
+        targetMuscles: resolvedTargetMuscles(),
         // Kept for older backends that only understand a single value.
-        targetMuscle: genTargetMuscles.join(',') || 'FULL_BODY',
+        targetMuscle: resolvedTargetMuscles().join(','),
         goal: genGoal.trim() || null,
       });
       setGenerated(data);
@@ -426,8 +451,8 @@ export default function WorkoutBuilderScreen() {
         format: genFormat,
         durationMinutes: genMinutes,
         difficulty,
-        targetMuscles: genTargetMuscles.length ? genTargetMuscles : ['FULL_BODY'],
-        targetMuscle: genTargetMuscles.join(',') || 'FULL_BODY',
+        targetMuscles: resolvedTargetMuscles(),
+        targetMuscle: resolvedTargetMuscles().join(','),
         goal: genGoal.trim() || null,
       });
       Alert.alert('✅ Guardado', `"${g.name}" añadido a tus entrenamientos`);
@@ -1150,11 +1175,24 @@ export default function WorkoutBuilderScreen() {
             {/* Grupos musculares objetivo (selección múltiple) */}
             <View style={s.labelRow}>
               <Text style={s.fieldLabel}>¿Qué quieres entrenar hoy?</Text>
-              {genTargetMuscles.length > 0 && (
-                <TouchableOpacity onPress={() => setGenTargetMuscles([])}>
-                  <Text style={[s.clearLink, { color: theme.primary }]}>Limpiar</Text>
+              <View style={s.selectAllRow}>
+                <TouchableOpacity
+                  onPress={selectAllMuscles}
+                  disabled={allMusclesSelected}
+                  style={[s.selectAllBtn, allMusclesSelected && { opacity: 0.45 }]}
+                >
+                  <Ionicons name="checkmark-done" size={12} color={theme.primary} />
+                  <Text style={[s.selectAllText, { color: theme.primary }]}>Todos</Text>
                 </TouchableOpacity>
-              )}
+                <TouchableOpacity
+                  onPress={clearMuscles}
+                  disabled={genTargetMuscles.length === 0}
+                  style={[s.selectAllBtn, genTargetMuscles.length === 0 && { opacity: 0.45 }]}
+                >
+                  <Ionicons name="close" size={12} color={theme.textSecondary} />
+                  <Text style={[s.selectAllText, { color: theme.textSecondary }]}>Ninguno</Text>
+                </TouchableOpacity>
+              </View>
             </View>
             <View style={s.gearGrid}>
               {muscleOptions.map((m) => {
@@ -1181,9 +1219,11 @@ export default function WorkoutBuilderScreen() {
             <Text style={s.muscleHint}>
               {genTargetMuscles.length === 0
                 ? 'Todo el cuerpo: la IA repartirá el trabajo entre varios grupos musculares.'
-                : genTargetMuscles.length === 1
-                  ? `Sesión centrada en ${(muscleOptions.find((m) => m.key === genTargetMuscles[0])?.label || '').toLowerCase()}.`
-                  : `Sesión combinada de ${genTargetMuscles.map((k) => (muscleOptions.find((m) => m.key === k)?.label || k).toLowerCase()).join(' + ')}.`}
+                : allMusclesSelected
+                  ? 'Todos los grupos seleccionados: sesión de cuerpo completo.'
+                  : genTargetMuscles.length === 1
+                    ? `Sesión centrada en ${(muscleOptions.find((m) => m.key === genTargetMuscles[0])?.label || '').toLowerCase()}.`
+                    : `Sesión combinada de ${genTargetMuscles.map((k) => (muscleOptions.find((m) => m.key === k)?.label || k).toLowerCase()).join(' + ')}.`}
             </Text>
 
             {/* Material */}
@@ -1614,6 +1654,13 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   hScroll: { flexGrow: 0, flexShrink: 0 },
   hScrollContent: { gap: 8, paddingRight: 8, paddingVertical: 2 },
   labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  selectAllRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  selectAllBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999,
+    borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surface,
+  },
+  selectAllText: { fontSize: 11, fontWeight: '800' },
   clearLink: { fontSize: 11, fontWeight: '800', marginTop: 10 },
   gearGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   gearChip: {
