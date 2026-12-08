@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
@@ -13,8 +12,9 @@ import {
 import { Ionicons }          from '@expo/vector-icons';
 import AsyncStorage          from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, setApiToken }  from '../services/api';
+import { api, setApiToken, describeApiError }  from '../services/api';
 import { useThemeStore }     from '../store/useThemeStore';
+import TextField             from '../components/TextField';
 import { Alert } from '../utils/alert';
 
 export default function LoginScreen({ navigation, setUserToken }) {
@@ -47,7 +47,7 @@ export default function LoginScreen({ navigation, setUserToken }) {
     } catch (e) {
       Alert.alert(
         'Error al iniciar sesión',
-        e.response?.data?.message || 'Credenciales incorrectas'
+        describeApiError(e, 'Credenciales incorrectas')
       );
     } finally {
       setLoading(false);
@@ -80,39 +80,33 @@ export default function LoginScreen({ navigation, setUserToken }) {
 
         <View style={s.form}>
           {/* Email */}
-          <View style={s.inputWrap}>
-            <Ionicons name="mail-outline" size={19} color={theme.textSecondary} style={s.inputIcon} />
-            <TextInput
-              style={s.input}
-              placeholder="Correo electrónico"
-              placeholderTextColor={theme.textMuted}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
+          <TextField
+            theme={theme}
+            icon="mail-outline"
+            placeholder="Correo electrónico"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoComplete="email"
+            textContentType="username"
+            returnKeyType="next"
+          />
 
           {/* Password */}
-          <View style={s.inputWrap}>
-            <Ionicons name="lock-closed-outline" size={19} color={theme.textSecondary} style={s.inputIcon} />
-            <TextInput
-              style={s.input}
-              placeholder="Contraseña"
-              placeholderTextColor={theme.textMuted}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPass}
-            />
-            <TouchableOpacity onPress={() => setShowPass(!showPass)} style={s.eyeBtn}>
-              <Ionicons
-                name={showPass ? 'eye-off-outline' : 'eye-outline'}
-                size={19}
-                color={theme.textSecondary}
-              />
-            </TouchableOpacity>
-          </View>
+          <TextField
+            theme={theme}
+            icon="lock-closed-outline"
+            placeholder="Contraseña"
+            value={password}
+            onChangeText={setPassword}
+            secure
+            showSecure={showPass}
+            onToggleSecure={() => setShowPass(!showPass)}
+            autoComplete="current-password"
+            textContentType="password"
+            returnKeyType="go"
+            onSubmitEditing={handleLogin}
+          />
 
           <TouchableOpacity
             style={[s.submitBtn, { backgroundColor: theme.primary }]}
@@ -158,18 +152,6 @@ const makeStyles = (theme) => StyleSheet.create({
   title:    { fontSize: 26, fontWeight: '900', color: theme.textPrimary },
   subtitle: { fontSize: 14, color: theme.textSecondary, marginTop: 6 },
   form:     { paddingHorizontal: 24, gap: 14 },
-  inputWrap: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: theme.surface, borderRadius: 14,
-    borderWidth: 1, borderColor: theme.surfaceBorder,
-    paddingHorizontal: 14,
-  },
-  inputIcon: { marginRight: 10 },
-  input: {
-    flex: 1, paddingVertical: 15, fontSize: 15,
-    color: theme.textPrimary,
-  },
-  eyeBtn:    { padding: 4 },
   submitBtn: {
     borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginTop: 6,
   },

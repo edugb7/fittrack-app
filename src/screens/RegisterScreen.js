@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
@@ -13,8 +12,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, setApiToken } from '../services/api';
+import { api, setApiToken, describeApiError } from '../services/api';
 import { useThemeStore } from '../store/useThemeStore';
+import TextField from '../components/TextField';
 import { Alert } from '../utils/alert';
 
 export default function RegisterScreen({ navigation, setUserToken }) {
@@ -50,7 +50,7 @@ export default function RegisterScreen({ navigation, setUserToken }) {
         setUserToken(token);
       }
     } catch (e) {
-      Alert.alert('Error al registrarse', e.response?.data?.message || 'No se pudo crear la cuenta');
+      Alert.alert('Error al registrarse', describeApiError(e, 'No se pudo crear la cuenta'));
     } finally {
       setLoading(false);
     }
@@ -75,10 +75,54 @@ export default function RegisterScreen({ navigation, setUserToken }) {
         </View>
 
         <View style={s.form}>
-          <Field theme={theme} s={s} form={form} update={update} icon="person-outline"      placeholder="Nombre completo"    field="name" />
-          <Field theme={theme} s={s} form={form} update={update} icon="mail-outline"        placeholder="Correo electrónico" field="email"   keyboard="email-address" />
-          <Field theme={theme} s={s} form={form} update={update} icon="lock-closed-outline" placeholder="Contraseña (mín. 6 caracteres)" field="password" secure show={showPass} toggle={() => setShowPass(!showPass)} />
-          <Field theme={theme} s={s} form={form} update={update} icon="lock-closed-outline" placeholder="Confirmar contraseña" field="confirm" secure show={showPass} />
+          <TextField
+            theme={theme}
+            icon="person-outline"
+            placeholder="Nombre completo"
+            value={form.name}
+            onChangeText={(v) => update('name', v)}
+            autoCapitalize="words"
+            autoComplete="name"
+            textContentType="name"
+            returnKeyType="next"
+          />
+          <TextField
+            theme={theme}
+            icon="mail-outline"
+            placeholder="Correo electrónico"
+            value={form.email}
+            onChangeText={(v) => update('email', v)}
+            keyboardType="email-address"
+            autoComplete="email"
+            textContentType="username"
+            returnKeyType="next"
+          />
+          <TextField
+            theme={theme}
+            icon="lock-closed-outline"
+            placeholder="Contraseña (mín. 6 caracteres)"
+            value={form.password}
+            onChangeText={(v) => update('password', v)}
+            secure
+            showSecure={showPass}
+            onToggleSecure={() => setShowPass(!showPass)}
+            autoComplete="new-password"
+            textContentType="newPassword"
+            returnKeyType="next"
+          />
+          <TextField
+            theme={theme}
+            icon="lock-closed-outline"
+            placeholder="Confirmar contraseña"
+            value={form.confirm}
+            onChangeText={(v) => update('confirm', v)}
+            secure
+            showSecure={showPass}
+            autoComplete="new-password"
+            textContentType="newPassword"
+            returnKeyType="go"
+            onSubmitEditing={handleRegister}
+          />
 
           <TouchableOpacity style={s.registerBtn} onPress={handleRegister} disabled={loading} activeOpacity={0.85}>
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={s.registerBtnText}>Crear mi cuenta</Text>}
@@ -107,15 +151,6 @@ const makeStyles = (theme) => StyleSheet.create({
   subtitle: { fontSize: 14, color: theme.textSecondary, marginTop: 6 },
 
   form: { gap: 13, paddingBottom: 40 },
-  inputWrap: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: theme.surface, borderRadius: 14,
-    paddingHorizontal: 16, borderWidth: 1, borderColor: theme.surfaceBorder,
-    height: 56,
-  },
-  inputIcon: { marginRight: 10 },
-  input:     { flex: 1, fontSize: 15, color: theme.textPrimary },
-  eyeBtn:    { padding: 4 },
 
   registerBtn: {
     backgroundColor: theme.primary, borderRadius: 14, height: 56,
@@ -127,27 +162,3 @@ const makeStyles = (theme) => StyleSheet.create({
   loginLink: { alignItems: 'center', paddingVertical: 8 },
   loginLinkText: { fontSize: 14, color: theme.textSecondary },
 });
-
-function Field({ icon, placeholder, field, secure, keyboard, show, toggle, theme, s, form, update }) {
-  return (
-    <View style={s.inputWrap}>
-      <Ionicons name={icon} size={19} color={theme.textSecondary} style={s.inputIcon} />
-      <TextInput
-        style={s.input}
-        placeholder={placeholder}
-        placeholderTextColor={theme.textMuted}
-        value={form[field]}
-        onChangeText={(v) => update(field, v)}
-        secureTextEntry={secure && !show}
-        keyboardType={keyboard || 'default'}
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-      {toggle && (
-        <TouchableOpacity onPress={toggle} style={s.eyeBtn}>
-          <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={19} color={theme.textSecondary} />
-        </TouchableOpacity>
-      )}
-    </View>
-  );
-}

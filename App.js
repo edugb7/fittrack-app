@@ -9,6 +9,7 @@ import { SafeAreaProvider }               from 'react-native-safe-area-context';
 import * as Linking                       from 'expo-linking';
 
 import { useThemeStore }                  from './src/store/useThemeStore';
+import { applyWebTheme }                  from './src/theme/webTheme';
 import { useLanguageStore }               from './src/i18n';
 import { initApiToken, setApiToken, clearApiToken } from './src/services/api';
 import { flushQueue } from './src/services/offlineQueue';
@@ -118,6 +119,10 @@ export default function App() {
     };
     init();
   }, []);
+
+  // Keep browser-native input chrome (autofill background, focus ring) in
+  // sync with the active palette. No-op on native platforms.
+  useEffect(() => { applyWebTheme(theme); }, [theme]);
 
   useEffect(() => {
     const handleUrl = ({ url }) => {
