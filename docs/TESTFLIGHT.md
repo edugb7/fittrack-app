@@ -36,7 +36,7 @@ necesita un Mac (ver 2.7).
 ## 1. Backend accesible desde el móvil (bloqueante)
 
 `EXPO_PUBLIC_API_URL` se **incrusta en el bundle** al compilar. Si apunta a
-`http://localhost:8090` la app arranca pero ninguna petición funciona en el móvil.
+`http://localhost:8080` la app arranca pero ninguna petición funciona en el móvil.
 
 ### Opción A — Túnel temporal (para validar rápido)
 
@@ -45,8 +45,8 @@ necesita un Mac (ver 2.7).
 brew install cloudflared        # macOS
 # o descarga el binario para Linux desde Cloudflare
 
-# con el backend corriendo en :8090
-cloudflared tunnel --url http://localhost:8090
+# con el backend corriendo en :8080
+cloudflared tunnel --url http://localhost:8080
 ```
 
 Cloudflare imprime una URL tipo `https://algo-random.trycloudflare.com`.
