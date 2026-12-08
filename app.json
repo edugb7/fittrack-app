@@ -71,7 +71,8 @@
           "healthUpdatePermission": "FitTrack necesita guardar tus entrenamientos en Salud para que aparezcan en Apple Watch."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-font"
     ],
     "icon": "./assets/icon.png",
     "notification": {
