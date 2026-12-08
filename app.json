@@ -65,7 +65,8 @@
           "healthSharePermission": "FitTrack necesita leer tus datos de Salud para importar entrenamientos, pasos y frecuencia cardiaca.",
           "healthUpdatePermission": "FitTrack necesita guardar tus entrenamientos en Salud para que aparezcan en Apple Watch."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "icon": "./assets/icon.png",
     "splash": {

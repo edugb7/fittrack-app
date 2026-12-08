@@ -1,5 +1,5 @@
 import axios from 'axios';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { readToken, clearSession } from './secureStorage';
 
 /**
  * Resolves the API base URL.
@@ -49,7 +49,7 @@ export const isApiInitialized = () => isInitialized;
 
 export const initApiToken = async () => {
   try {
-    const stored = await AsyncStorage.getItem('token');
+    const stored = await readToken();
     tokenCache = stored && stored !== 'undefined' && stored !== 'null'
       ? stored.trim()
       : null;
@@ -86,7 +86,7 @@ api.interceptors.request.use((config) => {
 
 export const handleLogout = async (onDone) => {
   clearApiToken();
-  await AsyncStorage.multiRemove(['token', 'user']);
+  await clearSession();
   if (onDone) onDone();
 };
 

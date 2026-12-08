@@ -28,7 +28,11 @@ ios/build/
 
 # Editor / local tooling
 .vscode/
-.github/
+.github/*
+# CI configuration must be versioned even though the local agent tooling is not.
+!.github/workflows/
+!.github/workflows/**
+!.github/dependabot.yml
 .*-staging/
 
 # Personal git identity (project-local)

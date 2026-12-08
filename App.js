@@ -4,7 +4,6 @@ import { NavigationContainer }            from '@react-navigation/native';
 import { createBottomTabNavigator }       from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator }     from '@react-navigation/native-stack';
 import { Ionicons }                       from '@expo/vector-icons';
-import AsyncStorage                       from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider }               from 'react-native-safe-area-context';
 import * as Linking                       from 'expo-linking';
 
@@ -12,6 +11,7 @@ import { useThemeStore }                  from './src/store/useThemeStore';
 import { applyWebTheme }                  from './src/theme/webTheme';
 import { useLanguageStore }               from './src/i18n';
 import { initApiToken, setApiToken, clearApiToken } from './src/services/api';
+import { readToken, clearSession } from './src/services/secureStorage';
 import { flushQueue } from './src/services/offlineQueue';
 import { PlayerProvider }                 from './src/music/PlayerContext';
 
@@ -109,7 +109,7 @@ export default function App() {
       await loadLanguage();
       await initApiToken();
       try {
-        const token = await AsyncStorage.getItem('token');
+        const token = await readToken();
         setUserToken(token || null);
         if (token) {
           flushQueue().catch(() => {});
@@ -141,7 +141,7 @@ export default function App() {
 
   const handleLogout = async () => {
     clearApiToken();
-    await AsyncStorage.multiRemove(['token', 'user']);
+    await clearSession();
     setUserToken(null);
   };
 

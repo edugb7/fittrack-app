@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { clearSession } from '../services/secureStorage';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
 import { useActivityStore } from '../store/useActivityStore';
@@ -214,7 +215,7 @@ export default function ProfileScreen({ setUserToken }) {
       {
         text: 'Cerrar sesión', style: 'destructive',
         onPress: async () => {
-          await AsyncStorage.multiRemove(['token', 'user']);
+          await clearSession();
           clear();
           setUserToken(null);
         },

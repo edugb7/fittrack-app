@@ -10,9 +10,9 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, setApiToken, describeApiError } from '../services/api';
+import { saveToken, saveUser } from '../services/secureStorage';
 import { useThemeStore } from '../store/useThemeStore';
 import TextField from '../components/TextField';
 import { Alert } from '../utils/alert';
@@ -46,8 +46,8 @@ export default function RegisterScreen({ navigation, setUserToken }) {
       });
       const { token, user } = res.data;
       if (token) {
-        await AsyncStorage.setItem('token', token);
-        await AsyncStorage.setItem('user', JSON.stringify(user || { name: form.name, email: form.email }));
+        await saveToken(token);
+        await saveUser(user || { name: form.name, email: form.email });
         setApiToken(token);   // actualiza cache inmediatamente
         setUserToken(token);
       }
