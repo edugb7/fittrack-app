@@ -7,6 +7,38 @@ const API = 'https://fitness-backend-ly8m.onrender.com';
 async function mockBackend(page) {
   await page.route(`${API}/**`, async (route) => {
     const url = route.request().url();
+    if (url.includes('/crossfit/heroes')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            key: 'hero-murph',
+            name: 'Murph',
+            dedication: 'Lt. Michael P. Murphy',
+            wodType: 'FOR_TIME',
+            rounds: null,
+            structure: '1,6 km carrera · 100 dominadas · 200 flexiones · 300 sentadillas · 1,6 km carrera',
+            description: 'El héroe más conocido.',
+            equipment: 'Barra de dominadas, chaleco',
+            scale: 'Divide en series de 5-10-15.',
+            movements: ['Run', 'Pull-up', 'Push-up', 'Air Squat'],
+          },
+          {
+            key: 'hero-dt',
+            name: 'DT',
+            dedication: 'Timothy P. Davis',
+            wodType: 'FOR_TIME',
+            rounds: 5,
+            structure: '5 rondas: 12 peso muerto · 9 hang power clean · 6 push jerk',
+            description: 'Cinco rondas con barra.',
+            equipment: 'Barra',
+            scale: 'Escala a 60/40 kg.',
+            movements: ['Deadlift', 'Power Clean', 'Push Press'],
+          },
+        ]),
+      });
+    }
     if (url.includes('/ai/generate-workout')) {
       return route.fulfill({
         status: 200,
@@ -88,5 +120,51 @@ test.describe('cross section', () => {
     await expect(page.getByText('Tabata 2 bloques')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Burpees')).toBeVisible();
     await expect(page.getByText('8×').first()).toBeVisible();
+  });
+
+  test('the Heroes section lists the hero WODs', async ({ page }) => {
+    await openCross(page);
+
+    await expect(page.getByText('Héroes', { exact: true })).toBeVisible();
+    await expect(page.getByText('Murph', { exact: true })).toBeVisible();
+    await expect(page.getByText('DT', { exact: true })).toBeVisible();
+    await expect(page.getByText(/En memoria de|Lt. Michael P. Murphy/).first()).toBeVisible();
+  });
+
+  test('a hero opens its structure and starts a for-time clock', async ({ page }) => {
+    await openCross(page);
+
+    await page.getByText('Murph', { exact: true }).click();
+
+    // Detail sheet with the real structure and the coach scaling.
+    await expect(page.getByText('Estructura')).toBeVisible();
+    await expect(page.getByText(/100 dominadas/).first()).toBeVisible();
+    await expect(page.getByText('Escalado del coach')).toBeVisible();
+
+    await page.getByText('Empezar el héroe').click();
+
+    await expect(page.getByText('Héroe en curso')).toBeVisible();
+    await expect(page.getByText('Terminar')).toBeVisible();
+
+    // The stopwatch counts up.
+    await page.waitForTimeout(2200);
+    const times = await page.evaluate(() => Array.from(
+      window.document.querySelectorAll('div'),
+    )
+      .map((el) => el.textContent || '')
+      .filter((text) => /^\d{2}:\d{2}$/.test(text.trim()))
+      .map((text) => text.trim()));
+
+    expect(times.length).toBeGreaterThan(0);
+    expect(times.some((value) => value !== '00:00')).toBe(true);
+  });
+
+  test('the builder opens scoped to Cross with its own templates', async ({ page }) => {
+    await openCross(page);
+
+    await page.getByText('Crear o importar WOD').click();
+
+    await expect(page.getByText('Cross y fuerza').first()).toBeVisible();
+    await expect(page.getByText('Plantillas').first()).toBeVisible();
   });
 });

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,8 +9,8 @@ import { useNavigation } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
 import { useHomeStore } from '../store/useHomeStore';
 import { useSportStore } from '../store/useSportStore';
-import { useTabataTimer, INTERVAL_PRESETS } from '../coach/useTabataTimer';
-import { generateWorkout } from '../services/extraService';
+import { useTabataTimer, useStopwatch, INTERVAL_PRESETS } from '../coach/useTabataTimer';
+import { generateWorkout, getCrossfitHeroes } from '../services/extraService';
 import { getMyWorkouts } from '../services/dataService';
 import { Alert } from '../utils/alert';
 
@@ -69,6 +69,12 @@ export default function CrossScreen() {
   const timer = useTabataTimer(INTERVAL_PRESETS[0].config);
   const [protocol, setProtocol] = useState(INTERVAL_PRESETS[0].key);
 
+  // ── Hero WODs ──────────────────────────────────────────────────────────
+  const [heroes, setHeroes] = useState([]);
+  const [selectedHero, setSelectedHero] = useState(null);
+  const [activeHero, setActiveHero] = useState(null);
+  const stopwatch = useStopwatch();
+
   const loadSaved = useCallback(() => {
     getMyWorkouts()
       .then((list) => setSaved(Array.isArray(list) ? list.slice(0, 4) : []))
@@ -76,6 +82,20 @@ export default function CrossScreen() {
   }, []);
 
   useEffect(() => { loadSaved(); }, [loadSaved]);
+
+  useEffect(() => {
+    getCrossfitHeroes()
+      .then((list) => setHeroes(Array.isArray(list) ? list : []))
+      .catch(() => setHeroes([]));
+  }, []);
+
+  const startHero = () => {
+    if (!selectedHero) return;
+    setActiveHero(selectedHero);
+    setSelectedHero(null);
+    stopwatch.reset();
+    stopwatch.start();
+  };
 
   const toggleFocus = (key) => {
     setFocus((prev) => {
@@ -114,7 +134,7 @@ export default function CrossScreen() {
       timer.setConfig(preset.config);
       setProtocol('TABATA');
     }
-    navigation.navigate('WorkoutBuilder', { initialTab: 'build' });
+    navigation.navigate('WorkoutBuilder', { scope: 'cross', initialTab: 'build' });
   };
 
   /** Sends the athlete to the recorder with Cross preselected. */
@@ -156,6 +176,82 @@ export default function CrossScreen() {
             <Text style={s.heroSub}>Fuerza, funcional y WODs con coach</Text>
           </View>
         </View>
+
+        {/* ── Active Hero WOD ─────────────────────────────────────────── */}
+        {activeHero ? (
+          <>
+            <Text style={s.sectionTitle}>Héroe en curso</Text>
+            <View style={[s.heroCard, { borderColor: ACCENT }]}>
+              <View style={s.heroCardHeader}>
+                <Ionicons name="medal" size={18} color={ACCENT} />
+                <Text style={s.heroCardName} numberOfLines={1}>{activeHero.name}</Text>
+                <TouchableOpacity onPress={() => { stopwatch.reset(); setActiveHero(null); }}>
+                  <Ionicons name="close-circle" size={20} color={theme.textMuted} />
+                </TouchableOpacity>
+              </View>
+              <Text style={s.heroCardStructure} numberOfLines={3}>{activeHero.structure}</Text>
+              <Text style={[s.heroClock, { color: ACCENT }]}>{clock(stopwatch.elapsed)}</Text>
+              {stopwatch.finished !== null ? (
+                <Text style={[s.heroFinished, { color: theme.success }]}>
+                  Terminado en {clock(stopwatch.finished)}
+                </Text>
+              ) : null}
+              <View style={s.clockActions}>
+                {stopwatch.running ? (
+                  <TouchableOpacity style={[s.clockBtn, s.clockBtnGhost]} onPress={stopwatch.pause}>
+                    <Ionicons name="pause" size={18} color={theme.textPrimary} />
+                    <Text style={[s.clockBtnText, { color: theme.textPrimary }]}>Pausar</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity style={[s.clockBtn, { backgroundColor: ACCENT }]} onPress={stopwatch.start}>
+                    <Ionicons name="play" size={18} color="#fff" />
+                    <Text style={[s.clockBtnText, { color: '#fff' }]}>
+                      {stopwatch.elapsed > 0 ? 'Reanudar' : 'Iniciar'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity style={[s.clockBtn, s.clockBtnGhost]} onPress={stopwatch.finish}>
+                  <Ionicons name="flag" size={18} color={theme.success} />
+                  <Text style={[s.clockBtnText, { color: theme.success }]}>Terminar</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </>
+        ) : null}
+
+        {/* ── Hero WODs ───────────────────────────────────────────────── */}
+        {heroes.length > 0 ? (
+          <>
+            <Text style={s.sectionTitle}>Héroes</Text>
+            <Text style={s.sectionHint}>
+              WODs con nombre propio, tal y como se programan en el box. Toca uno para verlo y empezar.
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 10, paddingRight: 8, paddingTop: 4 }}
+            >
+              {heroes.map((hero) => (
+                <TouchableOpacity
+                  key={hero.key}
+                  style={[s.heroTile, { borderColor: ACCENT + '44' }]}
+                  onPress={() => setSelectedHero(hero)}
+                  activeOpacity={0.85}
+                >
+                  <View style={s.heroTileTop}>
+                    <Ionicons name="medal-outline" size={16} color={ACCENT} />
+                    <Text style={[s.heroTileType, { color: ACCENT }]}>
+                      {hero.wodType?.replace('_', ' ')}
+                    </Text>
+                  </View>
+                  <Text style={s.heroTileName} numberOfLines={1}>{hero.name}</Text>
+                  <Text style={s.heroTileDedication} numberOfLines={2}>{hero.dedication}</Text>
+                  <Text style={s.heroTileStructure} numberOfLines={2}>{hero.structure}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+        ) : null}
 
         {/* ── Interval clock ─────────────────────────────────────────── */}
         <Text style={s.sectionTitle}>Cronómetro</Text>
@@ -393,7 +489,7 @@ export default function CrossScreen() {
           )}
           <TouchableOpacity
             style={[s.primaryBtn, { marginTop: 12 }]}
-            onPress={() => navigation.navigate('WorkoutBuilder')}
+            onPress={() => navigation.navigate('WorkoutBuilder', { scope: 'cross', initialTab: 'templates' })}
           >
             <Ionicons name="add" size={18} color="#fff" />
             <Text style={s.primaryBtnText}>Crear o importar WOD</Text>
@@ -414,6 +510,71 @@ export default function CrossScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {/* Hero detail: the real structure, the scaling and the start button */}
+      <Modal
+        visible={Boolean(selectedHero)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedHero(null)}
+      >
+        <View style={s.modalOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setSelectedHero(null)}
+          />
+          <View style={s.modalSheet}>
+            <View style={s.modalHandle} />
+            <View style={s.modalHeader}>
+              <View style={[s.classIcon, { backgroundColor: ACCENT_SOFT }]}>
+                <Ionicons name="medal" size={20} color={ACCENT} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.modalTitle}>{selectedHero?.name}</Text>
+                <Text style={s.modalSub}>
+                  {selectedHero?.wodType?.replace('_', ' ')}
+                  {selectedHero?.rounds ? ` · ${selectedHero.rounds} rondas` : ''}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setSelectedHero(null)}>
+                <Ionicons name="close" size={22} color={theme.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={s.modalDedication}>En memoria de {selectedHero?.dedication}</Text>
+
+            <Text style={s.modalLabel}>Estructura</Text>
+            <Text style={s.modalBody}>{selectedHero?.structure}</Text>
+
+            {selectedHero?.description ? (
+              <>
+                <Text style={s.modalLabel}>Contexto</Text>
+                <Text style={s.modalBody}>{selectedHero.description}</Text>
+              </>
+            ) : null}
+
+            {selectedHero?.scale ? (
+              <>
+                <Text style={s.modalLabel}>Escalado del coach</Text>
+                <Text style={s.modalBody}>{selectedHero.scale}</Text>
+              </>
+            ) : null}
+
+            {selectedHero?.equipment ? (
+              <>
+                <Text style={s.modalLabel}>Material</Text>
+                <Text style={s.modalBody}>{selectedHero.equipment}</Text>
+              </>
+            ) : null}
+
+            <TouchableOpacity style={[s.primaryBtn, { backgroundColor: ACCENT }]} onPress={startHero}>
+              <Ionicons name="play" size={18} color="#fff" />
+              <Text style={s.primaryBtnText}>Empezar el héroe</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -434,6 +595,48 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     fontSize: 12, fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase',
     color: theme.textSecondary, marginTop: 18, marginBottom: 8,
   },
+  sectionHint: { fontSize: 11.5, color: theme.textMuted, marginBottom: 10, lineHeight: 16 },
+
+  heroTile: {
+    width: 190, padding: 13, borderRadius: 16, gap: 6,
+    backgroundColor: theme.surface, borderWidth: 1,
+  },
+  heroTileTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  heroTileType: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.5, textTransform: 'uppercase' },
+  heroTileName: { fontSize: 15, fontWeight: '900', color: theme.textPrimary },
+  heroTileDedication: { fontSize: 10.5, color: theme.textMuted, lineHeight: 14 },
+  heroTileStructure: { fontSize: 11, color: theme.textSecondary, lineHeight: 15 },
+
+  heroCard: {
+    borderRadius: 18, padding: 16, alignItems: 'center',
+    backgroundColor: theme.surface, borderWidth: 1,
+  },
+  heroCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'stretch' },
+  heroCardName: { flex: 1, fontSize: 16, fontWeight: '900', color: theme.textPrimary },
+  heroCardStructure: {
+    fontSize: 11, color: theme.textMuted, marginTop: 6, lineHeight: 15, alignSelf: 'stretch',
+  },
+  heroClock: { fontSize: 46, fontWeight: '900', letterSpacing: -1.5, marginTop: 8 },
+  heroFinished: { fontSize: 12, fontWeight: '800', marginTop: 2 },
+
+  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: theme.overlay },
+  modalSheet: {
+    backgroundColor: theme.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    padding: 20, paddingBottom: 28, borderTopWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  modalHandle: {
+    width: 36, height: 4, borderRadius: 2, backgroundColor: theme.surfaceBorder,
+    alignSelf: 'center', marginBottom: 14,
+  },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  modalTitle: { fontSize: 19, fontWeight: '900', color: theme.textPrimary },
+  modalSub: { fontSize: 11.5, color: theme.textMuted, marginTop: 2, textTransform: 'uppercase' },
+  modalDedication: { fontSize: 12, color: theme.textSecondary, marginTop: 12, fontStyle: 'italic' },
+  modalLabel: {
+    fontSize: 10.5, fontWeight: '900', letterSpacing: 0.5, textTransform: 'uppercase',
+    color: theme.textMuted, marginTop: 14, marginBottom: 4,
+  },
+  modalBody: { fontSize: 12.5, color: theme.textPrimary, lineHeight: 18 },
 
   clockCard: {
     borderRadius: 20, padding: 18, alignItems: 'center',

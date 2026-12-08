@@ -193,8 +193,80 @@ export function useTabataTimer(initial = {}) {
   };
 }
 
-/** Preset protocols the Cross screen offers. */
-export const INTERVAL_PRESETS = [
+/**
+ * Count-up stopwatch for "for time" work (Hero WODs, benchmarks).
+ *
+ * A Hero WOD has no fixed intervals: the athlete races the clock, so the only
+ * job here is to measure and to beep every completed minute so they can pace
+ * themselves without looking at the screen.
+ */
+export function useStopwatch() {
+  const [elapsed, setElapsed] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [finished, setFinished] = useState(null);
+  const tickRef = useRef(null);
+  const elapsedRef = useRef(0);
+
+  const stopClock = useCallback(() => {
+    if (tickRef.current) {
+      clearInterval(tickRef.current);
+      tickRef.current = null;
+    }
+  }, []);
+
+  const start = useCallback(() => {
+    ensureAudio();
+    setFinished(null);
+    setRunning(true);
+  }, []);
+
+  const pause = useCallback(() => {
+    stopClock();
+    setRunning(false);
+  }, [stopClock]);
+
+  const reset = useCallback(() => {
+    stopClock();
+    elapsedRef.current = 0;
+    setElapsed(0);
+    setRunning(false);
+    setFinished(null);
+  }, [stopClock]);
+
+  /** Stops the clock and returns the final time in seconds. */
+  const finish = useCallback(() => {
+    stopClock();
+    setRunning(false);
+    const total = elapsedRef.current;
+    setFinished(total);
+    playAlert('end');
+    vibrate([0, 300, 120, 300]);
+    return total;
+  }, [stopClock]);
+
+  useEffect(() => {
+    if (!running) {
+      stopClock();
+      return undefined;
+    }
+    tickRef.current = setInterval(() => {
+      elapsedRef.current += 1;
+      setElapsed(elapsedRef.current);
+      // One beep per completed minute keeps the athlete aware of the pace.
+      if (elapsedRef.current % 60 === 0) {
+        playAlert('tick');
+        vibrate(60);
+      }
+    }, 1000);
+    return () => stopClock();
+  }, [running, stopClock]);
+
+  useEffect(() => () => stopClock(), [stopClock]);
+
+  return { elapsed, running, finished, start, pause, reset, finish };
+}
+
+/** Preset protocols the Cross screen offers. */export const INTERVAL_PRESETS = [
   {
     key: 'TABATA',
     label: 'Tabata',

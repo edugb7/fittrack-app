@@ -92,6 +92,9 @@ export const getCrossfitMovements = () =>
   api.get('/crossfit/movements').then((r) => r.data);
 export const getCrossfitBenchmarks = () =>
   api.get('/crossfit/benchmarks').then((r) => r.data);
+/** Hero WODs: fixed benchmarks, offered as selectable sessions. */
+export const getCrossfitHeroes = () =>
+  api.get('/crossfit/heroes').then((r) => r.data);
 
 export const getMyWhooshStatus = () =>
   api.get('/mywhoosh/status').then((r) => r.data);

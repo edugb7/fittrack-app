@@ -187,6 +187,14 @@ export default function WorkoutBuilderScreen() {
   const s          = makeStyles(theme, insets);
 
   const [tab,           setTab]         = useState(route.params?.initialTab || 'build');
+  /**
+   * The builder serves two different audiences: endurance sports and Cross
+   * (strength / functional). Opening it with `scope: 'cross'` hides the sport
+   * templates and starts in the Cross catalogue, so neither flow is buried
+   * behind the other one's tabs.
+   */
+  const scope = route.params?.scope === 'cross' ? 'cross' : 'sport';
+  const isCrossScope = scope === 'cross';
   const [workoutName,   setName]        = useState('');
   const [exercises,     setExercises]   = useState([]);
   const [difficulty,    setDifficulty]  = useState('INTERMEDIATE');
@@ -206,7 +214,9 @@ export default function WorkoutBuilderScreen() {
   const [segments,      setSegments]      = useState([]);
 
   const [templates,      setTemplates]      = useState([]);
-  const [templateFilter, setTemplateFilter] = useState(null);
+  const [templateFilter, setTemplateFilter] = useState(
+    route.params?.scope === 'cross' ? 'CROSSFIT' : null,
+  );
   const [loadingTemplates, setLoadingTemplates] = useState(true);
   const [loadedTemplate, setLoadedTemplate] = useState(null);
   const [cloningKey,     setCloningKey]     = useState(null);
@@ -618,10 +628,39 @@ export default function WorkoutBuilderScreen() {
           <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()}>
             <Ionicons name="arrow-back" size={22} color={theme.textPrimary} />
           </TouchableOpacity>
-          <Text style={s.title}>Entrenamientos</Text>
+          <Text style={s.title}>{isCrossScope ? 'Cross' : 'Entrenamientos'}</Text>
           <TouchableOpacity style={s.importBtn} onPress={handleImport}>
             <Ionicons name="download-outline" size={16} color={theme.primary} />
           </TouchableOpacity>
+        </View>
+
+        {/* Scope switch: sports and Cross are two different worlds */}
+        <View style={s.scopeRow}>
+          {[
+            { key: 'sport', label: 'Deportes', icon: 'walk-outline' },
+            { key: 'cross', label: 'Cross y fuerza', icon: 'barbell-outline' },
+          ].map((option) => {
+            const active = scope === option.key;
+            return (
+              <TouchableOpacity
+                key={option.key}
+                style={[s.scopeBtn, active && { backgroundColor: theme.primary }]}
+                onPress={() => {
+                  if (active) return;
+                  setTab(option.key === 'cross' ? 'templates' : 'build');
+                  setTemplateFilter(option.key === 'cross' ? 'CROSSFIT' : null);
+                  navigation.setParams({ scope: option.key === 'cross' ? 'cross' : undefined });
+                }}
+              >
+                <Ionicons
+                  name={option.icon}
+                  size={14}
+                  color={active ? '#fff' : theme.textSecondary}
+                />
+                <Text style={[s.scopeText, active && { color: '#fff' }]}>{option.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* Tabs */}
@@ -661,7 +700,12 @@ export default function WorkoutBuilderScreen() {
               style={s.hScroll}
               contentContainerStyle={{ gap: 8, paddingVertical: 4, paddingRight: 8 }}
             >
-              {TEMPLATE_FILTERS.map((f) => {
+              {TEMPLATE_FILTERS.filter((f) => {
+                // Each scope only offers its own disciplines.
+                if (!f.key) return false;
+                const crossOnly = ['CROSSFIT', 'STRENGTH', 'CARDIO'];
+                return isCrossScope ? crossOnly.includes(f.key) : !crossOnly.includes(f.key);
+              }).map((f) => {
                 const active = templateFilter === f.key;
                 return (
                   <TouchableOpacity
@@ -1523,8 +1567,7 @@ export default function WorkoutBuilderScreen() {
 
 const makeStyles = (theme, insets) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background, paddingTop: insets.top },
-  header:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, paddingBottom: 14, gap: 12 },
-  backBtn:   { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center' },
+  header:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, paddingBottom: 14, gap: 12 },  backBtn:   { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center' },
   title:     { flex: 1, fontSize: 20, fontWeight: '900', color: theme.textPrimary },
   importBtn: {
     width: 40, height: 40, borderRadius: 12,
