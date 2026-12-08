@@ -38,10 +38,10 @@ const SPORT_ICON = {
 
 const SPORTS = ['RUNNING', 'CYCLING', 'SWIMMING', 'CROSSFIT', 'TRIATHLON', 'YOGA'];
 const SPORT_LABEL = {
-  RUNNING: 'Running',
+  RUNNING: 'Carrera',
   CYCLING: 'Ciclismo',
   SWIMMING: 'Natación',
-  CROSSFIT: 'CrossFit',
+  CROSSFIT: 'Cross',
   TRIATHLON: 'Triatlón',
   YOGA: 'Yoga',
 };

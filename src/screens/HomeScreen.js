@@ -238,6 +238,24 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* Cross: strength and functional training live in their own section */}
+      <TouchableOpacity
+        style={[s.guidedCard, { borderColor: '#EC489955', backgroundColor: '#EC489912' }]}
+        onPress={() => navigation.navigate('Cross')}
+        activeOpacity={0.88}
+      >
+        <View style={[s.guidedIcon, { backgroundColor: '#EC489925' }]}>
+          <Ionicons name="barbell" size={24} color="#EC4899" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.guidedTitle}>Cross</Text>
+          <Text style={s.guidedSub}>
+            WODs del coach, Tabata, cronómetro y fuerza
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color="#EC4899" />
+      </TouchableOpacity>
+
       {/* Clases guiadas */}
       <TouchableOpacity
         style={[s.guidedCard, { borderColor: theme.primary + '44', backgroundColor: theme.primary + '12' }]}

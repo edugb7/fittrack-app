@@ -95,7 +95,7 @@ const TEMPLATE_FILTERS = [
   { key: 'TRIATHLON',    label: 'Triatlón',   icon: 'trophy-outline' },
   { key: 'DUATHLON',     label: 'Duatlón',    icon: 'repeat-outline' },
   { key: 'MULTISPORT',   label: 'Multideporte', icon: 'shuffle-outline' },
-  { key: 'CROSSFIT',     label: 'CrossFit',   icon: 'barbell-outline' },
+  { key: 'CROSSFIT',     label: 'Cross',      icon: 'barbell-outline' },
   { key: 'STRENGTH',     label: 'Fuerza',     icon: 'fitness-outline' },
   { key: 'YOGA',         label: 'Yoga',       icon: 'body-outline' },
   { key: 'PILATES',      label: 'Pilates',    icon: 'body-outline' },
@@ -297,7 +297,7 @@ export default function WorkoutBuilderScreen() {
     setExercises(
       (b.movements || []).map((m, i) => ({
         name: m,
-        muscle: 'CrossFit',
+        muscle: 'Cross',
         icon: 'barbell-outline',
         sets: b.rounds || 1,
         reps: 0,
@@ -937,7 +937,7 @@ export default function WorkoutBuilderScreen() {
                 </View>
               )}
 
-              {/* ── Bloque CrossFit / clase dirigida ── */}
+              {/* ── Bloque Cross / clase dirigida ── */}
               {actType === 'CROSSFIT' && (
                 <View style={s.wodCard}>
                   <View style={s.wodHeader}>

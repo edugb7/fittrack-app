@@ -98,7 +98,7 @@ export default function TrackingScreen({ route: navRoute }) {
   const gpsPointsRef     = useRef([]);
   const distanceRef      = useRef(0);
 
-  const isGpsAct = !['CrossFit', 'Fuerza', 'Yoga'].includes(selected.name);
+  const isGpsAct = !['Cross', 'Fuerza', 'Yoga'].includes(selected.name);
   const s        = makeStyles(theme);
 
   const canNextDiscipline = plan.length > 1 && planIndex < plan.length - 1;
@@ -122,9 +122,9 @@ export default function TrackingScreen({ route: navRoute }) {
   };
 
   const hrZone = heartRate > 0 ? Math.min(5, Math.max(1, Math.ceil((heartRate / 190) * 5))) : 0;
-  const MET_MAP = { Running: 9.8, Bicicleta: 7.5, Natación: 8.3, Caminar: 3.8, Senderismo: 6.0, CrossFit: 8.0, Fuerza: 5.0, Yoga: 2.5 };
+  const MET_MAP = { Running: 9.8, Bicicleta: 7.5, Natación: 8.3, Caminar: 3.8, Senderismo: 6.0, Cross: 8.0, Fuerza: 5.0, Yoga: 2.5 };
   const liveCalories = Math.round(((MET_MAP[selected.name] ?? 6) * 3.5 * 70 / 200) * (duration / 60));
-  const NON_GPS_CADENCE = { CrossFit: 52, Fuerza: 28, Yoga: 10 };
+  const NON_GPS_CADENCE = { Cross: 52, Fuerza: 28, Yoga: 10 };
   const liveCadence = selected.name === 'Running' && liveSpeed > 0
     ? Math.round(150 + Math.min(liveSpeed, 18) * 1.6)
     : selected.name === 'Bicicleta' && liveSpeed > 0

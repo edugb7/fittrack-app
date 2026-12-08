@@ -13,7 +13,7 @@ export const ACTIVITIES_LIST = [
   { name: 'Triatlón',   icon: 'trophy',     backendType: 'TRIATHLON', color: '#F97316' },
   { name: 'Duatlón',    icon: 'repeat',     backendType: 'DUATHLON', color: '#FB923C' },
   { name: 'Acuatlón',   icon: 'water',      backendType: 'AQUATHLON', color: '#0EA5E9' },
-  { name: 'CrossFit',   icon: 'barbell',    backendType: 'CROSSFIT', color: '#EC4899' },
+  { name: 'Cross',      icon: 'barbell',    backendType: 'CROSSFIT', color: '#EC4899' },
   { name: 'Fuerza',     icon: 'fitness',    backendType: 'STRENGTH', color: '#FBBF24' },
   // Bodyweight functional work: movement and calorie burn with little or no load.
   { name: 'Cardio',     icon: 'flame',      backendType: 'CARDIO',   color: '#F97316' },

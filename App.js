@@ -25,6 +25,7 @@ import RegisterScreen   from './src/screens/RegisterScreen';
 // Tabs
 import HomeScreen       from './src/screens/HomeScreen';
 import TrackingScreen   from './src/screens/TrackingScreen';
+import CrossScreen      from './src/screens/CrossScreen';
 import FeedScreen       from './src/screens/FeedScreen';
 import SocialHubScreen  from './src/screens/SocialHubScreen';
 import ProfileScreen    from './src/screens/ProfileScreen';
@@ -81,6 +82,7 @@ function MainTabs({ setUserToken }) {
           const icons = {
             Home:    focused ? 'home'            : 'home-outline',
             Track:   focused ? 'radio-button-on' : 'radio-button-off',
+            Cross:   focused ? 'barbell'         : 'barbell-outline',
             Feed:    focused ? 'people'          : 'people-outline',
             Social:  focused ? 'sparkles'        : 'sparkles-outline',
             Profile: focused ? 'person'          : 'person-outline',
@@ -91,6 +93,7 @@ function MainTabs({ setUserToken }) {
     >
       <Tab.Screen name="Home"    component={HomeScreen}      options={{ tabBarLabel: 'Inicio' }} />
       <Tab.Screen name="Track"   component={TrackingScreen}  options={{ tabBarLabel: 'Grabar' }} />
+      <Tab.Screen name="Cross"   component={CrossScreen}     options={{ tabBarLabel: 'Cross' }} />
       <Tab.Screen name="Feed"    component={FeedScreen}      options={{ tabBarLabel: 'Feed' }} />
       <Tab.Screen name="Social"  component={SocialHubScreen} options={{ tabBarLabel: 'Social' }} />
       <Tab.Screen name="Profile" options={{ tabBarLabel: 'Perfil' }}>
