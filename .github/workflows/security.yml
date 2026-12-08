@@ -39,3 +39,28 @@ jobs:
         run: npm audit --audit-level=critical
       - name: Export web
         run: npm run build:web
+
+  e2e:
+    name: Security E2E (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run security E2E
+        # The suite mocks the backend, so it needs no credentials or network.
+        run: npm run e2e
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

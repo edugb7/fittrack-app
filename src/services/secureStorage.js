@@ -14,6 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  * native module.
  */
 const TOKEN_KEY = 'token';
+const REFRESH_KEY = 'refreshToken';
 const USER_KEY = 'user';
 
 const isWeb = Platform.OS === 'web';
@@ -36,6 +37,29 @@ export const saveToken = async (token) => {
     return;
   }
   await AsyncStorage.setItem(TOKEN_KEY, token);
+};
+
+export const saveRefreshToken = async (token) => {
+  if (!token) return;
+  const secure = getSecureStore();
+  if (secure?.setItemAsync) {
+    await secure.setItemAsync(REFRESH_KEY, token);
+    return;
+  }
+  await AsyncStorage.setItem(REFRESH_KEY, token);
+};
+
+export const readRefreshToken = async () => {
+  const secure = getSecureStore();
+  if (secure?.getItemAsync) {
+    try {
+      const value = await secure.getItemAsync(REFRESH_KEY);
+      if (value) return value;
+    } catch {
+      // Fall through to the legacy location.
+    }
+  }
+  return AsyncStorage.getItem(REFRESH_KEY);
 };
 
 export const readToken = async () => {
@@ -65,7 +89,6 @@ export const readToken = async () => {
 export const saveUser = async (user) => {
   await AsyncStorage.setItem(USER_KEY, JSON.stringify(user || {}));
 };
-
 export const readUser = async () => {
   const raw = await AsyncStorage.getItem(USER_KEY);
   if (!raw) return null;
@@ -82,9 +105,10 @@ export const clearSession = async () => {
   if (secure?.deleteItemAsync) {
     try {
       await secure.deleteItemAsync(TOKEN_KEY);
+      await secure.deleteItemAsync(REFRESH_KEY);
     } catch {
       // Nothing stored securely.
     }
   }
-  await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY]);
+  await AsyncStorage.multiRemove([TOKEN_KEY, REFRESH_KEY, USER_KEY]);
 };

@@ -7,6 +7,12 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Playwright artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
 # Native projects are generated from app.json by `npm run prebuild`
 # (and by EAS Build). Keeping them out of git makes app.json the single
 # source of truth for bundle id, permissions and entitlements.

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { readToken, clearSession } from './secureStorage';
+import { readToken, readRefreshToken, saveToken, saveRefreshToken, clearSession } from './secureStorage';
 
 /**
  * Resolves the API base URL.
@@ -84,7 +84,89 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/**
+ * Exchanges the refresh token for a new access token.
+ *
+ * Only one refresh runs at a time: concurrent 401s wait for the same promise
+ * instead of firing a burst of /auth/refresh calls (which the rotation logic
+ * would treat as token reuse and revoke the session).
+ */
+let refreshInFlight = null;
+
+const refreshAccessToken = () => {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    try {
+      const refreshToken = await readRefreshToken();
+      if (!refreshToken) return null;
+
+      // Raw axios: the instance interceptor would retry on its own 401.
+      const res = await axios.post(
+        `${BASE_URL}/auth/refresh`,
+        { refreshToken },
+        { timeout: 60000, headers: { 'Content-Type': 'application/json' } },
+      );
+      const { token, refreshToken: next } = res.data || {};
+      if (!token) return null;
+
+      tokenCache = token;
+      await saveToken(token);
+      if (next) await saveRefreshToken(next);
+      return token;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+};
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const { response, config } = error || {};
+    const isExpired = response?.status === 401;
+    const isAuthCall = typeof config?.url === 'string' && config.url.includes('/auth/');
+
+    if (!isExpired || !config || config._retried || isAuthCall) {
+      return Promise.reject(error);
+    }
+
+    config._retried = true;
+    const token = await refreshAccessToken();
+    if (!token) {
+      // The session is gone: clear local state so the app returns to login.
+      tokenCache = null;
+      await clearSession();
+      return Promise.reject(error);
+    }
+
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+    return api(config);
+  },
+);
+
+/**
+ * Ends the session: revokes the refresh token server-side (best effort, so a
+ * stolen token cannot outlive the logout) and clears local credentials.
+ */
 export const handleLogout = async (onDone) => {
+  try {
+    const refreshToken = await readRefreshToken();
+    if (refreshToken) {
+      await axios.post(
+        `${BASE_URL}/auth/logout`,
+        { refreshToken },
+        { timeout: 10000, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+  } catch {
+    // Offline or already revoked: local cleanup below is what matters.
+  }
   clearApiToken();
   await clearSession();
   if (onDone) onDone();

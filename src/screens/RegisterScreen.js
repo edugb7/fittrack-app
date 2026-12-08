@@ -12,7 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, setApiToken, describeApiError } from '../services/api';
-import { saveToken, saveUser } from '../services/secureStorage';
+import { saveToken, saveUser, saveRefreshToken } from '../services/secureStorage';
 import { useThemeStore } from '../store/useThemeStore';
 import TextField from '../components/TextField';
 import { Alert } from '../utils/alert';
@@ -44,9 +44,10 @@ export default function RegisterScreen({ navigation, setUserToken }) {
         email: form.email.trim().toLowerCase(),
         password: form.password,
       });
-      const { token, user } = res.data;
+      const { token, refreshToken, user } = res.data;
       if (token) {
         await saveToken(token);
+        await saveRefreshToken(refreshToken);
         await saveUser(user || { name: form.name, email: form.email });
         setApiToken(token);   // actualiza cache inmediatamente
         setUserToken(token);

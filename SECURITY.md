@@ -11,6 +11,11 @@ la referencia para no repetir auditorías desde cero.
   una letra y un dígito (`RegisterRequest`). Nunca se registra la contraseña.
 - **JWT**: HS256 con secreto de ≥32 caracteres inyectado por entorno; 24 h de
   validez; firma verificada en cada petición (`JwtAuthFilter`).
+- **Refresh tokens** (`RefreshTokenService`): 30 días, 256 bits aleatorios,
+  guardados solo como hash SHA-256. Rotación en cada `/auth/refresh`; reutilizar
+  un token ya rotado se interpreta como robo y revoca **todas** las sesiones del
+  usuario (`SessionRevoker`, transacción independiente para que la revocación
+  sobreviva al rechazo). `/auth/logout` revoca la sesión de forma idempotente.
 - **Rate limiting** (`RateLimitFilter`): 20 req/min en `/auth/*` y 200 req/min
   en el resto, por IP. Cubetas acotadas con evicción (sin fuga de memoria),
   `X-Forwarded-For` validado como IP, health probes exentos, `429` con
@@ -37,18 +42,28 @@ la referencia para no repetir auditorías desde cero.
 - **CI**: gitleaks, `npm ci`, `npm audit --audit-level=critical` y export web.
   Dependabot semanal.
 
+## Tests de seguridad
+
+| Suite | Dónde | Qué cubre |
+|---|---|---|
+| `AuthSecurityE2ETest` (14 casos) | backend | política de contraseñas, hash BCrypt, token y refresh token, rotación, detección de reutilización, logout, login fallido sin enumeración de cuentas, duplicados, cabeceras, ausencia de stack traces, rate limiting |
+| `RateLimitFilterTest` (4 casos) | backend | límite por IP, aislamiento entre clientes, exención de health, `X-Forwarded-For` falsificado |
+| `e2e/auth.security.spec.js` (5 casos) | app web | validación local antes de llamar a la API, sesión persistida tras login, error de credenciales sin intento de refresh |
+
+El suite de Playwright se ejecuta contra el bundle exportado (`dist/`) servido
+por `scripts/serve-dist.js`, con el backend simulado: no toca producción ni
+necesita credenciales.
+
 ## Pendiente (por prioridad)
 
-1. **Refresh tokens + revocación**: hoy un JWT robado vale 24 h y no se puede
-   invalidar. Requiere tabla de sesiones, rotación y endpoint `/auth/refresh`.
-2. **Cookies `HttpOnly; Secure; SameSite=Strict` en web**: elimina la
+1. **Cookies `HttpOnly; Secure; SameSite=Strict` en web**: elimina la
    exfiltración por XSS que permite `localStorage`.
-3. **Verificación de email** y bloqueo progresivo por cuenta (el rate limit es
+2. **Verificación de email** y bloqueo progresivo por cuenta (el rate limit es
    por IP, no frena un ataque distribuido).
-4. **CORS restringido en producción**: sustituir `APP_CORS_ALLOWED_ORIGINS=*`
+3. **CORS restringido en producción**: sustituir `APP_CORS_ALLOWED_ORIGINS=*`
    por la lista real de dominios del frontend.
-5. **Passkeys (WebAuthn)** y 2FA TOTP.
-6. **Paginación e índices** revisados en feed/actividades.
+4. **Passkeys (WebAuthn)** y 2FA TOTP.
+5. **Paginación e índices** revisados en feed/actividades.
 
 ## Nota
 
