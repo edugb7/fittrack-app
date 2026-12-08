@@ -411,6 +411,8 @@ export default function WorkoutBuilderScreen() {
         // Kept for older backends that only understand a single value.
         targetMuscle: resolvedTargetMuscles().join(','),
         goal: genGoal.trim() || null,
+        // A fresh seed each time, so 'Otra' builds a different session.
+        seed: Date.now(),
       });
       setGenerated(data);
     } catch (e) {
@@ -1430,17 +1432,37 @@ export default function WorkoutBuilderScreen() {
                 ) : null}
 
                 {(generated.exercises || []).map((e, i) => (
-                  <View key={`gen-ex-${i}`} style={s.genExRow}>
-                    <View style={[s.genExNum, { backgroundColor: theme.primary + '22' }]}>
-                      <Text style={[s.genExNumText, { color: theme.primary }]}>{i + 1}</Text>
+                  <View key={`gen-ex-${i}`} style={s.genExBlock}>
+                    <View style={s.genExRow}>
+                      <View style={[s.genExNum, { backgroundColor: theme.primary + '22' }]}>
+                        <Text style={[s.genExNumText, { color: theme.primary }]}>{i + 1}</Text>
+                      </View>
+                      <Text style={s.genExName} numberOfLines={1}>{e.name}</Text>
+                      <Text style={s.genExMeta}>
+                        {e.durationSeconds ? `${e.durationSeconds}s` : `${e.reps ?? ''}`}
+                        {e.sets && e.sets > 1 ? ` · ${e.sets} series` : ''}
+                      </Text>
                     </View>
-                    <Text style={s.genExName} numberOfLines={1}>{e.name}</Text>
-                    <Text style={s.genExMeta}>
-                      {e.durationSeconds ? `${e.durationSeconds}s` : `${e.reps ?? ''}`}
-                      {e.sets && e.sets > 1 ? ` · ${e.sets} series` : ''}
-                    </Text>
+                    {e.description ? (
+                      <Text style={s.genExTarget}>{e.description}</Text>
+                    ) : null}
+                    {e.cue ? (
+                      <Text style={s.genExCue}>Escalado: {e.cue}</Text>
+                    ) : null}
                   </View>
                 ))}
+
+                {generated.coachNotes ? (
+                  <View style={[s.genCoach, { backgroundColor: theme.primary + '14' }]}>
+                    <View style={s.genCoachHead}>
+                      <Ionicons name="clipboard-outline" size={13} color={theme.primary} />
+                      <Text style={[s.genCoachTitle, { color: theme.primary }]}>
+                        Briefing del coach
+                      </Text>
+                    </View>
+                    <Text style={s.genCoachText}>{generated.coachNotes}</Text>
+                  </View>
+                ) : null}
 
                 {(generated.warnings || []).map((w, i) => (
                   <View key={`gen-w-${i}`} style={s.genWarning}>
@@ -1756,6 +1778,18 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   genScheme: { padding: 10, borderRadius: 10 },
   genSchemeText: { fontSize: 12, fontWeight: '700', color: theme.textPrimary, lineHeight: 17 },
   genExRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  genExBlock: { gap: 3 },
+  genExTarget: {
+    fontSize: 11, fontWeight: '700', color: theme.textSecondary,
+    marginLeft: 30, lineHeight: 15,
+  },
+  genExCue: { fontSize: 10.5, color: theme.textMuted, marginLeft: 30, lineHeight: 14 },
+  genCoach: { marginTop: 8, padding: 11, borderRadius: 11, gap: 5 },
+  genCoachHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  genCoachTitle: {
+    fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase',
+  },
+  genCoachText: { fontSize: 11.5, color: theme.textPrimary, lineHeight: 17 },
   genExNum: { width: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   genExNumText: { fontSize: 11, fontWeight: '900' },
   genExName: { flex: 1, fontSize: 13, fontWeight: '700', color: theme.textPrimary },
