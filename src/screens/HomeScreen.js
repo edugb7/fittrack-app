@@ -6,6 +6,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useHomeStore } from '../store/useHomeStore';
+import CoachSheet from '../components/CoachSheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useThemeStore } from '../store/useThemeStore';
@@ -97,6 +98,7 @@ export default function HomeScreen() {
   const setSelected      = useSportStore((s) => s.setSelectedSport);
   const [refreshing, setRefreshing]       = useState(false);
   const [discoverTab, setDiscoverTab]     = useState('races');
+  const [showCoach, setShowCoach]         = useState(false);
   // Feed data comes from a persisted store: instant first paint, TTL refresh.
   const feed = useHomeStore((st) => st.data);
   const hydrateHome = useHomeStore((st) => st.hydrate);
@@ -148,14 +150,15 @@ export default function HomeScreen() {
   const today = new Date().toLocaleDateString('es-ES', { weekday: 'long', month: 'long', day: 'numeric' });
 
   return (
-    <ScrollView
-      style={s.container}
-      // The tab bar floats over the content, so the last card needs clearance.
-      contentContainerStyle={{ paddingBottom: 120 }}
-      showsVerticalScrollIndicator={false}
-      {...webScrollProps('y')}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />}
-    >
+    <>
+      <ScrollView
+        style={s.container}
+        // The tab bar floats over the content, so the last card needs clearance.
+        contentContainerStyle={{ paddingBottom: 120 }}
+        showsVerticalScrollIndicator={false}
+        {...webScrollProps('y')}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />}
+      >
       {/* Header */}
       <View style={[s.header, { paddingTop: insets.top + 16 }]}>
         <View>
@@ -292,9 +295,13 @@ export default function HomeScreen() {
         ))}
       </View>
 
-      {/* AI Coach */}
+      {/* AI Coach: the card opens the full advice in a sheet */}
       {coach && coach.tips && coach.tips.length > 0 && (
-        <View style={s.aiCard}>
+        <TouchableOpacity
+          style={s.aiCard}
+          onPress={() => setShowCoach(true)}
+          activeOpacity={0.85}
+        >
           <View style={s.aiHeader}>
             <View style={[s.aiIcon, { backgroundColor: theme.primary + '20' }]}>
               <Ionicons name="sparkles" size={18} color={theme.primary} />
@@ -303,9 +310,15 @@ export default function HomeScreen() {
               <Text style={s.aiTitle}>Tu entrenador IA</Text>
               <Text style={s.aiHeadline} numberOfLines={2}>{coach.headline}</Text>
             </View>
+            <Ionicons name="chevron-forward" size={16} color={theme.primary} />
           </View>
           <Text style={s.aiTip}>· {coach.tips[0]}</Text>
-        </View>
+          {coach.tips.length > 1 ? (
+            <Text style={[s.aiMore, { color: theme.primary }]}>
+              Ver los {coach.tips.length} consejos
+            </Text>
+          ) : null}
+        </TouchableOpacity>
       )}
 
       {/* Descubrir: races, classes and news share one section instead of three */}
@@ -518,7 +531,19 @@ export default function HomeScreen() {
           <Text style={s.emptySub}>Selecciona un deporte y pulsa Iniciar</Text>
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+
+      <CoachSheet
+        visible={showCoach}
+        coach={coach}
+        onClose={() => setShowCoach(false)}
+        onAction={() => {
+          setShowCoach(false);
+          // Without data the useful next step is recording; with data, review it.
+          navigation.navigate(coach?.load === 'SIN_DATOS' ? 'Track' : 'History');
+        }}
+      />
+    </>
   );
 }
 
@@ -563,6 +588,7 @@ const makeStyles = (theme) => StyleSheet.create({
   aiTitle: { fontSize: 13, fontWeight: '800', color: theme.textPrimary },
   aiHeadline: { fontSize: 12, color: theme.textSecondary, marginTop: 1 },
   aiTip: { fontSize: 12.5, color: theme.textSecondary, lineHeight: 18 },
+  aiMore: { fontSize: 11.5, fontWeight: '800', marginTop: 2 },
   sectionWrap: { marginTop: 20 },
   linkText: { color: theme.primary, fontSize: 13, fontWeight: '600' },
   eventCard: {
