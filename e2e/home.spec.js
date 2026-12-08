@@ -94,10 +94,24 @@ test.describe('home page', () => {
   test('races and guided classes are listed', async ({ page }) => {
     await login(page);
 
+    // Races are the default segment.
+    await expect(page.getByText('Descubrir')).toBeVisible();
     await expect(page.getByText('Carreras y eventos')).toBeVisible();
     await expect(page.getByText('10K Retiro')).toBeVisible();
+
+    // Classes live behind their own segment now.
+    await page.getByText('Clases', { exact: true }).first().click();
     await expect(page.getByText('Clases dirigidas')).toBeVisible();
     await expect(page.getByText('HIIT sin material')).toBeVisible();
+  });
+
+  test('the train grid exposes every entry point', async ({ page }) => {
+    await login(page);
+
+    await expect(page.getByText('Entrena', { exact: true })).toBeVisible();
+    for (const label of ['Cross', 'Clases guiadas', 'Entrenamientos', 'Mis marcas', 'Historial']) {
+      await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+    }
   });
 
   test('selecting Cardio updates the start button', async ({ page }) => {

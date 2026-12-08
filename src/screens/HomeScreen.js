@@ -24,6 +24,67 @@ const DIFFICULTY_LABELS = {
   ADVANCED: 'avanzado',
 };
 
+/** Segmented control for the Discover block. */
+const DISCOVER_TABS = [
+  { key: 'races', label: 'Carreras' },
+  { key: 'classes', label: 'Clases' },
+  { key: 'news', label: 'Noticias' },
+];
+
+/** Everything the athlete can start from Home, in one grid. */
+const TRAIN_TILES = [
+  {
+    key: 'cross',
+    label: 'Cross',
+    hint: 'WOD, Tabata y fuerza',
+    icon: 'barbell',
+    color: '#EC4899',
+    route: 'Cross',
+  },
+  {
+    key: 'classes',
+    label: 'Clases guiadas',
+    hint: 'Sigue la sesión paso a paso',
+    icon: 'play-circle',
+    color: '#A855F7',
+    route: 'WorkoutBuilder',
+    params: { initialTab: 'templates' },
+  },
+  {
+    key: 'builder',
+    label: 'Entrenamientos',
+    hint: 'Crea o importa un WOD',
+    icon: 'construct-outline',
+    color: '#22D3EE',
+    route: 'WorkoutBuilder',
+  },
+  {
+    key: 'records',
+    label: 'Mis marcas',
+    hint: 'Pesos y progresión',
+    icon: 'trophy-outline',
+    color: '#10B981',
+    route: 'ExerciseRecords',
+  },
+  {
+    key: 'history',
+    label: 'Historial',
+    hint: 'Tus actividades',
+    icon: 'time-outline',
+    color: '#FBBF24',
+    route: 'History',
+  },
+  {
+    key: 'multi',
+    label: 'Multideporte',
+    hint: 'Triatlón y bricks',
+    icon: 'shuffle',
+    color: '#F97316',
+    route: 'WorkoutBuilder',
+    params: { initialTab: 'templates' },
+  },
+];
+
 export default function HomeScreen() {
   const theme       = useThemeStore((s) => s.theme);
   const navigation  = useNavigation();
@@ -35,6 +96,7 @@ export default function HomeScreen() {
   const selectedActivity = useSportStore((s) => s.selectedSport);
   const setSelected      = useSportStore((s) => s.setSelectedSport);
   const [refreshing, setRefreshing]       = useState(false);
+  const [discoverTab, setDiscoverTab]     = useState('races');
   // Feed data comes from a persisted store: instant first paint, TTL refresh.
   const feed = useHomeStore((st) => st.data);
   const hydrateHome = useHomeStore((st) => st.hydrate);
@@ -211,86 +273,24 @@ export default function HomeScreen() {
         </View>
       </TouchableOpacity>
 
-      {/* Quick Actions */}
-      <View style={s.quickRow}>
-        <TouchableOpacity style={s.quickCard} onPress={() => navigation.navigate('WorkoutBuilder')} activeOpacity={0.8}>
-          <View style={[s.quickIcon, { backgroundColor: theme.accent + '20' }]}>
-            <Ionicons name="barbell-outline" size={22} color={theme.accent} />
-          </View>
-          <Text style={s.quickLabel}>Entrenamientos</Text>
-          <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={s.quickCard} onPress={() => navigation.navigate('History')} activeOpacity={0.8}>
-          <View style={[s.quickIcon, { backgroundColor: theme.secondary + '20' }]}>
-            <Ionicons name="time-outline" size={22} color={theme.secondary} />
-          </View>
-          <Text style={s.quickLabel}>Historial</Text>
-          <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={s.quickCard} onPress={() => navigation.navigate('ExerciseRecords')} activeOpacity={0.8}>
-          <View style={[s.quickIcon, { backgroundColor: theme.success + '20' }]}>
-            <Ionicons name="barbell-outline" size={22} color={theme.success} />
-          </View>
-          <Text style={s.quickLabel}>Mis marcas</Text>
-          <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
-        </TouchableOpacity>
+      {/* Entrena: one grid instead of five full-width cards */}
+      <Text style={[s.sectionTitle, s.sectionPad, { marginTop: 22 }]}>Entrena</Text>
+      <View style={s.tileGrid}>
+        {TRAIN_TILES.map((tile) => (
+          <TouchableOpacity
+            key={tile.key}
+            style={[s.tile, { borderColor: tile.color + '44' }]}
+            onPress={() => navigation.navigate(tile.route, tile.params)}
+            activeOpacity={0.85}
+          >
+            <View style={[s.tileIcon, { backgroundColor: tile.color + '22' }]}>
+              <Ionicons name={tile.icon} size={20} color={tile.color} />
+            </View>
+            <Text style={s.tileLabel} numberOfLines={1}>{tile.label}</Text>
+            <Text style={s.tileHint} numberOfLines={2}>{tile.hint}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
-
-      {/* Cross: strength and functional training live in their own section */}
-      <TouchableOpacity
-        style={[s.guidedCard, { borderColor: '#EC489955', backgroundColor: '#EC489912' }]}
-        onPress={() => navigation.navigate('Cross')}
-        activeOpacity={0.88}
-      >
-        <View style={[s.guidedIcon, { backgroundColor: '#EC489925' }]}>
-          <Ionicons name="barbell" size={24} color="#EC4899" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.guidedTitle}>Cross</Text>
-          <Text style={s.guidedSub}>
-            WODs del coach, Tabata, cronómetro y fuerza
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color="#EC4899" />
-      </TouchableOpacity>
-
-      {/* Clases guiadas */}
-      <TouchableOpacity
-        style={[s.guidedCard, { borderColor: theme.primary + '44', backgroundColor: theme.primary + '12' }]}
-        onPress={() => navigation.navigate('WorkoutBuilder', { initialTab: 'templates' })}
-        activeOpacity={0.88}
-      >
-        <View style={[s.guidedIcon, { backgroundColor: theme.primary + '25' }]}>
-          <Ionicons name="play-circle" size={24} color={theme.primary} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.guidedTitle}>Clases guiadas</Text>
-          <Text style={s.guidedSub}>
-            Elige básico, series o profesional y sigue la clase paso a paso
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={theme.primary} />
-      </TouchableOpacity>
-
-      {/* Sesiones multideporte */}
-      <TouchableOpacity
-        style={[s.guidedCard, { borderColor: '#F9731644', backgroundColor: '#F9731612' }]}
-        onPress={() => navigation.navigate('WorkoutBuilder', { initialTab: 'templates' })}
-        activeOpacity={0.88}
-      >
-        <View style={[s.guidedIcon, { backgroundColor: '#F9731625' }]}>
-          <Ionicons name="shuffle" size={24} color="#F97316" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.guidedTitle}>Multideporte</Text>
-          <Text style={s.guidedSub}>
-            Triatlón, duatlón, acuatlón y bricks en una sola sesión
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color="#F97316" />
-      </TouchableOpacity>
 
       {/* AI Coach */}
       {coach && coach.tips && coach.tips.length > 0 && (
@@ -308,8 +308,31 @@ export default function HomeScreen() {
         </View>
       )}
 
+      {/* Descubrir: races, classes and news share one section instead of three */}
+      {(events.length > 0 || classes.length > 0 || news.length > 0) ? (
+        <View style={s.sectionWrap}>
+          <View style={s.recentHeader}>
+            <Text style={s.sectionTitle}>Descubrir</Text>
+          </View>
+          <View style={s.segmented}>
+            {DISCOVER_TABS.map((t) => {
+              const active = discoverTab === t.key;
+              return (
+                <TouchableOpacity
+                  key={t.key}
+                  style={[s.segment, active && { backgroundColor: theme.primary }]}
+                  onPress={() => setDiscoverTab(t.key)}
+                >
+                  <Text style={[s.segmentText, active && { color: '#fff' }]}>{t.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
+
       {/* Races & sport events */}
-      {events.length > 0 && (
+      {discoverTab === 'races' && events.length > 0 && (
         <View style={s.sectionWrap}>
           <View style={s.recentHeader}>
             <Text style={s.sectionTitle}>Carreras y eventos</Text>
@@ -374,7 +397,7 @@ export default function HomeScreen() {
       )}
 
       {/* Guided classes from the catalogue */}
-      {classes.length > 0 && (
+      {discoverTab === 'classes' && classes.length > 0 && (
         <View style={s.sectionWrap}>
           <View style={s.recentHeader}>
             <Text style={s.sectionTitle}>Clases dirigidas</Text>
@@ -419,7 +442,7 @@ export default function HomeScreen() {
       )}
 
       {/* News */}
-      {news.length > 0 && (
+      {discoverTab === 'news' && news.length > 0 && (
         <View style={s.sectionWrap}>
           <View style={s.recentHeader}>
             <Text style={s.sectionTitle}>Noticias de deporte</Text>
@@ -601,23 +624,23 @@ const makeStyles = (theme) => StyleSheet.create({
   startBtnInner: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10 },
   startBtnText:  { color: '#fff', fontSize: 17, fontWeight: '800' },
 
-  quickRow: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 20, marginTop: 14, gap: 12 },
-  quickCard: {
-    flexGrow: 1, flexBasis: '44%', minWidth: 150,
-    backgroundColor: theme.surface, borderRadius: 14, padding: 14,
-    flexDirection: 'row', alignItems: 'center', gap: 10,
+  tileGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 20 },
+  tile: {
+    flexGrow: 1, flexBasis: '30%', minWidth: 104,
+    padding: 12, borderRadius: 16, gap: 6,
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  tileIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  tileLabel: { fontSize: 13, fontWeight: '800', color: theme.textPrimary },
+  tileHint: { fontSize: 10.5, color: theme.textMuted, lineHeight: 14 },
+
+  segmented: {
+    flexDirection: 'row', gap: 6, marginHorizontal: 20, marginBottom: 10,
+    padding: 4, borderRadius: 12, backgroundColor: theme.surface,
     borderWidth: 1, borderColor: theme.surfaceBorder,
   },
-  quickIcon:  { width: 38, height: 38, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  quickLabel: { flex: 1, fontSize: 13, fontWeight: '600', color: theme.textPrimary },
-
-  guidedCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginTop: 12,
-    padding: 14, borderRadius: 16, borderWidth: 1,
-  },
-  guidedIcon: { width: 46, height: 46, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  guidedTitle: { fontSize: 14, fontWeight: '900', color: theme.textPrimary },
-  guidedSub: { fontSize: 11, color: theme.textSecondary, marginTop: 3, lineHeight: 15 },
+  segment: { flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: 'center' },
+  segmentText: { fontSize: 12, fontWeight: '800', color: theme.textSecondary },
 
   recentSection: { marginHorizontal: 20, marginTop: 24 },
   recentHeader:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
