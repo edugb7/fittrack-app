@@ -134,6 +134,59 @@ def save(image, name):
     print(f"  {name}: {image.size[0]}x{image.size[1]}")
 
 
+def tile(size):
+    """The rounded dark tile with the bolt: the favicon / touch icon mark."""
+    canvas = size * SS
+    base = background(canvas).convert("RGBA")
+    rounded = Image.new("L", (canvas, canvas), 0)
+    ImageDraw.Draw(rounded).rounded_rectangle(
+        [0, 0, canvas - 1, canvas - 1], radius=int(canvas * 0.22), fill=255)
+    base.putalpha(rounded)
+
+    bolt = bolt_mask(int(canvas * 0.68))
+    mask = Image.new("L", (canvas, canvas), 0)
+    mask.paste(bolt, ((canvas - bolt.width) // 2, (canvas - bolt.height) // 2))
+    colored = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+    colored.paste(gradient(canvas), (0, 0), mask)
+
+    return Image.alpha_composite(base, colored).resize((size, size), Image.LANCZOS)
+
+
+def save_web_icons():
+    """Write the browser icons into public/, which Expo copies verbatim.
+
+    A favicon in `public/` wins over the one Expo derives from app.json, and
+    Expo's own ICO only contains 16/32/48 px: too small for pinned tabs, bookmarks
+    and high-DPI screens. This ICO carries up to 256 px and the PNGs cover the
+    iOS home screen and Android/PWA installs.
+    """
+    public_dir = os.path.join(ROOT, "public")
+    os.makedirs(public_dir, exist_ok=True)
+
+    # One master render, downscaled by Pillow for every size.
+    master = tile(256)
+    ico_path = os.path.join(public_dir, "favicon.ico")
+    master.save(ico_path, format="ICO",
+                sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    print(f"  public/favicon.ico: 16-256 px ({os.path.getsize(ico_path)} bytes)")
+
+    for size, name in (
+        (180, "apple-touch-icon.png"),   # iOS home screen, auto-detected
+        (192, "icon-192.png"),           # Android / PWA
+        (512, "icon-512.png"),           # PWA splash / store listings
+    ):
+        image = master.resize((size, size), Image.LANCZOS)
+        path = os.path.join(public_dir, name)
+        image.save(path, "PNG", optimize=True)
+        print(f"  public/{name}: {size}x{size}")
+
+    # Modern browsers accept a PNG icon declared in the document; keeping it in
+    # public/ means it is served at /favicon.png as well.
+    png_path = os.path.join(public_dir, "favicon.png")
+    master.resize((64, 64), Image.LANCZOS).save(png_path, "PNG", optimize=True)
+    print("  public/favicon.png: 64x64")
+
+
 def main():
     if not os.path.exists(PACEFORGE_ICON):
         raise SystemExit(f"PaceForge icon not found at {PACEFORGE_ICON}")
@@ -155,23 +208,7 @@ def main():
     save(fg.resize((1024, 1024), Image.LANCZOS), "adaptive-icon.png")
 
     # Favicon: dark rounded tile so the mark reads on light and dark tabs.
-    fav_size = 196 * SS
-    fav = background(fav_size).convert("RGBA")
-    radius = int(fav_size * 0.22)
-    rounded = Image.new("L", (fav_size, fav_size), 0)
-    ImageDraw.Draw(rounded).rounded_rectangle(
-        [0, 0, fav_size - 1, fav_size - 1], radius=radius, fill=255)
-    fav.putalpha(rounded)
-    mark = Image.new("RGBA", (fav_size, fav_size), (0, 0, 0, 0))
-    small_bolt = bolt_mask(int(fav_size * 0.68))
-    bolt_canvas = Image.new("L", (fav_size, fav_size), 0)
-    bolt_canvas.paste(small_bolt, ((fav_size - small_bolt.width) // 2,
-                                   (fav_size - small_bolt.height) // 2))
-    colored = Image.new("RGBA", (fav_size, fav_size), (0, 0, 0, 0))
-    colored.paste(gradient(fav_size), (0, 0), bolt_canvas)
-    mark = Image.alpha_composite(mark, colored)
-    fav = Image.alpha_composite(fav, mark)
-    save(fav.resize((196, 196), Image.LANCZOS), "favicon.png")
+    save(tile(196), "favicon.png")
 
     # Splash: centred mark on the app background.
     splash = Image.new("RGB", (1242 * 2, 2436 * 2), BG)
@@ -189,6 +226,9 @@ def main():
     white = Image.new("RGBA", (notif_size, notif_size), WHITE + (255,))
     notif.paste(white, (0, 0), mask)
     save(notif.resize((96, 96), Image.LANCZOS), "notification-icon.png")
+
+    # Browser assets live in public/ so Expo copies them into the build.
+    save_web_icons()
 
 
 if __name__ == "__main__":

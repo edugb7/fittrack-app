@@ -10,7 +10,9 @@ import { useThemeStore } from '../store/useThemeStore';
 import { useHomeStore } from '../store/useHomeStore';
 import { useSportStore } from '../store/useSportStore';
 import { useTabataTimer, useStopwatch, INTERVAL_PRESETS } from '../coach/useTabataTimer';
-import { generateWorkout, getCrossfitHeroes } from '../services/extraService';
+import {
+  generateWorkout, getCrossfitHeroes, getGeneratorEquipment, getGeneratorMuscles,
+} from '../services/extraService';
 import { getMyWorkouts } from '../services/dataService';
 import { Alert } from '../utils/alert';
 
@@ -26,14 +28,61 @@ const WOD_FORMATS = [
   { key: 'HYPERTROPHY', label: 'Hipertrofia', hint: 'Volumen y máquinas' },
 ];
 
-const FOCUS = [
-  { key: 'FULL_BODY', label: 'Full body' },
-  { key: 'CHEST', label: 'Pecho' },
-  { key: 'BACK', label: 'Espalda' },
-  { key: 'LEGS', label: 'Piernas' },
-  { key: 'SHOULDERS', label: 'Hombros' },
-  { key: 'ARMS', label: 'Brazos' },
-  { key: 'CORE', label: 'Core' },
+/**
+ * Quick splits a lifter actually programmes.
+ *
+ * Each entry pre-selects the muscle keys the backend understands, so "Espalda
+ * y bíceps" is one tap instead of hunting through the chips.
+ */
+const SPLITS = [
+  { key: 'full', label: 'Full body', muscles: ['FULL_BODY'] },
+  { key: 'push', label: 'Pecho + tríceps', muscles: ['CHEST', 'TRICEPS'] },
+  { key: 'pull', label: 'Espalda + bíceps', muscles: ['BACK', 'BICEPS'] },
+  { key: 'legs', label: 'Piernas + glúteos', muscles: ['LEGS', 'GLUTES'] },
+  { key: 'glutes', label: 'Glúteos + bíceps', muscles: ['GLUTES', 'BICEPS'] },
+  { key: 'shoulders', label: 'Hombros + core', muscles: ['SHOULDERS', 'CORE'] },
+];
+
+/** Fallback when the catalog cannot be loaded (offline). */
+const FOCUS_FALLBACK = [
+  { key: 'FULL_BODY', label: 'Todo el cuerpo', icon: 'body-outline' },
+  { key: 'CHEST', label: 'Pecho', icon: 'fitness-outline' },
+  { key: 'BACK', label: 'Espalda', icon: 'arrow-up-circle-outline' },
+  { key: 'LEGS', label: 'Piernas', icon: 'walk-outline' },
+  { key: 'GLUTES', label: 'Glúteos', icon: 'body-outline' },
+  { key: 'SHOULDERS', label: 'Hombros', icon: 'barbell-outline' },
+  { key: 'BICEPS', label: 'Bíceps', icon: 'barbell-outline' },
+  { key: 'TRICEPS', label: 'Tríceps', icon: 'barbell-outline' },
+  { key: 'CORE', label: 'Core', icon: 'medal-outline' },
+];
+
+/** Equipment groups, so the list stays readable in a small screen. */
+const GEAR_GROUPS = [
+  {
+    key: 'free',
+    label: 'Peso libre',
+    keys: ['DUMBBELLS', 'BARBELL', 'KETTLEBELL', 'MED_BALL', 'SANDBAG', 'PLATE'],
+  },
+  {
+    key: 'machines',
+    label: 'Máquinas',
+    keys: ['MACHINE', 'CABLE_MACHINE', 'SMITH_MACHINE', 'BENCH'],
+  },
+  {
+    key: 'calisthenics',
+    label: 'Calistenia',
+    keys: ['PULLUP_BAR', 'RINGS', 'BOX', 'WALL', 'MAT'],
+  },
+  {
+    key: 'cardio',
+    label: 'Cardio',
+    keys: ['JUMP_ROPE', 'ROWER', 'BIKE_ERG'],
+  },
+  {
+    key: 'bands',
+    label: 'Gomas',
+    keys: ['BANDS'],
+  },
 ];
 
 const DURATIONS = [10, 15, 20, 30, 45];
@@ -59,6 +108,10 @@ export default function CrossScreen() {
   // ── Coach-generated WOD ────────────────────────────────────────────────
   const [format, setFormat] = useState('AMRAP');
   const [focus, setFocus] = useState(['FULL_BODY']);
+  const [equipment, setEquipment] = useState([]);
+  const [equipmentOptions, setEquipmentOptions] = useState([]);
+  const [muscleOptions, setMuscleOptions] = useState(FOCUS_FALLBACK);
+  const [gearGroup, setGearGroup] = useState('machines');
   const [minutes, setMinutes] = useState(20);
   const [level, setLevel] = useState('INTERMEDIATE');
   const [generating, setGenerating] = useState(false);
@@ -89,6 +142,36 @@ export default function CrossScreen() {
       .catch(() => setHeroes([]));
   }, []);
 
+  // Catalogs come from the API so the chips never drift from what the
+  // generator actually understands.
+  useEffect(() => {
+    getGeneratorEquipment()
+      .then((list) => setEquipmentOptions(Array.isArray(list) ? list : []))
+      .catch(() => setEquipmentOptions([]));
+    getGeneratorMuscles()
+      .then((list) => setMuscleOptions(Array.isArray(list) && list.length ? list : FOCUS_FALLBACK))
+      .catch(() => setMuscleOptions(FOCUS_FALLBACK));
+  }, []);
+
+  const toggleEquipment = (key) => {
+    setEquipment((prev) => (prev.includes(key)
+      ? prev.filter((k) => k !== key)
+      : [...prev, key]));
+  };
+
+  const applySplit = (split) => {
+    setFocus(split.muscles);
+  };
+
+  const activeSplit = SPLITS.find(
+    (split) => split.muscles.length === focus.length
+      && split.muscles.every((key) => focus.includes(key)),
+  )?.key;
+
+  const gearOptions = equipmentOptions.filter((option) => option.key !== 'BODYWEIGHT');
+  const gearByKey = Object.fromEntries(equipmentOptions.map((o) => [o.key, o]));
+  const visibleGear = GEAR_GROUPS.find((g) => g.key === gearGroup)?.keys || [];
+
   const startHero = () => {
     if (!selectedHero) return;
     setActiveHero(selectedHero);
@@ -116,7 +199,7 @@ export default function CrossScreen() {
         difficulty: level,
         targetMuscles: focus.length ? focus : ['FULL_BODY'],
         targetMuscle: focus.join(',') || 'FULL_BODY',
-        equipment: [],
+        equipment,
       });
       setWod(data);
     } catch (e) {
@@ -346,20 +429,102 @@ export default function CrossScreen() {
             })}
           </View>
 
-          <Text style={s.label}>Enfoque</Text>
+          <Text style={s.label}>Enfoque rápido</Text>
           <View style={s.chips}>
-            {FOCUS.map((f) => {
-              const active = focus.includes(f.key);
+            {SPLITS.map((split) => {
+              const active = activeSplit === split.key;
               return (
                 <TouchableOpacity
-                  key={f.key}
+                  key={split.key}
                   style={[s.chip, active && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
-                  onPress={() => toggleFocus(f.key)}
+                  onPress={() => applySplit(split)}
                 >
-                  <Text style={[s.chipText, active && { color: ACCENT }]}>{f.label}</Text>
+                  <Text style={[s.chipText, active && { color: ACCENT }]}>{split.label}</Text>
                 </TouchableOpacity>
               );
             })}
+          </View>
+
+          <Text style={s.label}>Músculos</Text>
+          <View style={s.chips}>
+            {muscleOptions.map((muscle) => {
+              const active = muscle.key === 'FULL_BODY'
+                ? focus.includes('FULL_BODY')
+                : focus.includes(muscle.key);
+              return (
+                <TouchableOpacity
+                  key={muscle.key}
+                  style={[s.chip, active && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
+                  onPress={() => toggleFocus(muscle.key)}
+                >
+                  <Ionicons
+                    name={muscle.icon || 'body-outline'}
+                    size={12}
+                    color={active ? ACCENT : theme.textMuted}
+                  />
+                  <Text style={[s.chipText, active && { color: ACCENT }]}>{muscle.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={s.hint}>
+            {focus.includes('FULL_BODY') || focus.length === 0
+              ? 'Todo el cuerpo: el coach reparte el trabajo entre varios grupos.'
+              : `Sesión de ${focus.map((key) => (muscleOptions.find((m) => m.key === key)?.label || key).toLowerCase()).join(' + ')}.`}
+          </Text>
+
+          <Text style={s.label}>Material</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+            <View style={s.chips}>
+              {GEAR_GROUPS.map((group) => {
+                const active = gearGroup === group.key;
+                return (
+                  <TouchableOpacity
+                    key={group.key}
+                    style={[s.chipSmall, active && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
+                    onPress={() => setGearGroup(group.key)}
+                  >
+                    <Text style={[s.chipText, active && { color: ACCENT }]}>{group.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </ScrollView>
+          <View style={s.chips}>
+            {visibleGear.map((key) => {
+              const option = gearByKey[key];
+              if (!option) return null;
+              const active = equipment.includes(key);
+              return (
+                <TouchableOpacity
+                  key={key}
+                  style={[s.chip, active && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
+                  onPress={() => toggleEquipment(key)}
+                >
+                  <Ionicons
+                    name={option.icon || 'barbell-outline'}
+                    size={12}
+                    color={active ? ACCENT : theme.textMuted}
+                  />
+                  <Text style={[s.chipText, active && { color: ACCENT }]}>{option.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+            {visibleGear.length === 0 ? (
+              <Text style={s.hint}>Cargando material…</Text>
+            ) : null}
+          </View>
+          <View style={s.gearFooter}>
+            <Text style={s.hint}>
+              {equipment.length === 0
+                ? 'Sin material: la sesión se construye con peso corporal.'
+                : `${equipment.length} seleccionados`}
+            </Text>
+            {equipment.length > 0 ? (
+              <TouchableOpacity onPress={() => setEquipment([])}>
+                <Text style={[s.hint, { color: ACCENT, fontWeight: '800' }]}>Limpiar</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           <View style={s.rowTwo}>
@@ -668,6 +833,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
     paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
     borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surfaceElevated,
   },
@@ -677,6 +843,9 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   },
   chipText: { fontSize: 12, fontWeight: '700', color: theme.textSecondary },
   hint: { fontSize: 11, color: theme.textMuted, marginTop: 10, textAlign: 'center' },
+  gearFooter: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4,
+  },
   rowTwo: { flexDirection: 'row', gap: 12 },
 
   primaryBtn: {

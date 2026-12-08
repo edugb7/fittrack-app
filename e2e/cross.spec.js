@@ -7,6 +7,33 @@ const API = 'https://fitness-backend-ly8m.onrender.com';
 async function mockBackend(page) {
   await page.route(`${API}/**`, async (route) => {
     const url = route.request().url();
+    if (url.includes('/ai/equipment')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { key: 'BODYWEIGHT', label: 'Peso corporal', icon: 'body-outline' },
+          { key: 'DUMBBELLS', label: 'Mancuernas', icon: 'barbell-outline' },
+          { key: 'BARBELL', label: 'Barra', icon: 'barbell-outline' },
+          { key: 'MACHINE', label: 'Máquinas de gimnasio', icon: 'barbell-outline' },
+          { key: 'CABLE_MACHINE', label: 'Poleas', icon: 'git-network-outline' },
+          { key: 'BANDS', label: 'Gomas', icon: 'git-branch-outline' },
+        ]),
+      });
+    }
+    if (url.includes('/ai/muscles')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { key: 'FULL_BODY', label: 'Todo el cuerpo', icon: 'body-outline' },
+          { key: 'BACK', label: 'Espalda', icon: 'arrow-up-circle-outline' },
+          { key: 'CHEST', label: 'Pecho', icon: 'fitness-outline' },
+          { key: 'BICEPS', label: 'Bíceps', icon: 'barbell-outline' },
+          { key: 'TRICEPS', label: 'Tríceps', icon: 'barbell-outline' },
+        ]),
+      });
+    }
     if (url.includes('/crossfit/heroes')) {
       return route.fulfill({
         status: 200,
@@ -166,5 +193,64 @@ test.describe('cross section', () => {
 
     await expect(page.getByText('Cross y fuerza').first()).toBeVisible();
     await expect(page.getByText('Plantillas').first()).toBeVisible();
+  });
+
+  test('the coach offers muscle splits, muscles and equipment', async ({ page }) => {
+    await openCross(page);
+
+    // Splits: the combinations a lifter actually programmes.
+    await expect(page.getByText('Espalda + bíceps')).toBeVisible();
+    await expect(page.getByText('Glúteos + bíceps')).toBeVisible();
+    await expect(page.getByText('Pecho + tríceps')).toBeVisible();
+
+    // Individual muscles, including biceps and triceps separately.
+    await expect(page.getByText('Bíceps', { exact: true })).toBeVisible();
+    await expect(page.getByText('Tríceps', { exact: true })).toBeVisible();
+
+    // Equipment is grouped, machines first.
+    await expect(page.getByText('Material', { exact: true })).toBeVisible();
+    await expect(page.getByText('Máquinas', { exact: true })).toBeVisible();
+    await expect(page.getByText('Sin material')).toBeVisible();
+  });
+
+  test('a split plus equipment is sent to the coach', async ({ page }) => {
+    await openCross(page);
+
+    let payload = null;
+    await page.route(`${API}/**`, async (route) => {
+      if (route.request().url().includes('/ai/generate-workout')) {
+        payload = route.request().postDataJSON();
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            name: 'Espalda + bíceps',
+            description: 'Sesión de Cross',
+            activityType: 'CROSSFIT',
+            difficulty: 'INTERMEDIATE',
+            targetMuscle: 'BACK,BICEPS',
+            estimatedDuration: 2400,
+            wodType: 'HYPERTROPHY',
+            rounds: null,
+            timeCapSeconds: null,
+            repScheme: '',
+            coachNotes: '',
+            equipment: 'Mancuernas',
+            warnings: [],
+            exercises: [],
+          }),
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+
+    await page.getByText('Espalda + bíceps').click();
+    await page.getByText('Peso libre', { exact: true }).click();
+    await page.getByText('Mancuernas', { exact: true }).click();
+    await page.getByText('Generar WOD').click();
+
+    await expect(page.getByText('Espalda + bíceps').last()).toBeVisible({ timeout: 15_000 });
+    expect(payload?.targetMuscles).toEqual(['BACK', 'BICEPS']);
+    expect(payload?.equipment).toEqual(['DUMBBELLS']);
   });
 });

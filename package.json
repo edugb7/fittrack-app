@@ -11,7 +11,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "clean": "expo start -c",
-    "build:web": "expo export --platform web --output-dir dist",
+    "build:web": "expo export --platform web --output-dir dist && node scripts/postbuild-web.js",
     "e2e": "npm run build:web && playwright test",
     "e2e:report": "playwright show-report",
     "prebuild": "expo prebuild --clean"
