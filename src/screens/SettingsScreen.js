@@ -19,7 +19,8 @@ import {
   initHealthKit, isHealthKitAvailable, getTodayHealthSummary, getRecentWorkouts,
 } from '../services/health/health';
 import { getWatchSummary } from '../services/extraService';
-import { getSpotifyStatus, connectSpotify, disconnectSpotify } from '../music/spotify/spotifyService';
+import { getSpotifyStatus, openSpotifyAuth, disconnectSpotify } from '../music/spotify/spotifyService';
+import { describeApiError } from '../services/api';
 import { Alert } from '../utils/alert';
 
 // ── Campo de perfil con estado local (evita re-render del padre en cada letra) ─
@@ -181,7 +182,7 @@ export default function SettingsScreen() {
 
   const handleSpotifyConnect = async () => {
     try {
-      await connectSpotify();
+      await openSpotifyAuth();
       // El callback del OAuth actualizará el estado; refrescamos después de volver
       setTimeout(async () => {
         try {
@@ -191,7 +192,7 @@ export default function SettingsScreen() {
         } catch {}
       }, 3000);
     } catch (e) {
-      Alert.alert('Error', e?.message || 'No se pudo conectar con Spotify');
+      Alert.alert('Error', describeApiError(e, 'No se pudo conectar con Spotify'));
     }
   };
 

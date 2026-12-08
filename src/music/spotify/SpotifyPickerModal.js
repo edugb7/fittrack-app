@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, Modal, TouchableOpacity,
   FlatList, TextInput, ActivityIndicator, Image,
@@ -6,8 +6,9 @@ import {
 import { Ionicons }      from '@expo/vector-icons';
 import { useThemeStore } from '../../store/useThemeStore';
 import { usePlayer }     from '../PlayerContext';
+import { describeApiError } from '../../services/api';
 import {
-  getSpotifyStatus, connectSpotify, getPlaylists, searchTracks,
+  getSpotifyStatus, openSpotifyAuth, getPlaylists, searchTracks,
 } from './spotifyService';
 
 export default function SpotifyPickerModal({
@@ -20,28 +21,95 @@ export default function SpotifyPickerModal({
   const [tab,           setTab]           = useState('playlists');
   const [connected,     setConnected]     = useState(false);
   const [loading,       setLoading]       = useState(false);
+  const [connecting,    setConnecting]    = useState(false);
+  const [waitingAuth,   setWaitingAuth]   = useState(false);
+  const [connectError,  setConnectError]  = useState(null);
   const [playlists,     setPlaylists]     = useState([]);
   const [searchQuery,   setSearch]        = useState('');
   const [tracks,        setTracks]        = useState([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const pollRef = useRef(null);
 
   useEffect(() => { if (visible) checkConnection(); }, [visible]);
 
-  const checkConnection = async () => {
-    setLoading(true);
+  // Stop polling when the sheet closes or the component unmounts.
+  useEffect(() => () => {
+    if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+  }, []);
+
+  useEffect(() => {
+    if (!visible && pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+      setWaitingAuth(false);
+    }
+  }, [visible]);
+
+  const fetchStatus = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const status = await getSpotifyStatus();
-      setConnected(status.connected);
-      if (status.connected) loadPlaylists();
-    } catch {
+      setConnected(Boolean(status?.connected));
+      if (status?.connected) {
+        setConnectError(null);
+        loadPlaylists();
+      }
+      return Boolean(status?.connected);
+    } catch (e) {
       setConnected(false);
+      if (!silent) setConnectError(describeApiError(e, 'No se pudo consultar Spotify'));
+      return false;
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
+  const checkConnection = () => fetchStatus();
+
   const loadPlaylists = async () => {
     try { setPlaylists((await getPlaylists()) || []); } catch {}
+  };
+
+  /**
+   * The authorize URL comes from the backend, so it cannot be opened
+   * synchronously. Browsers block window.open() after an await, hence the
+   * blank tab is created first and navigated once the URL arrives. The token is
+   * stored server-side, so polling /spotify/status detects the callback even
+   * when the browser cannot follow the fittrack:// deep link.
+   */
+  const startPolling = () => {
+    setWaitingAuth(true);
+    if (pollRef.current) clearInterval(pollRef.current);
+    let tries = 0;
+    pollRef.current = setInterval(async () => {
+      tries += 1;
+      const ok = await fetchStatus({ silent: true });
+      if (ok) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+        setWaitingAuth(false);
+        return;
+      }
+      if (tries >= 48) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+        setWaitingAuth(false);
+        setConnectError('No se completó la autorización de Spotify. Vuelve a intentarlo.');
+      }
+    }, 2500);
+  };
+
+  const handleConnect = async () => {
+    setConnectError(null);
+    setConnecting(true);
+    try {
+      await openSpotifyAuth();
+      startPolling();
+    } catch (e) {
+      setConnectError(describeApiError(e, 'No se pudo iniciar la conexión con Spotify'));
+    } finally {
+      setConnecting(false);
+    }
   };
 
   const handleSearch = async (q) => {
@@ -138,22 +206,37 @@ export default function SpotifyPickerModal({
               <Ionicons name="musical-notes-outline" size={56} color={theme.textMuted} />
               <Text style={s.connectTitle}>Conecta tu Spotify</Text>
               <Text style={s.connectSub}>Escucha música mientras entrenas</Text>
+
+              {connectError ? (
+                <View style={s.errorBox}>
+                  <Ionicons name="alert-circle-outline" size={14} color={theme.error || '#F43F5E'} />
+                  <Text style={s.errorBoxText}>{connectError}</Text>
+                </View>
+              ) : null}
+
+              {waitingAuth ? (
+                <View style={s.waitingRow}>
+                  <ActivityIndicator size="small" color={spotifyGreen} />
+                  <Text style={s.waitingText}>Esperando autorización en el navegador…</Text>
+                </View>
+              ) : null}
+
               <TouchableOpacity
-                style={[s.connectBtn, { backgroundColor: spotifyGreen }]}
-                onPress={async () => {
-                  try {
-                    await connectSpotify();
-                    setTimeout(checkConnection, 3000);
-                  } catch (e) {
-                    // Silencioso: el usuario ya verá el error en el navegador
-                  }
-                }}
+                style={[s.connectBtn, { backgroundColor: spotifyGreen }, connecting && { opacity: 0.6 }]}
+                onPress={handleConnect}
+                disabled={connecting}
               >
-                <Ionicons name="musical-notes" size={18} color="#fff" />
-                <Text style={s.connectBtnText}>Conectar con Spotify</Text>
+                {connecting
+                  ? <ActivityIndicator size="small" color="#fff" />
+                  : <Ionicons name="musical-notes" size={18} color="#fff" />}
+                <Text style={s.connectBtnText}>
+                  {connectError ? 'Reintentar' : 'Conectar con Spotify'}
+                </Text>
               </TouchableOpacity>
+
               <Text style={s.hintText}>
-                Se abrirá tu navegador para autorizar la conexión
+                Se abrirá tu navegador para autorizar la conexión. Al terminar, esta
+                ventana se actualizará sola.
               </Text>
             </View>
           ) : (
@@ -231,7 +314,15 @@ const makeStyles = (theme) => StyleSheet.create({
   connectSub:   { fontSize: 13, color: theme.textSecondary, textAlign: 'center' },
   connectBtn:   { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 24, paddingVertical: 13, paddingHorizontal: 28, marginTop: 6 },
   connectBtnText: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  hintText:     { fontSize: 11, color: theme.textMuted, textAlign: 'center', marginTop: 4 },
+  hintText:     { fontSize: 11, color: theme.textMuted, textAlign: 'center', marginTop: 4, lineHeight: 16 },
+  errorBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10,
+    backgroundColor: (theme.error || '#F43F5E') + '18',
+  },
+  errorBoxText: { flex: 1, fontSize: 11, color: theme.textSecondary, lineHeight: 16 },
+  waitingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  waitingText: { fontSize: 12, color: theme.textSecondary },
   tabs:         { flexDirection: 'row', backgroundColor: theme.surfaceElevated, borderRadius: 12, padding: 4, marginBottom: 14 },
   tab:          { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 9 },
   tabText:      { fontSize: 13, fontWeight: '600', color: theme.textSecondary },
