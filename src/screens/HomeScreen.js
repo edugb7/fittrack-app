@@ -6,15 +6,24 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { getGoals, getNews, getEvents, getAiCoach } from '../services/extraService';
+import { getWorkoutTemplates } from '../services/dataService';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useThemeStore } from '../store/useThemeStore';
 import { useActivityStore } from '../store/useActivityStore';
 import { useSportStore } from '../store/useSportStore';
 import { ACTIVITIES_LIST, ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
+import { webScrollProps } from '../theme/webTheme';
 import { formatDistance, formatDuration, formatDateTime } from '../utils/format';
 
 const { width } = Dimensions.get('window');
+
+/** Difficulty labels shown on the guided-class cards. */
+const DIFFICULTY_LABELS = {
+  BEGINNER: 'principiante',
+  INTERMEDIATE: 'intermedio',
+  ADVANCED: 'avanzado',
+};
 
 export default function HomeScreen() {
   const theme       = useThemeStore((s) => s.theme);
@@ -30,6 +39,7 @@ export default function HomeScreen() {
   const [goals, setGoals]                 = useState([]);
   const [news, setNews]                   = useState([]);
   const [events, setEvents]               = useState([]);
+  const [classes, setClasses]             = useState([]);
   const [coach, setCoach]                 = useState(null);
 
   const s = makeStyles(theme);
@@ -45,7 +55,18 @@ export default function HomeScreen() {
     fetchStats();
     getGoals().then((g) => setGoals(Array.isArray(g) ? g.slice(0, 3) : [])).catch(() => {});
     getNews().then((n) => setNews(Array.isArray(n) ? n.slice(0, 4) : [])).catch(() => {});
-    getEvents().then((e) => setEvents(Array.isArray(e) ? e.slice(0, 3) : [])).catch(() => {});
+    // Races first: they have a date, so they are the most actionable events.
+    getEvents()
+      .then((e) => {
+        const list = Array.isArray(e) ? e : [];
+        const races = list.filter((ev) => (ev.type || '').toUpperCase() === 'RACE');
+        const rest = list.filter((ev) => (ev.type || '').toUpperCase() !== 'RACE');
+        setEvents([...races, ...rest].slice(0, 6));
+      })
+      .catch(() => {});
+    getWorkoutTemplates()
+      .then((t) => setClasses(Array.isArray(t) ? t.slice(0, 6) : []))
+      .catch(() => {});
     getAiCoach().then(setCoach).catch(() => {});
   }, []));
 
@@ -77,8 +98,10 @@ export default function HomeScreen() {
   return (
     <ScrollView
       style={s.container}
-      contentContainerStyle={{ paddingBottom: 30 }}
+      // The tab bar floats over the content, so the last card needs clearance.
+      contentContainerStyle={{ paddingBottom: 120 }}
       showsVerticalScrollIndicator={false}
+      {...webScrollProps('y')}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />}
     >
       {/* Header */}
@@ -164,6 +187,7 @@ export default function HomeScreen() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        {...webScrollProps('x')}
         contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}
         style={{ marginBottom: 4 }}
       >
@@ -268,43 +292,112 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {/* Events near me */}
+      {/* Races & sport events */}
       {events.length > 0 && (
         <View style={s.sectionWrap}>
           <View style={s.recentHeader}>
-            <Text style={s.sectionTitle}>Eventos cerca de ti</Text>
+            <Text style={s.sectionTitle}>Carreras y eventos</Text>
             <TouchableOpacity onPress={() => navigation.navigate('Events')}>
               <Text style={s.linkText}>Ver todos</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
-            {events.map((event) => (
-              <TouchableOpacity
-                key={event.id}
-                style={s.eventCard}
-                onPress={() => navigation.navigate('Events')}
-                activeOpacity={0.9}
-              >
-                <View style={[s.eventIcon, { backgroundColor: theme.primary + '20' }]}>
-                  <Ionicons
-                    name={event.sport === 'CYCLING' ? 'bicycle' : 'walk'}
-                    size={18}
-                    color={theme.primary}
-                  />
-                </View>
-                <Text style={s.eventName} numberOfLines={2}>{event.name}</Text>
-                <Text style={s.eventMeta}>
-                  {new Date(event.eventDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
-                  {event.price > 0 ? ` · ${event.price} €` : ' · Gratis'}
-                </Text>
-                <View style={[s.eventBadge, { backgroundColor: theme.primary + '15' }]}>
-                  <Text style={[s.eventBadgeText, { color: theme.primary }]}>
-                    {event.registeredByMe ? 'Apuntado' : `En ${event.daysLeft} días`}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            {...webScrollProps('x')}
+            contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
+          >
+            {events.map((event) => {
+              const isRace = (event.type || '').toUpperCase() === 'RACE';
+              const days = event.daysLeft;
+              return (
+                <TouchableOpacity
+                  key={event.id}
+                  style={s.eventCard}
+                  onPress={() => navigation.navigate('Events')}
+                  activeOpacity={0.9}
+                >
+                  {event.imageUrl ? (
+                    <Image source={{ uri: event.imageUrl }} style={s.eventImage} resizeMode="cover" />
+                  ) : null}
+                  <View style={s.eventBody}>
+                    <View style={s.eventTagRow}>
+                      <View style={[s.eventTag, { backgroundColor: theme.primary + '18' }]}>
+                        <Ionicons name={isRace ? 'flag' : 'calendar'} size={10} color={theme.primary} />
+                        <Text style={[s.eventTagText, { color: theme.primary }]}>
+                          {isRace ? 'Carrera' : 'Evento'}
+                        </Text>
+                      </View>
+                      {event.distance > 0 ? (
+                        <Text style={s.eventDistance}>
+                          {event.distance >= 1000
+                            ? `${(event.distance / 1000).toFixed(event.distance % 1000 ? 1 : 0)} km`
+                            : `${Math.round(event.distance)} m`}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text style={s.eventName} numberOfLines={2}>{event.name}</Text>
+                    <Text style={s.eventMeta} numberOfLines={1}>
+                      {new Date(event.eventDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
+                      {event.city ? ` · ${event.city}` : ''}
+                      {event.price > 0 ? ` · ${event.price} €` : ' · Gratis'}
+                    </Text>
+                    <View style={[s.eventBadge, { backgroundColor: theme.primary + '15' }]}>
+                      <Text style={[s.eventBadgeText, { color: theme.primary }]}>
+                        {event.registeredByMe
+                          ? 'Apuntado'
+                          : typeof days === 'number' ? `En ${days} días` : 'Inscripción abierta'}
+                      </Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Guided classes from the catalogue */}
+      {classes.length > 0 && (
+        <View style={s.sectionWrap}>
+          <View style={s.recentHeader}>
+            <Text style={s.sectionTitle}>Clases dirigidas</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('WorkoutBuilder', { initialTab: 'templates' })}>
+              <Text style={s.linkText}>Ver todas</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            {...webScrollProps('x')}
+            contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
+          >
+            {classes.map((item) => {
+              // activityType is the backend enum key; the colour map is indexed by label.
+              const label = ACTIVITY_TYPE_MAP[item.activityType] || item.activityType;
+              const color = ACTIVITY_COLORS[label] || theme.primary;
+              return (
+                <TouchableOpacity
+                  key={item.key || item.id}
+                  style={[s.classCard, { borderColor: color + '55' }]}
+                  onPress={() => navigation.navigate('GuidedClass', { templateKey: item.key })}
+                  activeOpacity={0.9}
+                >
+                  <View style={[s.classIcon, { backgroundColor: color + '22' }]}>
+                    <Ionicons name="play-circle" size={20} color={color} />
+                  </View>
+                  <Text style={s.className} numberOfLines={2}>{item.name}</Text>
+                  <Text style={s.classMeta} numberOfLines={1}>
+                    {item.exercises?.length || 0} bloques
+                    {item.difficulty ? ` · ${DIFFICULTY_LABELS[item.difficulty] || item.difficulty}` : ''}
                   </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+                  <View style={[s.classCta, { backgroundColor: color + '18' }]}>
+                    <Text style={[s.classCtaText, { color }]}>Empezar</Text>
+                    <Ionicons name="arrow-forward" size={11} color={color} />
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
         </View>
       )}
@@ -319,6 +412,7 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}
+            {...webScrollProps('x')}
             contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
             {news.map((item) => (
               <TouchableOpacity
@@ -433,14 +527,35 @@ const makeStyles = (theme) => StyleSheet.create({
   sectionWrap: { marginTop: 20 },
   linkText: { color: theme.primary, fontSize: 13, fontWeight: '600' },
   eventCard: {
-    width: 190, padding: 14, borderRadius: 16, gap: 6,
+    width: 210, borderRadius: 16, overflow: 'hidden',
     backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
   },
+  eventImage: { width: '100%', height: 78 },
+  eventBody: { padding: 12, gap: 6 },
+  eventTagRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  eventTag: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6,
+  },
+  eventTagText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.4, textTransform: 'uppercase' },
+  eventDistance: { fontSize: 11, fontWeight: '800', color: theme.textSecondary },
   eventIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   eventName: { fontSize: 14, fontWeight: '700', color: theme.textPrimary, minHeight: 36 },
   eventMeta: { fontSize: 11.5, color: theme.textMuted },
   eventBadge: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7, marginTop: 2 },
   eventBadgeText: { fontSize: 11, fontWeight: '800' },
+  classCard: {
+    width: 168, padding: 14, borderRadius: 16, gap: 7,
+    backgroundColor: theme.surface, borderWidth: 1,
+  },
+  classIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  className: { fontSize: 13.5, fontWeight: '800', color: theme.textPrimary, minHeight: 34 },
+  classMeta: { fontSize: 11, color: theme.textMuted },
+  classCta: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
+    marginTop: 2, paddingVertical: 6, borderRadius: 9,
+  },
+  classCtaText: { fontSize: 11, fontWeight: '800' },
   newsCard: {
     width: 220, borderRadius: 16, overflow: 'hidden',
     backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,

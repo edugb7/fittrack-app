@@ -8,7 +8,7 @@ import { SafeAreaProvider }               from 'react-native-safe-area-context';
 import * as Linking                       from 'expo-linking';
 
 import { useThemeStore }                  from './src/store/useThemeStore';
-import { applyWebTheme }                  from './src/theme/webTheme';
+import { applyWebTheme, installScrollTagger } from './src/theme/webTheme';
 import { useLanguageStore }               from './src/i18n';
 import { initApiToken, setApiToken, clearApiToken } from './src/services/api';
 import { readToken, clearSession } from './src/services/secureStorage';
@@ -123,6 +123,9 @@ export default function App() {
   // Keep browser-native input chrome (autofill background, focus ring) in
   // sync with the active palette. No-op on native platforms.
   useEffect(() => { applyWebTheme(theme); }, [theme]);
+
+  // Touch-scroll hints for every ScrollView rendered by react-native-web.
+  useEffect(() => { installScrollTagger(); }, []);
 
   useEffect(() => {
     const handleUrl = ({ url }) => {

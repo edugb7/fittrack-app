@@ -15,6 +15,8 @@ export const ACTIVITIES_LIST = [
   { name: 'Acuatlón',   icon: 'water',      backendType: 'AQUATHLON', color: '#0EA5E9' },
   { name: 'CrossFit',   icon: 'barbell',    backendType: 'CROSSFIT', color: '#EC4899' },
   { name: 'Fuerza',     icon: 'fitness',    backendType: 'STRENGTH', color: '#FBBF24' },
+  // Bodyweight functional work: movement and calorie burn with little or no load.
+  { name: 'Cardio',     icon: 'flame',      backendType: 'CARDIO',   color: '#F97316' },
   { name: 'Yoga',       icon: 'leaf',       backendType: 'YOGA',     color: '#C084FC' },
   { name: 'Pilates',    icon: 'body',       backendType: 'PILATES',  color: '#F472B6' },
   { name: 'Pádel',      icon: 'tennisball', backendType: 'PADEL',    color: '#EAB308' },

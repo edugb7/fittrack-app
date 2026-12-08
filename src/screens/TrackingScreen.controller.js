@@ -12,16 +12,17 @@ import { enqueueActivity, detectActivityType } from '../services/offlineQueue';
 import { useActivityStore } from '../store/useActivityStore';
 import { ACTIVITIES_LIST } from '../theme/colors';
 
-const NON_GPS_TYPES = ['CROSSFIT', 'STRENGTH', 'YOGA'];
+const NON_GPS_TYPES = ['CROSSFIT', 'STRENGTH', 'CARDIO', 'YOGA'];
 
 const MET = {
   RUNNING: 9.8, CYCLING: 7.5, SWIMMING: 8.3, WALKING: 3.8,
-  HIKING: 6.0, CROSSFIT: 8.0, STRENGTH: 5.0, YOGA: 2.5,
+  HIKING: 6.0, CROSSFIT: 8.0, STRENGTH: 5.0, CARDIO: 7.0, YOGA: 2.5,
 };
 
 /** Steps per minute by activity, used when no pedometer data is available. */
 const STEP_CADENCE = {
-  RUNNING: 165, WALKING: 110, HIKING: 120, CROSSFIT: 52, STRENGTH: 28, YOGA: 10,
+  RUNNING: 165, WALKING: 110, HIKING: 120, CROSSFIT: 52, STRENGTH: 28,
+  CARDIO: 90, YOGA: 10,
 };
 
 const BODY_WEIGHT_KG = 70;
