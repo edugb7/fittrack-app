@@ -30,8 +30,10 @@ export default function RegisterScreen({ navigation, setUserToken }) {
   const handleRegister = async () => {
     if (!form.name.trim() || !form.email.trim() || !form.password)
       return Alert.alert('Error', 'Completa todos los campos');
-    if (form.password.length < 6)
-      return Alert.alert('Error', 'La contraseña debe tener al menos 6 caracteres');
+    if (form.password.length < 8)
+      return Alert.alert('Error', 'La contraseña debe tener al menos 8 caracteres');
+    if (!/[A-Za-z]/.test(form.password) || !/\d/.test(form.password))
+      return Alert.alert('Error', 'La contraseña debe incluir al menos una letra y un número');
     if (form.password !== form.confirm)
       return Alert.alert('Error', 'Las contraseñas no coinciden');
 
@@ -100,7 +102,7 @@ export default function RegisterScreen({ navigation, setUserToken }) {
           <TextField
             theme={theme}
             icon="lock-closed-outline"
-            placeholder="Contraseña (mín. 6 caracteres)"
+            placeholder="Contraseña (mín. 8, letra y número)"
             value={form.password}
             onChangeText={(v) => update('password', v)}
             secure

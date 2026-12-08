@@ -126,8 +126,8 @@ export default function App() {
 
   useEffect(() => {
     const handleUrl = ({ url }) => {
-      console.log('DEEP LINK:', url);
-      // Después de conectar Spotify no tocamos el token
+      // Never log the full URL: deep links can carry tokens or user identifiers.
+      console.log('DEEP LINK recibido:', String(url).split('?')[0]);
     };
     const sub = Linking.addEventListener('url', handleUrl);
     Linking.getInitialURL().then((url) => { if (url) handleUrl({ url }); });

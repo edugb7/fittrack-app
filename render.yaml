@@ -22,3 +22,38 @@ services:
       - type: rewrite
         source: /*
         destination: /index.html
+    headers:
+      # Hardening for the static bundle. React Native Web injects a small
+      # inline <style>, hence 'unsafe-inline' in style-src only; scripts stay
+      # restricted to same-origin bundles.
+      - path: /*
+        name: Content-Security-Policy
+        value: >-
+          default-src 'self';
+          script-src 'self';
+          style-src 'self' 'unsafe-inline';
+          img-src 'self' data: blob: https:;
+          font-src 'self' data:;
+          media-src 'self' blob: https:;
+          connect-src 'self' https://fitness-backend-ly8m.onrender.com https://api.deezer.com https://api.spotify.com https://accounts.spotify.com;
+          frame-src https://www.youtube.com https://open.spotify.com;
+          object-src 'none';
+          base-uri 'self';
+          form-action 'self';
+          frame-ancestors 'none'
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: geolocation=(self), camera=(self), microphone=(), payment=(), usb=()
+      # Fingerprinted bundles never change, so they can be cached forever.
+      - path: /_expo/static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
