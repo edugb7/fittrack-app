@@ -27,6 +27,17 @@ export default function RegisterScreen({ navigation, setUserToken }) {
 
   const update = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
+  /** Same shape the backend accepts: local@domain.tld with a real TLD. */
+  const EMAIL_REGEX = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
+  const DISPOSABLE_DOMAINS = [
+    'mailinator.com', 'yopmail.com', '10minutemail.com', 'guerrillamail.com',
+    'tempmail.com', 'temp-mail.org', 'trashmail.com', 'maildrop.cc',
+  ];
+  const emailValue = form.email.trim().toLowerCase();
+  const emailDomain = emailValue.includes('@') ? emailValue.split('@').pop() : '';
+  const emailLooksReal = EMAIL_REGEX.test(emailValue)
+    && !DISPOSABLE_DOMAINS.includes(emailDomain);
+
   /**
    * Password rules mirrored from the backend so the user sees them live
    * instead of discovering them through an error after submitting.
@@ -43,6 +54,11 @@ export default function RegisterScreen({ navigation, setUserToken }) {
   const handleRegister = async () => {
     if (!form.name.trim() || !form.email.trim() || !form.password)
       return Alert.alert('Faltan datos', 'Completa todos los campos');
+    if (!emailLooksReal)
+      return Alert.alert(
+        'Email no válido',
+        'Usa tu correo real, por ejemplo nombre@gmail.com. No se admiten emails temporales.',
+      );
     if (form.password.length < 8)
       return Alert.alert('Contraseña demasiado corta', 'Debe tener al menos 8 caracteres.');
     if (!/[A-Za-z]/.test(form.password) || !/\d/.test(form.password))
@@ -115,6 +131,14 @@ export default function RegisterScreen({ navigation, setUserToken }) {
             textContentType="username"
             returnKeyType="next"
           />
+          {form.email.length > 0 && !emailLooksReal ? (
+            <View style={s.emailHintRow}>
+              <Ionicons name="alert-circle-outline" size={12} color={theme.warning || '#F59E0B'} />
+              <Text style={[s.emailHintText, { color: theme.warning || '#F59E0B' }]}>
+                Escribe un correo real (nombre@dominio.com), no uno temporal.
+              </Text>
+            </View>
+          ) : null}
           <TextField
             theme={theme}
             icon="lock-closed-outline"
@@ -157,7 +181,7 @@ export default function RegisterScreen({ navigation, setUserToken }) {
           />
 
           <TouchableOpacity
-            style={[s.registerBtn, !allRulesOk && { opacity: 0.55 }]}
+            style={[s.registerBtn, (!allRulesOk || !emailLooksReal) && { opacity: 0.55 }]}
             onPress={handleRegister}
             disabled={loading}
             activeOpacity={0.85}
@@ -196,6 +220,8 @@ const makeStyles = (theme) => StyleSheet.create({
   },
   ruleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   ruleText: { fontSize: 12, color: theme.textSecondary },
+  emailHintRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -6 },
+  emailHintText: { flex: 1, fontSize: 11.5 },
 
   registerBtn: {
     backgroundColor: theme.primary, borderRadius: 14, height: 56,

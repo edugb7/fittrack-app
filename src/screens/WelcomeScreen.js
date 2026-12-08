@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Animated, Dimensions } from '
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeStore } from '../store/useThemeStore';
+import { warmUpApi } from '../services/api';
 
 const { width, height } = Dimensions.get('window');
 
@@ -27,6 +28,10 @@ export default function WelcomeScreen({ navigation }) {
       Animated.spring(slideAnim, { toValue: 0, tension: 60, friction: 8, useNativeDriver: true }),
       Animated.spring(scaleAnim, { toValue: 1, tension: 60, friction: 8, useNativeDriver: true }),
     ]).start();
+
+    // The hosted free plan sleeps; waking it now means login lands on a warm
+    // instance instead of waiting ~50 s after the user taps "Iniciar sesión".
+    warmUpApi();
   }, []);
 
   const s = makeStyles(theme);

@@ -5,8 +5,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
-import { getGoals, getNews, getEvents, getAiCoach } from '../services/extraService';
-import { getWorkoutTemplates } from '../services/dataService';
+import { useHomeStore } from '../store/useHomeStore';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useThemeStore } from '../store/useThemeStore';
@@ -36,11 +35,15 @@ export default function HomeScreen() {
   const selectedActivity = useSportStore((s) => s.selectedSport);
   const setSelected      = useSportStore((s) => s.setSelectedSport);
   const [refreshing, setRefreshing]       = useState(false);
-  const [goals, setGoals]                 = useState([]);
-  const [news, setNews]                   = useState([]);
-  const [events, setEvents]               = useState([]);
-  const [classes, setClasses]             = useState([]);
-  const [coach, setCoach]                 = useState(null);
+  // Feed data comes from a persisted store: instant first paint, TTL refresh.
+  const feed = useHomeStore((st) => st.data);
+  const hydrateHome = useHomeStore((st) => st.hydrate);
+  const refreshHome = useHomeStore((st) => st.refresh);
+  const goals = feed.goals;
+  const news = feed.news;
+  const events = feed.events;
+  const classes = feed.classes;
+  const coach = feed.coach;
 
   const s = makeStyles(theme);
 
@@ -53,26 +56,13 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     fetchActivities();
     fetchStats();
-    getGoals().then((g) => setGoals(Array.isArray(g) ? g.slice(0, 3) : [])).catch(() => {});
-    getNews().then((n) => setNews(Array.isArray(n) ? n.slice(0, 4) : [])).catch(() => {});
-    // Races first: they have a date, so they are the most actionable events.
-    getEvents()
-      .then((e) => {
-        const list = Array.isArray(e) ? e : [];
-        const races = list.filter((ev) => (ev.type || '').toUpperCase() === 'RACE');
-        const rest = list.filter((ev) => (ev.type || '').toUpperCase() !== 'RACE');
-        setEvents([...races, ...rest].slice(0, 6));
-      })
-      .catch(() => {});
-    getWorkoutTemplates()
-      .then((t) => setClasses(Array.isArray(t) ? t.slice(0, 6) : []))
-      .catch(() => {});
-    getAiCoach().then(setCoach).catch(() => {});
-  }, []));
+    hydrateHome();
+    refreshHome();
+  }, [fetchActivities, fetchStats, hydrateHome, refreshHome]));
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([fetchActivities(), fetchStats()]);
+    await Promise.all([fetchActivities(), fetchStats(), refreshHome({ force: true })]);
     setRefreshing(false);
   };
 

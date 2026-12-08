@@ -173,6 +173,22 @@ export const handleLogout = async (onDone) => {
 };
 
 /**
+ * Wakes the hosted backend.
+ *
+ * The free plan spins down when idle and the first request then waits ~50 s.
+ * Firing this as soon as the auth screen mounts starts the cold start while the
+ * user is still typing, so the login POST usually lands on a warm instance.
+ * Failures are irrelevant: it is a best-effort ping.
+ */
+export const warmUpApi = async () => {
+  try {
+    await axios.get(`${BASE_URL}/actuator/health`, { timeout: 90000 });
+  } catch {
+    // Ignored on purpose.
+  }
+};
+
+/**
  * Turns an axios failure into a message worth showing to the user.
  *
  * - No response means the request never reached the backend (server down,

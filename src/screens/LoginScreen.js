@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons }          from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, setApiToken, describeApiError }  from '../services/api';
+import { api, setApiToken, describeApiError, warmUpApi }  from '../services/api';
 import { saveToken, saveUser, saveRefreshToken } from '../services/secureStorage';
 import { useThemeStore }     from '../store/useThemeStore';
 import TextField             from '../components/TextField';
@@ -25,6 +25,9 @@ export default function LoginScreen({ navigation, setUserToken }) {
   const [loading,  setLoading]  = useState(false);
   const [showPass, setShowPass] = useState(false);
   const s = makeStyles(theme);
+
+  // Wake the sleeping free-tier backend while the user types.
+  useEffect(() => { warmUpApi(); }, []);
 
   const handleLogin = async () => {
     if (!email.trim() || !password)
