@@ -1,0 +1,121 @@
+name: Deploy
+
+# Runs only after the Security workflow (build + E2E) succeeds on main, so a
+# broken commit never reaches production.
+on:
+  workflow_run:
+    workflows: [Security]
+    types: [completed]
+    branches: [main]
+  # Manual trigger: useful to re-deploy without a new commit.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One deploy at a time; a newer push cancels the queued one.
+  group: deploy-fittrack-web
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Trigger Render deploy
+    runs-on: ubuntu-latest
+    # workflow_dispatch has no conclusion, so treat it as allowed.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+
+    steps:
+      - name: Validate secrets
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+        run: |
+          missing=""
+          [ -z "$RENDER_API_KEY" ] && missing="$missing RENDER_API_KEY"
+          [ -z "$RENDER_SERVICE_ID" ] && missing="$missing RENDER_SERVICE_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Faltan secretos del repositorio:$missing"
+            echo "Añádelos en Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          echo "Secretos presentes."
+
+      - name: Get commit to deploy
+        id: commit
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          # A workflow_run carries the SHA that passed the tests; a manual run
+          # deploys whatever is on main right now.
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$(git ls-remote https://github.com/${{ github.repository }} refs/heads/main | cut -f1)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger deploy
+        id: trigger
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          set -euo pipefail
+
+          response=$(curl -sS -w '\n%{http_code}' \
+            -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
+            -H "Authorization: Bearer ${RENDER_API_KEY}" \
+            -H 'Content-Type: application/json' \
+            -d "{\"commitId\":\"${SHA}\",\"clearCache\":\"do_not_clear\"}")
+
+          body=$(printf '%s' "$response" | head -n -1)
+          status=$(printf '%s' "$response" | tail -n 1)
+
+          if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+            echo "::error::Render respondió ${status}"
+            printf '%s\n' "$body"
+            exit 1
+          fi
+
+          deploy_id=$(printf '%s' "$body" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+          echo "deploy_id=$deploy_id" >> "$GITHUB_OUTPUT"
+          echo "Deploy lanzado: ${deploy_id} (commit ${SHA})"
+
+      - name: Wait for the deploy to finish
+        id: wait
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+          DEPLOY_ID: ${{ steps.trigger.outputs.deploy_id }}
+        run: |
+          set -euo pipefail
+          [ -z "$DEPLOY_ID" ] && { echo "::warning::Sin id de deploy, no se puede seguir."; exit 0; }
+
+          for attempt in $(seq 1 40); do
+            payload=$(curl -sS \
+              -H "Authorization: Bearer ${RENDER_API_KEY}" \
+              "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys/${DEPLOY_ID}")
+
+            state=$(printf '%s' "$payload" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)
+            echo "Intento ${attempt}: estado ${state:-desconocido}"
+
+            case "$state" in
+              live)
+                echo "::notice::Deploy completado y sirviendo tráfico."
+                exit 0
+                ;;
+              build_failed|update_failed|canceled|deactivated)
+                echo "::error::El deploy terminó en estado ${state}"
+                printf '%s\n' "$payload"
+                exit 1
+                ;;
+            esac
+
+            sleep 15
+          done
+
+          echo "::warning::El deploy sigue en curso tras 10 minutos; revísalo en Render."
