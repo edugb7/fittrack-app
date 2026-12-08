@@ -1,0 +1,24 @@
+# Static web deployment (Expo web export served over HTTPS).
+#
+# Geolocation only works in a secure context, so the app must be served over
+# HTTPS: a static site does that for free. Any static host works; this file
+# configures Render so the web app lives next to the backend.
+services:
+  - type: web
+    name: fittrack-web
+    runtime: static
+    plan: free
+    branch: main
+    buildCommand: npm ci && npm run build:web
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Baked into the bundle at build time (see .env.production).
+      - key: EXPO_PUBLIC_API_URL
+        value: https://fitness-backend-ly8m.onrender.com
+    routes:
+      # Single page app: unknown paths must fall back to index.html.
+      - type: rewrite
+        source: /*
+        destination: /index.html

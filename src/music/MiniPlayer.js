@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons }      from '@expo/vector-icons';
 import { usePlayer }     from './PlayerContext';
+import { trackVisual }   from './trackMeta';
 import { useThemeStore } from '../store/useThemeStore';
 
 export default function MiniPlayer() {
@@ -12,9 +13,7 @@ export default function MiniPlayer() {
 
   const progress    = duration > 0 ? (position / duration) * 100 : 0;
   const fmt         = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  const isSC        = track.source === 'soundcloud';
-  const sourceColor = isSC ? '#FF5500' : theme.spotify || '#1DB954';
-  const sourceIcon  = isSC ? 'cloud' : 'musical-notes';
+  const { color: sourceColor, icon: sourceIcon } = trackVisual(track, theme);
 
   return (
     <View style={[styles.container, {

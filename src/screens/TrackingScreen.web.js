@@ -10,6 +10,7 @@ import YouTubeWorkoutModal from '../music/YouTubeWorkoutModal';
 import SpotifyPickerModal from '../music/spotify/SpotifyPickerModal';
 import SoundCloudPlayer from '../music/soundcloud/SoundCloudPlayer';
 import { usePlayer } from '../music/PlayerContext';
+import { trackVisual } from '../music/trackMeta';
 import { videosForSport } from '../music/videoCatalog';
 import HealthMetricsPanel from '../components/HealthMetricsPanel';
 import { useTrackingController } from './TrackingScreen.controller';
@@ -91,7 +92,7 @@ export default function TrackingScreen() {
   const region = location || { latitude: 40.4168, longitude: -3.7038 };
   const isMultisport = MULTISPORT_TYPES.includes(activeSport);
   const activeMeta = sportOf(activeSport);
-  const isSoundCloud = currentTrack?.source === 'soundcloud';
+  const music = trackVisual(currentTrack, theme);
 
   const toggleDiscipline = (backendType) => {
     setDisciplineDraft((prev) => (prev.includes(backendType)
@@ -137,11 +138,11 @@ export default function TrackingScreen() {
           <Text style={[s.mediaText, { color: '#1DB954' }]}>Spotify</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[s.mediaBtn, { borderColor: '#FF550040' }]}
+          style={[s.mediaBtn, { borderColor: '#A238FF40' }]}
           onPress={() => setShowSC(true)}
         >
-          <Ionicons name="cloud" size={15} color="#FF5500" />
-          <Text style={[s.mediaText, { color: '#FF5500' }]}>SoundCloud</Text>
+          <Ionicons name="musical-notes" size={15} color="#A238FF" />
+          <Text style={[s.mediaText, { color: '#A238FF' }]}>Música</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[s.mediaBtn, { borderColor: theme.primary + '40' }]} onPress={shareBeacon}>
           <Ionicons name="radio" size={15} color={theme.primary} />
@@ -161,19 +162,15 @@ export default function TrackingScreen() {
       {/* Now playing: stays visible both while idle and while recording */}
       {currentTrack ? (
         <View style={[s.nowPlaying, {
-          borderColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '55',
-          backgroundColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '12',
+          borderColor: music.color + '55',
+          backgroundColor: music.color + '12',
         }]}>
-          <View style={[s.npBadge, { backgroundColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '25' }]}>
-            <Ionicons
-              name={isSoundCloud ? 'cloud' : 'musical-notes'}
-              size={14}
-              color={isSoundCloud ? '#FF5500' : '#1DB954'}
-            />
+          <View style={[s.npBadge, { backgroundColor: music.color + '25' }]}>
+            <Ionicons name={music.icon} size={14} color={music.color} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.npLabel}>
-              {musicPlaying ? 'AHORA SUENA' : 'EN PAUSA'} · {isSoundCloud ? 'SOUNDCLOUD' : 'SPOTIFY'}
+              {musicPlaying ? 'AHORA SUENA' : 'EN PAUSA'} · {music.label}
             </Text>
             <Text style={s.npTitle} numberOfLines={1}>{currentTrack.name}</Text>
             {currentTrack.artist ? (
@@ -184,7 +181,7 @@ export default function TrackingScreen() {
             <Ionicons
               name={musicPlaying ? 'pause-circle' : 'play-circle'}
               size={30}
-              color={isSoundCloud ? '#FF5500' : '#1DB954'}
+              color={music.color}
             />
           </TouchableOpacity>
         </View>

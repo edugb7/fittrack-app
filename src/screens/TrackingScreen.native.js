@@ -30,6 +30,7 @@ import {
   formatDistance, formatDuration, formatPace, formatSpeed,
 } from '../utils/format';
 import { usePlayer }        from '../music/PlayerContext';
+import { trackVisual }      from '../music/trackMeta';
 import MiniPlayer           from '../music/MiniPlayer';
 import SpotifyPickerModal   from '../music/spotify/SpotifyPickerModal';
 import SoundCloudPlayer     from '../music/soundcloud/SoundCloudPlayer';
@@ -44,6 +45,7 @@ export default function TrackingScreen({ route: navRoute }) {
   const navigation  = useNavigation();
   const addActivity = useActivityStore((s) => s.addActivity);
   const { track: currentTrack, playing } = usePlayer();
+  const music = trackVisual(currentTrack, theme);
 
   const initType = navRoute?.params?.activityType;
   const initBackend = navRoute?.params?.backendType;
@@ -492,10 +494,10 @@ export default function TrackingScreen({ route: navRoute }) {
                 <Text style={[s.musicBtnText, { color: theme.spotify }]}>Spotify</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[s.musicBtn, { borderColor: '#FF5500', backgroundColor: '#FF550015' }]}
+                style={[s.musicBtn, { borderColor: '#A238FF', backgroundColor: '#A238FF15' }]}
                 onPress={() => setShowSC(true)}>
-                <Ionicons name="cloud" size={15} color="#FF5500" />
-                <Text style={[s.musicBtnText, { color: '#FF5500' }]}>SoundCloud</Text>
+                <Ionicons name="musical-notes" size={15} color="#A238FF" />
+                <Text style={[s.musicBtnText, { color: '#A238FF' }]}>Música</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[s.musicBtn, { borderColor: '#FF0000', backgroundColor: '#FF000015' }]}
@@ -524,14 +526,8 @@ export default function TrackingScreen({ route: navRoute }) {
             )}
 
             {currentTrack && (
-              <View style={[s.trackPill, {
-                backgroundColor: (currentTrack.source === 'soundcloud' ? '#FF5500' : theme.spotify) + '18'
-              }]}>
-                <Ionicons
-                  name={currentTrack.source === 'soundcloud' ? 'cloud' : 'musical-notes'}
-                  size={12}
-                  color={currentTrack.source === 'soundcloud' ? '#FF5500' : theme.spotify}
-                />
+              <View style={[s.trackPill, { backgroundColor: music.color + '18' }]}>
+                <Ionicons name={music.icon} size={12} color={music.color} />
                 <Text style={s.trackPillText} numberOfLines={1}>{currentTrack.name}</Text>
                 {playing && <Ionicons name="volume-high" size={12} color={theme.textMuted} />}
               </View>
@@ -587,14 +583,8 @@ export default function TrackingScreen({ route: navRoute }) {
         )}
 
         {(isRunning || isPaused) && currentTrack && (
-          <View style={[s.trackPill, {
-            backgroundColor: (currentTrack.source === 'soundcloud' ? '#FF5500' : theme.spotify) + '18',
-          }]}>
-            <Ionicons
-              name={currentTrack.source === 'soundcloud' ? 'cloud' : 'musical-notes'}
-              size={13}
-              color={currentTrack.source === 'soundcloud' ? '#FF5500' : theme.spotify}
-            />
+          <View style={[s.trackPill, { backgroundColor: music.color + '18' }]}>
+            <Ionicons name={music.icon} size={13} color={music.color} />
             <View style={{ flex: 1 }}>
               <Text style={[s.trackPillLabel, { color: theme.textMuted }]}>
                 {playing ? 'AHORA SUENA' : 'EN PAUSA'}

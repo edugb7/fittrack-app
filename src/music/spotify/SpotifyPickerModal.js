@@ -205,7 +205,10 @@ export default function SpotifyPickerModal({
             <View style={s.center}>
               <Ionicons name="musical-notes-outline" size={56} color={theme.textMuted} />
               <Text style={s.connectTitle}>Conecta tu Spotify</Text>
-              <Text style={s.connectSub}>Escucha música mientras entrenas</Text>
+              <Text style={s.connectSub}>
+                Opcional: solo para ver tus playlists y tu cuenta. Para escuchar
+                música sin cuenta, usa el botón Música.
+              </Text>
 
               {connectError ? (
                 <View style={s.errorBox}>
@@ -237,6 +240,8 @@ export default function SpotifyPickerModal({
               <Text style={s.hintText}>
                 Se abrirá tu navegador para autorizar la conexión. Al terminar, esta
                 ventana se actualizará sola.
+                {'\n'}Si la app está en modo desarrollo, solo podrán conectarse las
+                cuentas añadidas en el panel de Spotify.
               </Text>
             </View>
           ) : (

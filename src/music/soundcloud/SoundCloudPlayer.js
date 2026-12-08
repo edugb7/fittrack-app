@@ -60,7 +60,7 @@ export default function SoundCloudPlayer({ visible, onClose }) {
       id:     track.id,
       name:   track.title,
       artist: track.artist,
-      source: 'soundcloud',   // badge naranja en el MiniPlayer
+      source: 'deezer',   // búsqueda pública, sin cuenta
     };
     await play(track.previewUrl, meta);
     onClose();
@@ -71,8 +71,8 @@ export default function SoundCloudPlayer({ visible, onClose }) {
       {item.artwork
         ? <Image source={{ uri: item.artwork }} style={s.img} />
         : (
-          <View style={[s.imgFallback, { backgroundColor: '#FF550030' }]}>
-            <Ionicons name="cloud" size={20} color="#FF5500" />
+          <View style={[s.imgFallback, { backgroundColor: '#A238FF30' }]}>
+            <Ionicons name="musical-notes" size={20} color="#A238FF" />
           </View>
         )
       }
@@ -86,7 +86,7 @@ export default function SoundCloudPlayer({ visible, onClose }) {
       <Ionicons
         name={item.previewUrl ? 'play-circle' : 'lock-closed'}
         size={22}
-        color={item.previewUrl ? '#FF5500' : theme.textMuted}
+        color={item.previewUrl ? '#A238FF' : theme.textMuted}
       />
     </TouchableOpacity>
   );
@@ -100,12 +100,12 @@ export default function SoundCloudPlayer({ visible, onClose }) {
           <View style={s.handle} />
 
           <View style={s.header}>
-            <View style={[s.logo, { backgroundColor: '#FF550025' }]}>
-              <Ionicons name="cloud" size={20} color="#FF5500" />
+            <View style={[s.logo, { backgroundColor: '#A238FF25' }]}>
+              <Ionicons name="musical-notes" size={20} color="#A238FF" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.title}>Música</Text>
-              <Text style={s.subtitle}>Previews de 30 segundos</Text>
+              <Text style={s.subtitle}>Busca y escucha. Sin cuenta, sin registro.</Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Ionicons name="close" size={22} color={theme.textSecondary} />
@@ -124,7 +124,7 @@ export default function SoundCloudPlayer({ visible, onClose }) {
               autoFocus
               autoCorrect={false}
             />
-            {loading && <ActivityIndicator size="small" color="#FF5500" />}
+            {loading && <ActivityIndicator size="small" color="#A238FF" />}
           </View>
 
           <FlatList

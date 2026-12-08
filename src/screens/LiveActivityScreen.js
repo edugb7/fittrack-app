@@ -17,6 +17,7 @@ import Map from '../components/Map';
 import HealthMetricsPanel from '../components/HealthMetricsPanel';
 import YouTubeWorkoutModal from '../music/YouTubeWorkoutModal';
 import { usePlayer } from '../music/PlayerContext';
+import { trackVisual } from '../music/trackMeta';
 import { videosForSport, youtubeThumb } from '../music/videoCatalog';
 import { useThemeStore } from '../store/useThemeStore';
 import { ACTIVITIES_LIST } from '../theme/colors';
@@ -80,7 +81,7 @@ export default function LiveActivityScreen() {
   const isRunning = t.status === 'running';
   const isPaused = t.status === 'paused';
   const usesSpeed = SPEED_SPORTS.includes(t.activeSport);
-  const isSoundCloud = currentTrack?.source === 'soundcloud';
+  const music = trackVisual(currentTrack, theme);
   const paceLabel = usesSpeed ? 'Velocidad' : 'Ritmo';
   const paceValue = usesSpeed
     ? formatSpeed(t.distance, t.duration)
@@ -273,19 +274,15 @@ export default function LiveActivityScreen() {
       {/* Now playing: what the user is listening to while the session records */}
       {currentTrack ? (
         <View style={[s.nowPlaying, {
-          borderColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '55',
-          backgroundColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '12',
+          borderColor: music.color + '55',
+          backgroundColor: music.color + '12',
         }]}>
-          <View style={[s.npBadge, { backgroundColor: (isSoundCloud ? '#FF5500' : '#1DB954') + '25' }]}>
-            <Ionicons
-              name={isSoundCloud ? 'cloud' : 'musical-notes'}
-              size={14}
-              color={isSoundCloud ? '#FF5500' : '#1DB954'}
-            />
+          <View style={[s.npBadge, { backgroundColor: music.color + '25' }]}>
+            <Ionicons name={music.icon} size={14} color={music.color} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.npLabel}>
-              {musicPlaying ? 'AHORA SUENA' : 'EN PAUSA'} · {isSoundCloud ? 'SOUNDCLOUD' : 'SPOTIFY'}
+              {musicPlaying ? 'AHORA SUENA' : 'EN PAUSA'} · {music.label}
             </Text>
             <Text style={s.npTitle} numberOfLines={1}>{currentTrack.name}</Text>
             {currentTrack.artist ? (
@@ -296,7 +293,7 @@ export default function LiveActivityScreen() {
             <Ionicons
               name={musicPlaying ? 'pause-circle' : 'play-circle'}
               size={30}
-              color={isSoundCloud ? '#FF5500' : '#1DB954'}
+              color={music.color}
             />
           </TouchableOpacity>
         </View>
