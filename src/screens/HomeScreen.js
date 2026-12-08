@@ -238,6 +238,14 @@ export default function HomeScreen() {
           <Text style={s.quickLabel}>Historial</Text>
           <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
         </TouchableOpacity>
+
+        <TouchableOpacity style={s.quickCard} onPress={() => navigation.navigate('ExerciseRecords')} activeOpacity={0.8}>
+          <View style={[s.quickIcon, { backgroundColor: theme.success + '20' }]}>
+            <Ionicons name="barbell-outline" size={22} color={theme.success} />
+          </View>
+          <Text style={s.quickLabel}>Mis marcas</Text>
+          <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+        </TouchableOpacity>
       </View>
 
       {/* Clases guiadas */}
@@ -585,9 +593,10 @@ const makeStyles = (theme) => StyleSheet.create({
   startBtnInner: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10 },
   startBtnText:  { color: '#fff', fontSize: 17, fontWeight: '800' },
 
-  quickRow: { flexDirection: 'row', marginHorizontal: 20, marginTop: 14, gap: 12 },
+  quickRow: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 20, marginTop: 14, gap: 12 },
   quickCard: {
-    flex: 1, backgroundColor: theme.surface, borderRadius: 14, padding: 14,
+    flexGrow: 1, flexBasis: '44%', minWidth: 150,
+    backgroundColor: theme.surface, borderRadius: 14, padding: 14,
     flexDirection: 'row', alignItems: 'center', gap: 10,
     borderWidth: 1, borderColor: theme.surfaceBorder,
   },

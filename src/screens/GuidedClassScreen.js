@@ -88,12 +88,15 @@ export default function GuidedClassScreen() {
   const segments = useMemo(() => guided?.segments || [], [guided]);
 
   // Timer, sets/rests, distance tracking and audible alerts.
+  const isTabataFormat = String(guided?.wodType || '').toUpperCase() === 'TABATA';
   const coach = useWorkoutCoach({
     steps,
     speak,
     stopSpeaking: stop,
     soundOn,
     voiceOn,
+    // Tabata repeats the same movement in 8 short intervals, not in sets.
+    setLabel: isTabataFormat ? 'Intervalo' : 'Serie',
   });
 
   const stepIndex = coach.stepIndex;
@@ -208,6 +211,12 @@ export default function GuidedClassScreen() {
   const phaseLabel = (PHASE_LABELS[lang] || PHASE_LABELS.es)[phase.key] || phase.key;
   const next = steps[stepIndex + 1];
   const currentSport = sportMeta(current?.sport || guided.activityType);
+
+  // Tabata runs a fixed protocol, so the UI speaks in intervals instead of sets.
+  const isTabata = String(guided.wodType || '').toUpperCase() === 'TABATA';
+  const tabataDetail = isTabata && current
+    ? `${current.sets || 8} intervalos · ${current.durationSeconds || 20} s trabajo · ${current.restSeconds || 10} s descanso`
+    : null;
 
   return (
     <View style={s.container}>
@@ -404,10 +413,19 @@ export default function GuidedClassScreen() {
 
               {coach.totalSets > 1 ? (
                 <View style={[s.setPill, { backgroundColor: phase.color + '22' }]}>
-                  <Ionicons name="layers-outline" size={12} color={phase.color} />
+                  <Ionicons name={isTabata ? 'flash-outline' : 'layers-outline'} size={12} color={phase.color} />
                   <Text style={[s.setPillText, { color: phase.color }]}>
-                    {coach.mode === 'rest' ? 'Descanso' : 'Serie'} {coach.setNumber} / {coach.totalSets}
+                    {coach.mode === 'rest'
+                      ? 'Descanso'
+                      : isTabata ? 'Intervalo' : 'Serie'} {coach.setNumber} / {coach.totalSets}
                   </Text>
+                </View>
+              ) : null}
+
+              {tabataDetail ? (
+                <View style={s.stepMetaRow}>
+                  <Ionicons name="timer-outline" size={13} color={theme.textMuted} />
+                  <Text style={s.stepMeta}>{tabataDetail}</Text>
                 </View>
               ) : null}
 

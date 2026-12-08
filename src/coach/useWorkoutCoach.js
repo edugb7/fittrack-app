@@ -58,6 +58,8 @@ export default function useWorkoutCoach({
   soundOn = true,
   voiceOn = true,
   onAlert,
+  /** Word used in the spoken cue for each repetition of a block. */
+  setLabel = 'Serie',
 } = {}) {
   const engineRef = useRef(emptyEngine());
   const tickRef = useRef(null);
@@ -69,7 +71,7 @@ export default function useWorkoutCoach({
   const stepsRef = useRef(steps || []);
   const speakRef = useRef(speak);
   const stopRef = useRef(stopSpeaking);
-  const optsRef = useRef({ soundOn, voiceOn });
+  const optsRef = useRef({ soundOn, voiceOn, setLabel });
   const alertRef = useRef(onAlert);
 
   const [state, setState] = useState({
@@ -90,7 +92,7 @@ export default function useWorkoutCoach({
   useEffect(() => { stepsRef.current = steps || []; }, [steps]);
   useEffect(() => { speakRef.current = speak; }, [speak]);
   useEffect(() => { stopRef.current = stopSpeaking; }, [stopSpeaking]);
-  useEffect(() => { optsRef.current = { soundOn, voiceOn }; }, [soundOn, voiceOn]);
+  useEffect(() => { optsRef.current = { soundOn, voiceOn, setLabel }; }, [soundOn, voiceOn, setLabel]);
   useEffect(() => { alertRef.current = onAlert; }, [onAlert]);
 
   const currentStep = useCallback(
@@ -159,7 +161,7 @@ export default function useWorkoutCoach({
     publish();
 
     const sets = stepSets(step);
-    const setLabel = sets > 1 ? `Serie ${e.setNumber} de ${sets}. ` : '';
+    const setLabel = sets > 1 ? `${optsRef.current.setLabel} ${e.setNumber} de ${sets}. ` : '';
     const distanceLabel = e.targetDistance > 0
       ? ` Objetivo ${formatDistance(e.targetDistance)}.`
       : '';

@@ -83,6 +83,14 @@ export default function WelcomeScreen({ navigation }) {
           >
             <Text style={s.secondaryBtnText}>Ya tengo cuenta</Text>
           </TouchableOpacity>
+
+          {/* Password policy up front: the sign-up form will enforce it. */}
+          <View style={s.policyNote}>
+            <Ionicons name="lock-closed-outline" size={13} color={theme.textMuted} />
+            <Text style={s.policyText}>
+              Tu contraseña necesitará 8 caracteres con letra, número y un símbolo (!@#$%).
+            </Text>
+          </View>
         </View>
       </Animated.View>
     </View>
@@ -131,6 +139,11 @@ const makeStyles = (theme) => StyleSheet.create({
   featureSub:   { fontSize: 12, color: theme.textSecondary, marginTop: 2 },
 
   buttons: { gap: 14 },
+  policyNote: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 7,
+    marginTop: 2, paddingHorizontal: 6,
+  },
+  policyText: { flex: 1, fontSize: 11, lineHeight: 16, color: theme.textMuted },
   primaryBtn: {
     backgroundColor: theme.primary,
     borderRadius: 16, paddingVertical: 17,

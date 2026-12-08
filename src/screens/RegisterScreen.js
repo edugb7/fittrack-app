@@ -27,15 +27,30 @@ export default function RegisterScreen({ navigation, setUserToken }) {
 
   const update = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
+  /**
+   * Password rules mirrored from the backend so the user sees them live
+   * instead of discovering them through an error after submitting.
+   */
+  const rules = [
+    { key: 'length', label: 'Al menos 8 caracteres', ok: form.password.length >= 8 },
+    { key: 'letter', label: 'Una letra', ok: /[A-Za-z]/.test(form.password) },
+    { key: 'digit', label: 'Un número', ok: /\d/.test(form.password) },
+    { key: 'special', label: 'Un carácter especial (!@#$%…)', ok: /[^A-Za-z0-9\s]/.test(form.password) },
+    { key: 'match', label: 'Las contraseñas coinciden', ok: form.confirm.length > 0 && form.password === form.confirm },
+  ];
+  const allRulesOk = rules.every((r) => r.ok);
+
   const handleRegister = async () => {
     if (!form.name.trim() || !form.email.trim() || !form.password)
-      return Alert.alert('Error', 'Completa todos los campos');
+      return Alert.alert('Faltan datos', 'Completa todos los campos');
     if (form.password.length < 8)
-      return Alert.alert('Error', 'La contraseña debe tener al menos 8 caracteres');
+      return Alert.alert('Contraseña demasiado corta', 'Debe tener al menos 8 caracteres.');
     if (!/[A-Za-z]/.test(form.password) || !/\d/.test(form.password))
-      return Alert.alert('Error', 'La contraseña debe incluir al menos una letra y un número');
+      return Alert.alert('Contraseña poco segura', 'Debe incluir al menos una letra y un número.');
+    if (!/[^A-Za-z0-9\s]/.test(form.password))
+      return Alert.alert('Falta un carácter especial', 'Añade al menos un símbolo como ! @ # $ % & *');
     if (form.password !== form.confirm)
-      return Alert.alert('Error', 'Las contraseñas no coinciden');
+      return Alert.alert('Las contraseñas no coinciden', 'Revisa que ambas sean iguales.');
 
     setLoading(true);
     try {
@@ -103,7 +118,7 @@ export default function RegisterScreen({ navigation, setUserToken }) {
           <TextField
             theme={theme}
             icon="lock-closed-outline"
-            placeholder="Contraseña (mín. 8, letra y número)"
+            placeholder="Contraseña (mín. 8, letra, número y símbolo)"
             value={form.password}
             onChangeText={(v) => update('password', v)}
             secure
@@ -113,6 +128,20 @@ export default function RegisterScreen({ navigation, setUserToken }) {
             textContentType="newPassword"
             returnKeyType="next"
           />
+
+          {/* Live password requirements: visible while typing, not after failing. */}
+          <View style={s.rulesCard}>
+            {rules.map((rule) => (
+              <View key={rule.key} style={s.ruleRow}>
+                <Ionicons
+                  name={rule.ok ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={14}
+                  color={rule.ok ? theme.success : theme.textMuted}
+                />
+                <Text style={[s.ruleText, rule.ok && { color: theme.success }]}>{rule.label}</Text>
+              </View>
+            ))}
+          </View>
           <TextField
             theme={theme}
             icon="lock-closed-outline"
@@ -127,7 +156,12 @@ export default function RegisterScreen({ navigation, setUserToken }) {
             onSubmitEditing={handleRegister}
           />
 
-          <TouchableOpacity style={s.registerBtn} onPress={handleRegister} disabled={loading} activeOpacity={0.85}>
+          <TouchableOpacity
+            style={[s.registerBtn, !allRulesOk && { opacity: 0.55 }]}
+            onPress={handleRegister}
+            disabled={loading}
+            activeOpacity={0.85}
+          >
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={s.registerBtnText}>Crear mi cuenta</Text>}
           </TouchableOpacity>
 
@@ -154,6 +188,14 @@ const makeStyles = (theme) => StyleSheet.create({
   subtitle: { fontSize: 14, color: theme.textSecondary, marginTop: 6 },
 
   form: { gap: 13, paddingBottom: 40 },
+
+  rulesCard: {
+    marginTop: -4, marginBottom: 2, paddingVertical: 10, paddingHorizontal: 12,
+    borderRadius: 12, backgroundColor: theme.surface,
+    borderWidth: 1, borderColor: theme.surfaceBorder, gap: 6,
+  },
+  ruleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  ruleText: { fontSize: 12, color: theme.textSecondary },
 
   registerBtn: {
     backgroundColor: theme.primary, borderRadius: 14, height: 56,

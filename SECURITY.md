@@ -8,7 +8,9 @@ la referencia para no repetir auditorías desde cero.
 ### API (`fitness-backend`)
 
 - **Contraseñas**: BCrypt coste 12; registro exige 8-72 caracteres con al menos
-  una letra y un dígito (`RegisterRequest`). Nunca se registra la contraseña.
+  una letra, un dígito y un carácter especial (`RegisterRequest`). Nunca se
+  registra la contraseña. El cliente muestra los requisitos en vivo antes de
+  enviar.
 - **JWT**: HS256 con secreto de ≥32 caracteres inyectado por entorno; 24 h de
   validez; firma verificada en cada petición (`JwtAuthFilter`).
 - **Refresh tokens** (`RefreshTokenService`): 30 días, 256 bits aleatorios,
@@ -36,6 +38,9 @@ la referencia para no repetir auditorías desde cero.
   migración automática de tokens antiguos en AsyncStorage. En web no existe
   equivalente del navegador, así que se apoya en CSP estricta + vida corta.
 - **Contraseñas**: la validación del cliente replica la del servidor.
+- **Mensajes**: los avisos usan un diálogo propio con el tema de la app
+  (`AppDialog`), no el `alert`/`confirm` del navegador, que además expone un
+  texto distinto por plataforma.
 - **Logs**: los deep links se registran sin query string (pueden llevar tokens).
 - **Sitio web** (`render.yaml`): CSP, `nosniff`, `frame-ancestors 'none'`,
   Referrer-Policy, Permissions-Policy y caché inmutable para bundles con hash.

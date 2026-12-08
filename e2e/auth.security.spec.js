@@ -2,7 +2,8 @@
 //
 // The backend is mocked per test: these tests verify the *client* security
 // behaviour (input validation, credential handling, refresh rules) without
-// depending on a live server.
+// depending on a live server. Messages are asserted on the themed dialog, not
+// on a browser alert, so the app keeps a consistent look.
 const { test, expect } = require('@playwright/test');
 
 const API = 'https://fitness-backend-ly8m.onrender.com';
@@ -66,66 +67,66 @@ async function mockBackend(page, { loginStatus = 200 } = {}) {
   return calls;
 }
 
-/**
- * Clicks an element that opens a browser dialog.
- *
- * The dialog blocks the click, so it must be dismissed from a listener
- * registered *before* the click; otherwise the action never completes.
- */
-async function clickExpectingDialog(page, locator) {
-  let message = '';
-  const handled = new Promise((resolve) => {
-    page.once('dialog', async (dialog) => {
-      message = dialog.message();
-      await dialog.dismiss();
-      resolve();
-    });
-  });
-
-  await locator.click();
-  await handled;
-  return message;
+/** Dismisses the themed dialog by tapping its primary action. */
+async function dismissDialog(page) {
+  await page.getByText('Entendido').click();
 }
 
 test.describe('authentication security', () => {
-  test('the welcome screen offers both entry points', async ({ page }) => {
+  test('the welcome screen explains the password policy', async ({ page }) => {
     await mockBackend(page);
     await page.goto('/');
 
     await expect(page.getByText('Crear cuenta gratis')).toBeVisible();
     await expect(page.getByText('Ya tengo cuenta')).toBeVisible();
+    await expect(page.getByText(/8 caracteres con letra, número y un símbolo/)).toBeVisible();
   });
 
-  test('a weak password is rejected before any request is sent', async ({ page }) => {
+  test('the sign-up form shows the live password requirements', async ({ page }) => {
+    await mockBackend(page);
+    await page.goto('/');
+
+    await page.getByText('Crear cuenta gratis').click();
+    await page.getByPlaceholder('Contraseña (mín. 8, letra, número y símbolo)').fill('abc');
+
+    await expect(page.getByText('Al menos 8 caracteres')).toBeVisible();
+    await expect(page.getByText('Un carácter especial (!@#$%…)')).toBeVisible();
+  });
+
+  test('a weak password is rejected with the app dialog, not a browser popup', async ({ page }) => {
     const calls = await mockBackend(page);
     await page.goto('/');
 
     await page.getByText('Crear cuenta gratis').click();
     await page.getByPlaceholder('Nombre completo').fill('Athlete');
     await page.getByPlaceholder('Correo electrónico').fill('athlete@fittrack.test');
-    await page.getByPlaceholder('Contraseña (mín. 8, letra y número)').fill('short');
+    await page.getByPlaceholder('Contraseña (mín. 8, letra, número y símbolo)').fill('short');
     await page.getByPlaceholder('Confirmar contraseña').fill('short');
 
-    const message = await clickExpectingDialog(page, page.getByText('Crear mi cuenta'));
+    await page.getByText('Crear mi cuenta').click();
 
-    expect(message).toContain('al menos 8 caracteres');
-    // The client must not call the backend with a password it already rejected.
+    // Themed modal: title and message are rendered inside the app.
+    await expect(page.getByText('Contraseña demasiado corta')).toBeVisible();
+    await dismissDialog(page);
+
     expect(calls.register).toBe(0);
   });
 
-  test('a password without a digit is rejected before any request is sent', async ({ page }) => {
+  test('a password without a symbol is rejected before any request', async ({ page }) => {
     const calls = await mockBackend(page);
     await page.goto('/');
 
     await page.getByText('Crear cuenta gratis').click();
     await page.getByPlaceholder('Nombre completo').fill('Athlete');
     await page.getByPlaceholder('Correo electrónico').fill('athlete@fittrack.test');
-    await page.getByPlaceholder('Contraseña (mín. 8, letra y número)').fill('onlyletters');
-    await page.getByPlaceholder('Confirmar contraseña').fill('onlyletters');
+    await page.getByPlaceholder('Contraseña (mín. 8, letra, número y símbolo)').fill('onlyletters1');
+    await page.getByPlaceholder('Confirmar contraseña').fill('onlyletters1');
 
-    const message = await clickExpectingDialog(page, page.getByText('Crear mi cuenta'));
+    await page.getByText('Crear mi cuenta').click();
 
-    expect(message).toContain('letra y un número');
+    await expect(page.getByText('Falta un carácter especial')).toBeVisible();
+    await dismissDialog(page);
+
     expect(calls.register).toBe(0);
   });
 
@@ -135,13 +136,12 @@ test.describe('authentication security', () => {
 
     await page.getByText('Ya tengo cuenta').click();
     await page.getByPlaceholder('Correo electrónico').fill('athlete@fittrack.test');
-    await page.getByPlaceholder('Contraseña').fill('Str0ngPassw0rd');
+    await page.getByPlaceholder('Contraseña').fill('Str0ngPassw0rd!');
     await page.getByText('Iniciar sesión').last().click();
 
     await expect(page.getByText('¿Qué harás hoy?')).toBeVisible({ timeout: 20_000 });
     expect(calls.login).toBe(1);
 
-    // Both credentials are persisted (access + refresh token).
     const storage = await page.evaluate(() => ({
       token: window.localStorage.getItem('token'),
       refresh: window.localStorage.getItem('refreshToken'),
@@ -150,21 +150,19 @@ test.describe('authentication security', () => {
     expect(storage.refresh).toBeTruthy();
   });
 
-  test('a failed login reports the error and never attempts a refresh', async ({ page }) => {
+  test('a failed login reports the error in the themed dialog and never refreshes', async ({ page }) => {
     const calls = await mockBackend(page, { loginStatus: 401 });
     await page.goto('/');
 
     await page.getByText('Ya tengo cuenta').click();
     await page.getByPlaceholder('Correo electrónico').fill('athlete@fittrack.test');
-    await page.getByPlaceholder('Contraseña').fill('Wr0ngPassw0rd');
+    await page.getByPlaceholder('Contraseña').fill('Wr0ngPassw0rd!');
+    await page.getByText('Iniciar sesión').last().click();
 
-    const message = await clickExpectingDialog(
-      page,
-      page.getByText('Iniciar sesión').last(),
-    );
+    await expect(page.getByText('Error al iniciar sesión')).toBeVisible();
+    await expect(page.getByText('Credenciales incorrectas')).toBeVisible();
+    await dismissDialog(page);
 
-    expect(message).toContain('Credenciales incorrectas');
-    // Auth endpoints must never trigger the refresh interceptor.
     expect(calls.refresh).toBe(0);
   });
 });

@@ -14,6 +14,7 @@ import { initApiToken, setApiToken, clearApiToken } from './src/services/api';
 import { readToken, clearSession } from './src/services/secureStorage';
 import { flushQueue } from './src/services/offlineQueue';
 import { PlayerProvider }                 from './src/music/PlayerContext';
+import { AppDialogProvider }              from './src/components/AppDialog';
 
 // Auth
 import WelcomeScreen    from './src/screens/WelcomeScreen';
@@ -48,6 +49,7 @@ import NewsScreen           from './src/screens/NewsScreen';
 import EventsScreen         from './src/screens/EventsScreen';
 import ThemeScreen          from './src/screens/ThemeScreen';
 import WorkoutImportScreen  from './src/screens/WorkoutImportScreen';
+import ExerciseRecordsScreen from './src/screens/ExerciseRecordsScreen';
 import MyWhooshScreen       from './src/screens/MyWhooshScreen';
 import GuidedClassScreen    from './src/screens/GuidedClassScreen';
 import GuidedVideoScreen    from './src/screens/GuidedVideoScreen';
@@ -159,11 +161,12 @@ export default function App() {
   return (
     <PlayerProvider>
       <SafeAreaProvider>
-        <StatusBar
-          barStyle={theme.isDark ? 'light-content' : 'dark-content'}
-          backgroundColor={theme.background}
-        />
-        <NavigationContainer>
+        <AppDialogProvider>
+          <StatusBar
+            barStyle={theme.isDark ? 'light-content' : 'dark-content'}
+            backgroundColor={theme.background}
+          />
+          <NavigationContainer>
           <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
             {userToken == null ? (
               <>
@@ -204,6 +207,7 @@ export default function App() {
                 <Stack.Screen name="Events"          component={EventsScreen} />
                 <Stack.Screen name="Theme"           component={ThemeScreen} />
                 <Stack.Screen name="WorkoutImport"   component={WorkoutImportScreen} />
+                <Stack.Screen name="ExerciseRecords"  component={ExerciseRecordsScreen} />
                 <Stack.Screen name="MyWhoosh"        component={MyWhooshScreen} />
                 <Stack.Screen name="GuidedClass"     component={GuidedClassScreen} />
                 <Stack.Screen name="GuidedVideo"     component={GuidedVideoScreen} />
@@ -216,6 +220,7 @@ export default function App() {
             )}
           </Stack.Navigator>
         </NavigationContainer>
+        </AppDialogProvider>
       </SafeAreaProvider>
     </PlayerProvider>
   );
