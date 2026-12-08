@@ -108,6 +108,7 @@ export default function HomeScreen() {
   const events = feed.events;
   const classes = feed.classes;
   const coach = feed.coach;
+  const communityFeed = feed.feed || [];
 
   const s = makeStyles(theme);
 
@@ -531,6 +532,62 @@ export default function HomeScreen() {
           <Text style={s.emptySub}>Selecciona un deporte y pulsa Iniciar</Text>
         </View>
       )}
+
+      {/* Comunidad: the latest sessions of the people you follow */}
+      <View style={s.recentSection}>
+        <View style={s.recentHeader}>
+          <Text style={s.sectionTitle}>Tu comunidad</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Feed')}>
+            <Text style={s.linkText}>Ver el feed</Text>
+          </TouchableOpacity>
+        </View>
+
+        {communityFeed.length === 0 ? (
+          <View style={s.socialEmpty}>
+            <Ionicons name="people-outline" size={26} color={theme.textMuted} />
+            <Text style={s.socialEmptyText}>
+              Aquí verás los entrenamientos de tus seguidores y seguidos.
+            </Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Feed')}>
+              <Text style={[s.socialEmptyLink, { color: theme.primary }]}>
+                Descubre atletas
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          communityFeed.map((item, index) => {
+            const typeName = item.activityType
+              ? (ACTIVITY_TYPE_MAP[item.activityType] || item.activityType)
+              : 'Actividad';
+            const color = ACTIVITY_COLORS[typeName] || theme.primary;
+            const icon = ACTIVITY_ICONS[typeName] || 'flash';
+            const author = item.user?.name || item.user?.username || 'Atleta';
+            return (
+              <TouchableOpacity
+                key={item.id || `feed-${index}`}
+                style={s.socialCard}
+                onPress={() => navigation.navigate('ActivityDetail', { activity: item })}
+                activeOpacity={0.85}
+              >
+                <View style={[s.socialAvatar, { backgroundColor: color + '22' }]}>
+                  <Text style={[s.socialAvatarText, { color }]}>
+                    {author.slice(0, 1).toUpperCase()}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.socialAuthor} numberOfLines={1}>{author}</Text>
+                  <Text style={s.socialMeta} numberOfLines={1}>
+                    {typeName} · {formatDistance(item.distance)} · {formatDuration(item.duration)}
+                  </Text>
+                </View>
+                <View style={[s.socialTypeIcon, { backgroundColor: color + '18' }]}>
+                  <Ionicons name={icon} size={15} color={color} />
+                </View>
+              </TouchableOpacity>
+            );
+          })
+        )}
+      </View>
       </ScrollView>
 
       <CoachSheet
@@ -659,6 +716,28 @@ const makeStyles = (theme) => StyleSheet.create({
   tileIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   tileLabel: { fontSize: 13, fontWeight: '800', color: theme.textPrimary },
   tileHint: { fontSize: 10.5, color: theme.textMuted, lineHeight: 14 },
+
+  socialEmpty: {
+    alignItems: 'center', gap: 8, paddingVertical: 22, paddingHorizontal: 18,
+    borderRadius: 16, backgroundColor: theme.surface,
+    borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  socialEmptyText: { fontSize: 12, color: theme.textMuted, textAlign: 'center', lineHeight: 17 },
+  socialEmptyLink: { fontSize: 12, fontWeight: '800' },
+  socialCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, marginBottom: 8,
+    borderRadius: 14, backgroundColor: theme.surface,
+    borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  socialAvatar: {
+    width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
+  },
+  socialAvatarText: { fontSize: 15, fontWeight: '900' },
+  socialAuthor: { fontSize: 13, fontWeight: '800', color: theme.textPrimary },
+  socialMeta: { fontSize: 11, color: theme.textSecondary, marginTop: 2 },
+  socialTypeIcon: {
+    width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
+  },
 
   segmented: {
     flexDirection: 'row', gap: 6, marginHorizontal: 20, marginBottom: 10,

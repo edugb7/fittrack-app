@@ -421,6 +421,7 @@ export default function WorkoutBuilderScreen() {
   };
 
   const loadGeneratedIntoBuilder = useCallback((g) => {
+    if (!g) return;
     setName(g.name || '');
     setActType(g.activityType || 'CROSSFIT');
     setDifficulty(g.difficulty || 'INTERMEDIATE');
@@ -451,6 +452,20 @@ export default function WorkoutBuilderScreen() {
     setLoadedTemplate(null);
     setTab('build');
   }, []);
+
+  /**
+   * A WOD generated elsewhere (the Cross tab) arrives as a route param and is
+   * loaded once, so pressing "Empezar" opens the session already filled in
+   * instead of an empty builder.
+   */
+  useEffect(() => {
+    const incoming = route.params?.generated;
+    if (!incoming) return;
+    loadGeneratedIntoBuilder(incoming);
+    // Clear the param so going back and forth does not reload it over edits.
+    navigation.setParams({ generated: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route.params?.generated]);
 
   const saveGeneratedDirectly = async (g) => {
     setSavingGenerated(true);

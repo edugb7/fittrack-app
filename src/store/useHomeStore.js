@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getGoals, getNews, getEvents, getAiCoach } from '../services/extraService';
 import { getWorkoutTemplates } from '../services/dataService';
+import { getFeed } from '../services/activityService';
 import { hasToken } from '../services/api';
 
 /**
@@ -21,7 +22,7 @@ import { hasToken } from '../services/api';
 const CACHE_KEY = 'homeFeedCache';
 const TTL_MS = 2 * 60 * 1000;
 
-const EMPTY = { goals: [], news: [], events: [], classes: [], coach: null };
+const EMPTY = { goals: [], news: [], events: [], classes: [], coach: null, feed: [] };
 
 export const useHomeStore = create((set, get) => ({
   data: EMPTY,
@@ -62,12 +63,14 @@ export const useHomeStore = create((set, get) => ({
     const run = (async () => {
       set({ loading: true });
       // Promise.allSettled: one failing section must not blank the others.
-      const [goals, news, events, classes, coach] = await Promise.allSettled([
+      const [goals, news, events, classes, coach, feed] = await Promise.allSettled([
         getGoals(),
         getNews(),
         getEvents(),
         getWorkoutTemplates(),
         getAiCoach(),
+        // Activities from the athletes this user follows.
+        getFeed(0, 8),
       ]);
 
       const value = (result, fallback) =>
@@ -83,6 +86,7 @@ export const useHomeStore = create((set, get) => ({
         events: [...races, ...rest].slice(0, 6),
         classes: Array.isArray(value(classes, [])) ? value(classes, []).slice(0, 6) : [],
         coach: value(coach, null),
+        feed: Array.isArray(value(feed, [])) ? value(feed, []).slice(0, 8) : [],
       };
 
       const at = Date.now();

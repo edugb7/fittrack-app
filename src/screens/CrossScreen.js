@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
@@ -210,14 +210,31 @@ export default function CrossScreen() {
   };
 
   /** Runs the generated WOD as a class, with the coach clock. */
+  const startingRef = useRef(false);
   const startWod = () => {
-    if (!wod) return;
+    if (!wod || startingRef.current) return;
+    // A second tap while the navigator animates used to fire a duplicate
+    // navigate, which on web left the screen blank until a manual reload.
+    startingRef.current = true;
+    setTimeout(() => { startingRef.current = false; }, 800);
+
     if (wod.wodType === 'TABATA') {
       const preset = INTERVAL_PRESETS.find((p) => p.key === 'TABATA');
-      timer.setConfig(preset.config);
+      if (preset) timer.setConfig(preset.config);
       setProtocol('TABATA');
     }
-    navigation.navigate('WorkoutBuilder', { scope: 'cross', initialTab: 'build' });
+    // The builder opens with the WOD already loaded: navigating to an empty
+    // builder looked like the button did nothing.
+    try {
+      navigation.navigate('WorkoutBuilder', {
+        scope: 'cross',
+        initialTab: 'build',
+        generated: wod,
+      });
+    } catch (e) {
+      startingRef.current = false;
+      Alert.alert('No se pudo abrir el WOD', e?.message || 'Inténtalo de nuevo.');
+    }
   };
 
   /** Sends the athlete to the recorder with Cross preselected. */
@@ -263,7 +280,10 @@ export default function CrossScreen() {
         {/* ── Active Hero WOD ─────────────────────────────────────────── */}
         {activeHero ? (
           <>
-            <Text style={s.sectionTitle}>Héroe en curso</Text>
+            <View style={s.sectionHeader}>
+              <View style={s.sectionAccent} />
+              <Text style={s.sectionTitle}>Héroe en curso</Text>
+            </View>
             <View style={[s.heroCard, { borderColor: ACCENT }]}>
               <View style={s.heroCardHeader}>
                 <Ionicons name="medal" size={18} color={ACCENT} />
@@ -305,14 +325,17 @@ export default function CrossScreen() {
         {/* ── Hero WODs ───────────────────────────────────────────────── */}
         {heroes.length > 0 ? (
           <>
-            <Text style={s.sectionTitle}>Héroes</Text>
+            <View style={s.sectionHeader}>
+              <View style={s.sectionAccent} />
+              <Text style={s.sectionTitle}>Héroes</Text>
+            </View>
             <Text style={s.sectionHint}>
               WODs con nombre propio, tal y como se programan en el box. Toca uno para verlo y empezar.
             </Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 10, paddingRight: 8, paddingTop: 4 }}
+              contentContainerStyle={{ gap: 12, paddingRight: 10, paddingTop: 6 }}
             >
               {heroes.map((hero) => (
                 <TouchableOpacity
@@ -337,7 +360,10 @@ export default function CrossScreen() {
         ) : null}
 
         {/* ── Interval clock ─────────────────────────────────────────── */}
-        <Text style={s.sectionTitle}>Cronómetro</Text>
+        <View style={s.sectionHeader}>
+          <View style={s.sectionAccent} />
+          <Text style={s.sectionTitle}>Cronómetro</Text>
+        </View>
         <View style={s.clockCard}>
           <Text style={[s.phase, { color: phaseColor }]}>{phaseLabel}</Text>
           <Text style={[s.clock, { color: phaseColor }]}>{clock(timer.remaining)}</Text>
@@ -411,7 +437,10 @@ export default function CrossScreen() {
         </View>
 
         {/* ── Coach WOD generator ─────────────────────────────────────── */}
-        <Text style={s.sectionTitle}>WOD del coach</Text>
+        <View style={s.sectionHeader}>
+          <View style={s.sectionAccent} />
+          <Text style={s.sectionTitle}>WOD del coach</Text>
+        </View>
         <View style={s.card}>
           <Text style={s.label}>Formato</Text>
           <View style={s.chips}>
@@ -474,7 +503,7 @@ export default function CrossScreen() {
           </Text>
 
           <Text style={s.label}>Material</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
             <View style={s.chips}>
               {GEAR_GROUPS.map((group) => {
                 const active = gearGroup === group.key;
@@ -612,7 +641,10 @@ export default function CrossScreen() {
         {/* ── Guided Cross classes ─────────────────────────────────────── */}
         {classes.length > 0 ? (
           <>
-            <Text style={s.sectionTitle}>Clases de Cross</Text>
+            <View style={s.sectionHeader}>
+              <View style={s.sectionAccent} />
+              <Text style={s.sectionTitle}>Clases de Cross</Text>
+            </View>
             {classes.map((c) => (
               <TouchableOpacity
                 key={c.key}
@@ -635,7 +667,10 @@ export default function CrossScreen() {
         ) : null}
 
         {/* ── My Cross workouts ────────────────────────────────────────── */}
-        <Text style={s.sectionTitle}>Mis WODs</Text>
+        <View style={s.sectionHeader}>
+          <View style={s.sectionAccent} />
+          <Text style={s.sectionTitle}>Mis WODs</Text>
+        </View>
         <View style={s.card}>
           {saved.length === 0 ? (
             <Text style={s.emptyText}>Todavía no has guardado ningún WOD.</Text>
@@ -756,14 +791,18 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   heroTitle: { fontSize: 24, fontWeight: '900', color: theme.textPrimary },
   heroSub: { fontSize: 12.5, color: theme.textSecondary, marginTop: 2 },
 
-  sectionTitle: {
-    fontSize: 12, fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase',
-    color: theme.textSecondary, marginTop: 18, marginBottom: 8,
+  sectionHeader: {
+    flexDirection: 'row', alignItems: 'center', gap: 9,
+    marginTop: 26, marginBottom: 10,
   },
-  sectionHint: { fontSize: 11.5, color: theme.textMuted, marginBottom: 10, lineHeight: 16 },
+  sectionAccent: { width: 3, height: 16, borderRadius: 2, backgroundColor: ACCENT },
+  sectionTitle: {
+    fontSize: 13.5, fontWeight: '900', letterSpacing: 0.2, color: theme.textPrimary,
+  },
+  sectionHint: { fontSize: 11.5, color: theme.textMuted, marginBottom: 12, lineHeight: 16 },
 
   heroTile: {
-    width: 190, padding: 13, borderRadius: 16, gap: 6,
+    width: 190, padding: 14, borderRadius: 16, gap: 7,
     backgroundColor: theme.surface, borderWidth: 1,
   },
   heroTileTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -804,7 +843,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   modalBody: { fontSize: 12.5, color: theme.textPrimary, lineHeight: 18 },
 
   clockCard: {
-    borderRadius: 20, padding: 18, alignItems: 'center',
+    borderRadius: 20, padding: 20, alignItems: 'center',
     backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
   },
   phase: { fontSize: 12, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase' },
@@ -815,42 +854,45 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     backgroundColor: theme.surfaceElevated, overflow: 'hidden',
   },
   progressFill: { height: '100%', borderRadius: 3 },
-  clockActions: { flexDirection: 'row', gap: 8, marginTop: 14, flexWrap: 'wrap', justifyContent: 'center' },
+  clockActions: {
+    flexDirection: 'row', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center',
+  },
   clockBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 16, paddingVertical: 11, borderRadius: 12,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    minWidth: 104, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12,
   },
   clockBtnGhost: { backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.surfaceBorder },
   clockBtnText: { fontSize: 13, fontWeight: '800' },
 
   card: {
-    borderRadius: 18, padding: 16,
+    borderRadius: 18, padding: 18,
     backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
   },
   label: {
     fontSize: 11, fontWeight: '800', color: theme.textSecondary,
-    marginTop: 12, marginBottom: 7,
+    marginTop: 18, marginBottom: 9,
   },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
+    paddingHorizontal: 13, paddingVertical: 9, borderRadius: 999,
     borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surfaceElevated,
   },
   chipSmall: {
-    paddingHorizontal: 11, paddingVertical: 7, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10,
     borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surfaceElevated,
   },
   chipText: { fontSize: 12, fontWeight: '700', color: theme.textSecondary },
-  hint: { fontSize: 11, color: theme.textMuted, marginTop: 10, textAlign: 'center' },
+  hint: { fontSize: 11, color: theme.textMuted, marginTop: 10, lineHeight: 15 },
   gearFooter: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    marginTop: 8, gap: 12,
   },
   rowTwo: { flexDirection: 'row', gap: 12 },
 
   primaryBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    marginTop: 16, paddingVertical: 14, borderRadius: 14, backgroundColor: ACCENT,
+    marginTop: 20, paddingVertical: 15, borderRadius: 14, backgroundColor: ACCENT,
   },
   primaryBtnText: { color: '#fff', fontSize: 14, fontWeight: '900' },
 
@@ -872,10 +914,10 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   },
   wodExName: { flex: 1, fontSize: 13, fontWeight: '700', color: theme.textPrimary },
   wodExMeta: { fontSize: 11.5, color: theme.textSecondary },
-  wodActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  wodActions: { flexDirection: 'row', gap: 10, marginTop: 14 },
   secondaryBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: theme.surfaceBorder,
+    paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: theme.surfaceBorder,
   },
   secondaryBtnText: { fontSize: 12.5, fontWeight: '800' },
 

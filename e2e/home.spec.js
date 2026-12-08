@@ -16,7 +16,7 @@ const templates = [
   { key: 'hiit-bodyweight', name: 'HIIT sin material', activityType: 'CARDIO', difficulty: 'INTERMEDIATE', exercises: [1, 2, 3] },
 ];
 
-async function mockBackend(page) {
+async function mockBackend(page, { feed = [] } = {}) {
   await page.route(`${API}/**`, async (route) => {
     const url = route.request().url();
     if (url.includes('/discovery/events')) {
@@ -25,17 +25,20 @@ async function mockBackend(page) {
     if (url.includes('/workouts/templates')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(templates) });
     }
+    if (url.includes('/activities/feed')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(feed) });
+    }
     return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
 }
 
-async function login(page) {
+async function login(page, options) {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
     localStorage.setItem('refreshToken', 'test-refresh');
     localStorage.setItem('user', JSON.stringify({ name: 'Tester' }));
   });
-  await mockBackend(page);
+  await mockBackend(page, options);
   await page.goto('/');
   await expect(page.getByText('¿Qué harás hoy?')).toBeVisible({ timeout: 20_000 });
 }
@@ -79,7 +82,7 @@ test.describe('home page', () => {
     const geometry = await page.evaluate(() => {
       const tab = document.querySelector('[role="tablist"]');
       const body = [...document.querySelectorAll('div')]
-        .filter((el) => el.textContent === '¡Empieza tu primera actividad!')[0];
+        .filter((el) => el.textContent === 'Aquí verás los entrenamientos de tus seguidores y seguidos.')[0];
       if (!tab || !body) return null;
       return {
         tabTop: Math.round(tab.getBoundingClientRect().top),
@@ -89,6 +92,28 @@ test.describe('home page', () => {
 
     expect(geometry).not.toBeNull();
     expect(geometry.lastBottom).toBeLessThanOrEqual(geometry.tabTop + 1);
+  });
+
+  test('the community feed lists the sessions of the people you follow', async ({ page }) => {
+    await login(page, {
+      feed: [
+        {
+          id: 'a1', activityType: 'RUNNING', distance: 10000, duration: 3000,
+          user: { name: 'Marta Ruiz' }, likesCount: 2, comments: [], date: new Date().toISOString(),
+        },
+        {
+          id: 'a2', activityType: 'CROSSFIT', distance: 0, duration: 1800,
+          user: { name: 'Diego Sanz' }, likesCount: 0, comments: [], date: new Date().toISOString(),
+        },
+      ],
+    });
+
+    await scrollToBottom(page);
+
+    await expect(page.getByText('Tu comunidad')).toBeVisible();
+    await expect(page.getByText('Marta Ruiz')).toBeVisible();
+    await expect(page.getByText('Diego Sanz')).toBeVisible();
+    await expect(page.getByText('Ver el feed')).toBeVisible();
   });
 
   test('races and guided classes are listed', async ({ page }) => {
