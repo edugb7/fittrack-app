@@ -216,8 +216,10 @@ export default function WorkoutBuilderScreen() {
   const [muscleOptions,  setMuscleOptions]  = useState(MUSCLE_TARGETS);
   const [genEquipment,   setGenEquipment]   = useState([]);
   const [genFormat,      setGenFormat]      = useState('AMRAP');
-  const [genTargetMuscle, setGenTargetMuscle] = useState('FULL_BODY');
+  // Empty list means "no focus": the generator spreads work over the whole body.
+  const [genTargetMuscles, setGenTargetMuscles] = useState([]);
   const [genMinutes,     setGenMinutes]     = useState(20);
+  const [customMinutes,  setCustomMinutes]  = useState('');
   const [genGoal,        setGenGoal]        = useState('');
   const [generating,     setGenerating]     = useState(false);
   const [generated,      setGenerated]      = useState(null);
@@ -340,6 +342,26 @@ export default function WorkoutBuilderScreen() {
       : [...prev, key]));
   }, []);
 
+  /**
+   * Muscle chips behave as a multi-select: FULL_BODY is exclusive, any other
+   * muscle can be combined with the rest.
+   */
+  const toggleGenMuscle = useCallback((key) => {
+    setGenTargetMuscles((prev) => {
+      if (key === 'FULL_BODY') return [];
+      return prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+    });
+  }, []);
+
+  /** Minutes typed by the athlete override the presets. */
+  const applyCustomMinutes = useCallback((raw) => {
+    setCustomMinutes(raw);
+    const parsed = parseInt(raw, 10);
+    if (!isNaN(parsed) && parsed > 0) {
+      setGenMinutes(Math.max(5, Math.min(120, parsed)));
+    }
+  }, []);
+
   const handleGenerate = async () => {
     setGenerating(true);
     setGenerated(null);
@@ -350,7 +372,9 @@ export default function WorkoutBuilderScreen() {
         format: genFormat,
         durationMinutes: genMinutes,
         difficulty,
-        targetMuscle: genTargetMuscle,
+        targetMuscles: genTargetMuscles.length ? genTargetMuscles : ['FULL_BODY'],
+        // Kept for older backends that only understand a single value.
+        targetMuscle: genTargetMuscles.join(',') || 'FULL_BODY',
         goal: genGoal.trim() || null,
       });
       setGenerated(data);
@@ -371,7 +395,12 @@ export default function WorkoutBuilderScreen() {
     setRepScheme(g.repScheme || '');
     setCoachNotes(g.coachNotes || '');
     setEquipment(g.equipment || '');
-    if (g.targetMuscle) setGenTargetMuscle(g.targetMuscle);
+    // The backend returns the focus as a CSV of muscle keys.
+    if (g.targetMuscle && g.targetMuscle !== 'FULL_BODY') {
+      setGenTargetMuscles(g.targetMuscle.split(',').map((k) => k.trim()).filter(Boolean));
+    } else {
+      setGenTargetMuscles([]);
+    }
     setExercises((g.exercises || []).map((e, i) => ({
       name: e.name,
       muscle: e.muscleGroup || 'Full body',
@@ -397,7 +426,8 @@ export default function WorkoutBuilderScreen() {
         format: genFormat,
         durationMinutes: genMinutes,
         difficulty,
-        targetMuscle: genTargetMuscle,
+        targetMuscles: genTargetMuscles.length ? genTargetMuscles : ['FULL_BODY'],
+        targetMuscle: genTargetMuscles.join(',') || 'FULL_BODY',
         goal: genGoal.trim() || null,
       });
       Alert.alert('✅ Guardado', `"${g.name}" añadido a tus entrenamientos`);
@@ -1117,27 +1147,43 @@ export default function WorkoutBuilderScreen() {
               ))}
             </ScrollView>
 
-            {/* Grupo muscular objetivo */}
-            <Text style={s.fieldLabel}>¿Qué quieres entrenar hoy?</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll}
-              contentContainerStyle={s.hScrollContent}>
+            {/* Grupos musculares objetivo (selección múltiple) */}
+            <View style={s.labelRow}>
+              <Text style={s.fieldLabel}>¿Qué quieres entrenar hoy?</Text>
+              {genTargetMuscles.length > 0 && (
+                <TouchableOpacity onPress={() => setGenTargetMuscles([])}>
+                  <Text style={[s.clearLink, { color: theme.primary }]}>Limpiar</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            <View style={s.gearGrid}>
               {muscleOptions.map((m) => {
-                const active = genTargetMuscle === m.key;
+                const isFullBody = m.key === 'FULL_BODY';
+                const active = isFullBody
+                  ? genTargetMuscles.length === 0
+                  : genTargetMuscles.includes(m.key);
                 return (
-                  <TouchableOpacity key={`gen-muscle-${m.key}`}
-                    style={[s.chip, active && { backgroundColor: theme.primary }]}
-                    onPress={() => setGenTargetMuscle(m.key)}>
+                  <TouchableOpacity
+                    key={`gen-muscle-${m.key}`}
+                    style={[s.gearChip, active && { backgroundColor: theme.primary + '22', borderColor: theme.primary }]}
+                    onPress={() => toggleGenMuscle(m.key)}
+                  >
                     <Ionicons name={m.icon || 'body-outline'} size={14}
-                      color={active ? '#fff' : theme.textSecondary} />
-                    <Text style={[s.chipText, active && { color: '#fff' }]}>{m.label}</Text>
+                      color={active ? theme.primary : theme.textMuted} />
+                    <Text style={[s.gearText, active && { color: theme.primary }]}>{m.label}</Text>
+                    {active && !isFullBody
+                      ? <Ionicons name="checkmark-circle" size={14} color={theme.primary} />
+                      : null}
                   </TouchableOpacity>
                 );
               })}
-            </ScrollView>
+            </View>
             <Text style={s.muscleHint}>
-              {genTargetMuscle === 'FULL_BODY'
-                ? 'La IA repartirá el trabajo por todo el cuerpo.'
-                : `La IA creará una sesión centrada en ${(muscleOptions.find((m) => m.key === genTargetMuscle)?.label || '').toLowerCase()}.`}
+              {genTargetMuscles.length === 0
+                ? 'Todo el cuerpo: la IA repartirá el trabajo entre varios grupos musculares.'
+                : genTargetMuscles.length === 1
+                  ? `Sesión centrada en ${(muscleOptions.find((m) => m.key === genTargetMuscles[0])?.label || '').toLowerCase()}.`
+                  : `Sesión combinada de ${genTargetMuscles.map((k) => (muscleOptions.find((m) => m.key === k)?.label || k).toLowerCase()).join(' + ')}.`}
             </Text>
 
             {/* Material */}
@@ -1194,13 +1240,28 @@ export default function WorkoutBuilderScreen() {
               {GENERATOR_DURATIONS.map((m) => (
                 <TouchableOpacity
                   key={`dur-${m}`}
-                  style={[s.durChip, genMinutes === m && { backgroundColor: theme.secondary, borderColor: theme.secondary }]}
-                  onPress={() => setGenMinutes(m)}
+                  style={[s.durChip, genMinutes === m && customMinutes === '' && { backgroundColor: theme.secondary, borderColor: theme.secondary }]}
+                  onPress={() => { setCustomMinutes(''); setGenMinutes(m); }}
                 >
-                  <Text style={[s.durText, genMinutes === m && { color: '#fff' }]}>{m}'</Text>
+                  <Text style={[s.durText, genMinutes === m && customMinutes === '' && { color: '#fff' }]}>{m}'</Text>
                 </TouchableOpacity>
               ))}
+              <View style={[s.durChip, { flexDirection: 'row', gap: 6, minWidth: 96 }]}>
+                <TextInput
+                  style={[s.durText, { minWidth: 26, padding: 0 }]}
+                  value={customMinutes}
+                  onChangeText={applyCustomMinutes}
+                  keyboardType="number-pad"
+                  placeholder="Otros"
+                  placeholderTextColor={theme.textMuted}
+                  maxLength={3}
+                />
+                <Text style={s.durText}>min</Text>
+              </View>
             </View>
+            <Text style={s.muscleHint}>
+              La sesión se ajusta a {genMinutes} minutos.
+            </Text>
 
             {/* Dificultad */}
             <Text style={s.fieldLabel}>Dificultad</Text>
