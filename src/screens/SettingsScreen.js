@@ -456,13 +456,26 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* ── Seguridad ───────────────────────────────────────────────────────── */}
+      <Text style={s.sectionTitle}>Seguridad</Text>
+      <View style={s.card}>
+        <TouchableOpacity
+          style={[s.row, { paddingVertical: 12 }]}
+          onPress={() => navigation.navigate('ChangePassword')}
+        >
+          <Ionicons name="lock-closed-outline" size={20} color={theme.textSecondary} style={{ marginRight: 12 }} />
+          <Text style={[s.rowLabel, { flex: 1 }]}>Cambiar contraseña</Text>
+          <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+        </TouchableOpacity>
+      </View>
+
       {/* ── Soporte ─────────────────────────────────────────────────────────── */}
       <Text style={s.sectionTitle}>Soporte</Text>
       <View style={s.card}>
         {[
-          { icon: 'shield-checkmark-outline', label: 'Política de privacidad', url: 'https://example.com/privacy' },
-          { icon: 'document-text-outline',    label: 'Términos de uso',        url: 'https://example.com/terms' },
-          { icon: 'mail-outline',             label: 'Contactar soporte',      url: 'mailto:soporte@fittrack.app' },
+          { icon: 'shield-checkmark-outline', label: 'Política de privacidad', url: 'https://fittrack-web-wunr.onrender.com/privacy.html' },
+          { icon: 'help-circle-outline',      label: 'Ayuda y soporte',        url: 'https://fittrack-web-wunr.onrender.com/support.html' },
+          { icon: 'mail-outline',             label: 'Contactar soporte',      url: 'mailto:edugonzalezblanco@gmail.com' },
         ].map((item) => (
           <TouchableOpacity key={item.label} style={[s.row, { paddingVertical: 12 }]}
             onPress={() => openURL(item.url)}>

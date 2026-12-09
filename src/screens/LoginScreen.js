@@ -113,6 +113,15 @@ export default function LoginScreen({ navigation, setUserToken }) {
           />
 
           <TouchableOpacity
+            style={s.forgotBtn}
+            onPress={() => navigation.navigate('ForgotPassword')}
+          >
+            <Text style={[s.forgotText, { color: theme.primary }]}>
+              ¿Olvidaste tu contraseña?
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={[s.submitBtn, { backgroundColor: theme.primary }]}
             onPress={handleLogin}
             disabled={loading}
@@ -156,6 +165,8 @@ const makeStyles = (theme) => StyleSheet.create({
   title:    { fontSize: 26, fontWeight: '900', color: theme.textPrimary },
   subtitle: { fontSize: 14, color: theme.textSecondary, marginTop: 6 },
   form:     { paddingHorizontal: 24, gap: 14 },
+  forgotBtn:  { alignItems: 'flex-end', paddingVertical: 2 },
+  forgotText: { fontSize: 13, fontWeight: '700' },
   submitBtn: {
     borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginTop: 6,
   },

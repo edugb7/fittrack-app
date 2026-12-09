@@ -21,7 +21,9 @@ import { AppDialogProvider }              from './src/components/AppDialog';
 // Auth
 import WelcomeScreen    from './src/screens/WelcomeScreen';
 import LoginScreen      from './src/screens/LoginScreen';
+import ForgotPasswordScreen from './src/screens/ForgotPasswordScreen';
 import RegisterScreen   from './src/screens/RegisterScreen';
+import ChangePasswordScreen from './src/screens/ChangePasswordScreen';
 
 // Tabs
 import HomeScreen       from './src/screens/HomeScreen';
@@ -200,6 +202,7 @@ export default function App() {
                 <Stack.Screen name="Register">
                   {(props) => <RegisterScreen {...props} setUserToken={handleSetUserToken} />}
                 </Stack.Screen>
+                <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
               </>
             ) : (
               <>
@@ -214,6 +217,7 @@ export default function App() {
                 <Stack.Screen name="WorkoutBuilder"  component={WorkoutBuilderScreen} />
                 <Stack.Screen name="RouteMap"        component={RouteMapScreen} />
                 <Stack.Screen name="Settings"        component={SettingsScreen} />
+                <Stack.Screen name="ChangePassword"  component={ChangePasswordScreen} />
                 <Stack.Screen name="Ranking"         component={RankingScreen} />
                 <Stack.Screen name="Challenges"      component={ChallengesScreen} />
                 <Stack.Screen name="History"         component={HistoryScreen} />
