@@ -20,6 +20,7 @@ import { useActivityStore }  from '../store/useActivityStore';
 import { getMyProfile, searchUsers, toggleFollow } from '../services/dataService';
 import { formatDistance, formatDuration } from '../utils/format';
 import { Alert } from '../utils/alert';
+import { normalizeHandle } from '../utils/validation';
 import { WORKOUT_VIDEOS, youtubeThumb } from '../music/videoCatalog';
 import YouTubePlayer from '../music/YouTubePlayer';
 import YouTubeWorkoutModal from '../music/YouTubeWorkoutModal';
@@ -87,11 +88,19 @@ const SOCIAL_LINKS = [
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const openApp = async (appUrl, webUrl) => {
+  // A deep link that is not installed must not swallow the tap: try the app,
+  // then always land on the web profile.
   try {
     const canOpen = await Linking.canOpenURL(appUrl);
-    await Linking.openURL(canOpen ? appUrl : webUrl);
+    if (canOpen) {
+      await Linking.openURL(appUrl);
+      return;
+    }
+  } catch {}
+  try {
+    await Linking.openURL(webUrl);
   } catch {
-    try { await Linking.openURL(webUrl); } catch {}
+    Alert.alert('No se pudo abrir', 'Comprueba que la aplicación esté instalada.');
   }
 };
 
@@ -124,8 +133,10 @@ export default function SocialHubScreen({ route }) {
   }, []));
 
   const handleFor = (item) => {
-    if (item.id === 'instagram') return profile?.instagram || null;
-    if (item.id === 'facebook')  return profile?.facebook  || null;
+    // Stored as typed: `@name`, a pasted URL or a bare name. Normalised here so
+    // the generated link is always valid.
+    if (item.id === 'instagram') return normalizeHandle(profile?.instagram) || null;
+    if (item.id === 'facebook')  return normalizeHandle(profile?.facebook)  || null;
     return null;
   };
 
@@ -223,6 +234,21 @@ export default function SocialHubScreen({ route }) {
         </View>
       )}
 
+      {/* ── Creadores de contenido ───────────────────────────────────── */}
+      <TouchableOpacity
+        style={[s.challengesCard, { marginTop: 16 }]}
+        onPress={() => navigation.navigate('Creators')}
+      >
+        <View style={[s.chalIcon, { backgroundColor: `${theme.primary}25` }]}>
+          <Ionicons name="videocam" size={24} color={theme.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.chalTitle}>Creadores</Text>
+          <Text style={s.chalSub}>Entrenamientos en vídeo de atletas y coaches</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+      </TouchableOpacity>
+
       {/* ── Buscar atletas ───────────────────────────────────────────── */}
       <View style={s.sectionRow}>
         <Text style={s.sectionTitle}>Buscar atletas</Text>
@@ -244,17 +270,25 @@ export default function SocialHubScreen({ route }) {
       ) : null}
       {results.map((user) => (
         <View key={user.id} style={s.athleteRow}>
-          <View style={[s.athleteAvatar, { backgroundColor: theme.primary + '22' }]}>
-            <Text style={[s.athleteInitial, { color: theme.primary }]}>
-              {(user.name || user.username || '?').slice(0, 1).toUpperCase()}
-            </Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.athleteName} numberOfLines={1}>{user.name || user.username}</Text>
-            <Text style={s.athleteMeta} numberOfLines={1}>
-              @{user.username}{user.city ? ` · ${user.city}` : ''}
-            </Text>
-          </View>
+          {/* Tapping the athlete opens their public profile; the follow button
+              stays a separate target so following does not navigate away. */}
+          <TouchableOpacity
+            style={s.athleteMain}
+            activeOpacity={0.8}
+            onPress={() => navigation.navigate('AthleteProfile', { userId: user.id, athlete: user })}
+          >
+            <View style={[s.athleteAvatar, { backgroundColor: theme.primary + '22' }]}>
+              <Text style={[s.athleteInitial, { color: theme.primary }]}>
+                {(user.name || user.username || '?').slice(0, 1).toUpperCase()}
+              </Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.athleteName} numberOfLines={1}>{user.name || user.username}</Text>
+              <Text style={s.athleteMeta} numberOfLines={1}>
+                @{user.username}{user.city ? ` · ${user.city}` : ''}
+              </Text>
+            </View>
+          </TouchableOpacity>
           <TouchableOpacity
             style={[
               s.followBtn,
@@ -461,6 +495,7 @@ const makeStyles = (theme) => StyleSheet.create({
     borderRadius: 14, backgroundColor: theme.surface,
     borderWidth: 1, borderColor: theme.surfaceBorder,
   },
+  athleteMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   athleteAvatar: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
   athleteInitial: { fontSize: 17, fontWeight: '900' },
   athleteName: { fontSize: 14, fontWeight: '700', color: theme.textPrimary },

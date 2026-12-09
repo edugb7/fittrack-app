@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, ActivityIndicator, StatusBar } from 'react-native';
+import { View, ActivityIndicator, StatusBar, AppState } from 'react-native';
 import { NavigationContainer }            from '@react-navigation/native';
 import { createBottomTabNavigator }       from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator }     from '@react-navigation/native-stack';
@@ -31,13 +31,18 @@ import TrackingScreen   from './src/screens/TrackingScreen';
 import CrossScreen      from './src/screens/CrossScreen';
 import FeedScreen       from './src/screens/FeedScreen';
 import SocialHubScreen  from './src/screens/SocialHubScreen';
+import CreatorsScreen from './src/screens/CreatorsScreen';
+import CreatorProfileScreen from './src/screens/CreatorProfileScreen';
 import ProfileScreen    from './src/screens/ProfileScreen';
+import AthleteProfileScreen from './src/screens/AthleteProfileScreen';
 
 // Stack
 import ActivityDetailScreen from './src/screens/ActivityDetailScreen';
 import WorkoutBuilderScreen from './src/screens/WorkoutBuilderScreen';
 import RouteMapScreen       from './src/screens/RouteMapScreen';
 import SettingsScreen       from './src/screens/SettingsScreen';
+import BiometricLockScreen  from './src/screens/BiometricLockScreen';
+import { shouldLockOnStart } from './src/services/biometrics';
 import RankingScreen        from './src/screens/RankingScreen';
 import ChallengesScreen     from './src/screens/ChallengesScreen';
 import HistoryScreen        from './src/screens/HistoryScreen';
@@ -109,22 +114,33 @@ function MainTabs({ setUserToken }) {
 export default function App() {
   const [loading, setLoading]     = useState(true);
   const [userToken, setUserToken] = useState(null);
+  // The app starts locked when the athlete enabled biometric unlock: the
+  // token is already in the keychain, but nothing renders until they verify.
+  const [locked, setLocked]       = useState(false);
   const { theme, loadTheme }      = useThemeStore();
   const loadLanguage              = useLanguageStore((s) => s.loadLanguage);
 
   useEffect(() => {
     const init = async () => {
-      await loadTheme();
-      await loadLanguage();
-      await initApiToken();
-      try {
-        const token = await readToken();
-        setUserToken(token || null);
-        if (token) {
-          flushQueue().catch(() => {});
-        }
-      } catch { setUserToken(null); }
-      finally { setLoading(false); }
+      // Everything below is independent, so it is resolved in a single round
+      // instead of six awaits in series: the serial version delayed the first
+      // frame by the sum of the slowest storage and native calls.
+      const [token, lockEnabled] = await Promise.all([
+        readToken().catch(() => null),
+        shouldLockOnStart().catch(() => false),
+        loadTheme().catch(() => {}),
+        loadLanguage().catch(() => {}),
+        initApiToken().catch(() => {}),
+      ]);
+
+      setUserToken(token || null);
+      // Only lock a session that actually exists: showing the lock to someone
+      // who is not signed in would be a dead end.
+      setLocked(Boolean(token) && lockEnabled);
+      setLoading(false);
+
+      // Offline queue replay is not needed for the first frame.
+      if (token) flushQueue().catch(() => {});
     };
     init();
   }, []);
@@ -135,7 +151,37 @@ export default function App() {
 
   // Import Apple Watch workouts in the background without user action.
   useEffect(() => {
-    if (userToken) initHealthAutoSync();
+    if (!userToken) return undefined;
+    // Deferred past the first frame: HealthKit enumeration is expensive and
+    // used to compete with the initial render on cold starts.
+    const timer = setTimeout(() => { initHealthAutoSync(); }, 2500);
+    return () => clearTimeout(timer);
+  }, [userToken]);
+
+  // Re-lock on return from the background, so handing an unlocked phone to
+  // someone else does not expose the session. A short grace period keeps the
+  // lock from firing every time the athlete glances at a notification.
+  useEffect(() => {
+    if (!userToken) return undefined;
+
+    const LOCK_AFTER_MS = 60 * 1000;
+    let hiddenAt = null;
+
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'background' || next === 'inactive') {
+        if (hiddenAt === null) hiddenAt = Date.now();
+        return;
+      }
+      if (next !== 'active' || hiddenAt === null) return;
+      const away = Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (away < LOCK_AFTER_MS) return;
+      shouldLockOnStart()
+        .then((on) => { if (on) setLocked(true); })
+        .catch(() => {});
+    });
+
+    return () => sub.remove();
   }, [userToken]);
 
   // A dead refresh token must send the user back to the login screen instead
@@ -173,6 +219,8 @@ export default function App() {
     // Drop cached feed data so the next account never sees the previous one.
     useHomeStore.getState().clear();
     setUserToken(null);
+    // A lock over the login screen would be a dead end.
+    setLocked(false);
   };
 
   if (loading) {
@@ -180,6 +228,20 @@ export default function App() {
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.background }}>
         <ActivityIndicator size="large" color={theme.primary} />
       </View>
+    );
+  }
+
+  // The lock sits in front of the whole navigator, so no screen mounts and no
+  // request fires until the athlete is verified.
+  if (locked) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
+        <BiometricLockScreen
+          onUnlock={() => setLocked(false)}
+          onSignOut={handleLogout}
+        />
+      </SafeAreaProvider>
     );
   }
 
@@ -217,6 +279,9 @@ export default function App() {
                 <Stack.Screen name="WorkoutBuilder"  component={WorkoutBuilderScreen} />
                 <Stack.Screen name="RouteMap"        component={RouteMapScreen} />
                 <Stack.Screen name="Settings"        component={SettingsScreen} />
+                <Stack.Screen name="Creators"        component={CreatorsScreen} />
+                <Stack.Screen name="CreatorProfile"  component={CreatorProfileScreen} />
+                <Stack.Screen name="AthleteProfile"  component={AthleteProfileScreen} />
                 <Stack.Screen name="ChangePassword"  component={ChangePasswordScreen} />
                 <Stack.Screen name="Ranking"         component={RankingScreen} />
                 <Stack.Screen name="Challenges"      component={ChallengesScreen} />

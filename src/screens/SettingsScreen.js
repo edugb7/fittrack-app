@@ -560,6 +560,42 @@ export default function SettingsScreen() {
         </TouchableOpacity>
         <TouchableOpacity
           style={[s.row, { paddingVertical: 12 }]}
+          onPress={async () => {
+            try {
+              const next = !profile?.privateProfile;
+              const updated = await updateMyProfile({ privateProfile: next });
+              setProfile(updated || { ...profile, privateProfile: next });
+              Alert.alert(
+                'Privacidad',
+                next ? 'Tu perfil ahora es privado.' : 'Tu perfil ahora es público.',
+              );
+            } catch {
+              Alert.alert('Error', 'No se pudo cambiar la privacidad del perfil.');
+            }
+          }}
+        >
+          <Ionicons
+            name={profile?.privateProfile ? 'lock-closed-outline' : 'lock-open-outline'}
+            size={20}
+            color={theme.textSecondary}
+            style={{ marginRight: 12 }}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={s.rowLabel}>Perfil privado</Text>
+            <Text style={s.rowSub}>
+              {profile?.privateProfile
+                ? 'Solo tus seguidores ven tu actividad'
+                : 'Tu actividad es visible para todos'}
+            </Text>
+          </View>
+          <Ionicons
+            name={profile?.privateProfile ? 'checkbox' : 'square-outline'}
+            size={20}
+            color={theme.primary}
+          />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[s.row, { paddingVertical: 12 }]}
           onPress={() => {
             Alert.alert(
               'Cerrar sesión en todos los dispositivos',
