@@ -101,6 +101,13 @@ let refreshInFlight = null;
 let sessionExpiredHandler = null;
 export const setSessionExpiredHandler = (fn) => { sessionExpiredHandler = fn; };
 
+/** Clears the local session and sends the app back to the login screen. */
+export const forceLogout = async () => {
+  tokenCache = null;
+  try { await clearSession(); } catch {}
+  try { sessionExpiredHandler?.(); } catch {}
+};
+
 const refreshAccessToken = () => {
   if (refreshInFlight) return refreshInFlight;
 

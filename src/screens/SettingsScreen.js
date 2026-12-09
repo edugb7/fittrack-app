@@ -7,8 +7,8 @@ import {
   TouchableOpacity,
   TextInput,
   Switch,
-  Linking,
   AppState,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons }           from '@expo/vector-icons';
 import { useSafeAreaInsets }  from 'react-native-safe-area-context';
@@ -21,15 +21,24 @@ import {
 import {
   syncHealthWorkouts, getLastHealthSync,
 } from '../services/health/sync';
+import {
+  disableBiometricLock, enableBiometricLock, getBiometricCapability,
+  isBiometricLockEnabled, biometricLabel, unavailableReason,
+} from '../services/biometrics';
 import { getWatchSummary } from '../services/extraService';
 import { getSpotifyStatus, openSpotifyAuth, disconnectSpotify } from '../music/spotify/spotifyService';
-import { describeApiError } from '../services/api';
+import { describeApiError, forceLogout } from '../services/api';
+import { logoutAllDevices } from '../services/accountService';
 import { Alert } from '../utils/alert';
+import {
+  MAX_LENGTHS, clampText, isValidHandle, normalizeHandle, parseNumberInRange,
+} from '../utils/validation';
+import { openExternal, siteUrl, socialProfileUrl } from '../utils/links';
 
 // ── Campo de perfil con estado local (evita re-render del padre en cada letra) ─
 
 const ProfileField = memo(function ProfileField({
-  label, initialValue, onCommit, keyboard, unit, theme,
+  label, initialValue, onCommit, keyboard, unit, maxLength, theme,
 }) {
   const [val, setVal] = useState(initialValue ?? '');
   return (
@@ -54,6 +63,7 @@ const ProfileField = memo(function ProfileField({
         onChangeText={setVal}
         onBlur={() => onCommit(val)}
         keyboardType={keyboard || 'default'}
+        maxLength={maxLength}
         autoCorrect={false}
         returnKeyType="done"
       />
@@ -76,6 +86,9 @@ export default function SettingsScreen() {
   const [hkEnabled,  setHkEnabled]  = useState(false);
   const [hkSummary,  setHkSummary]  = useState(null);
   const [lastSync,   setLastSync]   = useState(null);
+  const [biometric,  setBiometric]  = useState({ available: false, kind: 'none', enrolled: false, hardware: false });
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [biometricBusy,    setBiometricBusy]    = useState(false);
   const [watch,      setWatch]      = useState(null);
   const [importing,  setImporting]  = useState(false);
   const [spotifyConnected, setSpotifyConn]  = useState(false);
@@ -101,6 +114,9 @@ export default function SettingsScreen() {
     // What the last automatic import did, so the athlete can tell whether the
     // Watch workouts are actually reaching the app.
     getLastHealthSync().then(setLastSync).catch(() => {});
+    // What this device can do, so the switch is not offered when it cannot work.
+    getBiometricCapability().then(setBiometric).catch(() => {});
+    isBiometricLockEnabled().then(setBiometricEnabled).catch(() => {});
   }, [refreshSpotify]);
 
   // El OAuth de Spotify termina en el navegador y vuelve por el deep link
@@ -126,18 +142,67 @@ export default function SettingsScreen() {
   }, []);
 
   const handleSave = async () => {
+    // Validate before the round trip: a NaN weight used to reach the server as
+    // `null` and silently wipe the field instead of telling the athlete.
+    const name = clampText(pendingProfile.name ?? profile?.name ?? '', MAX_LENGTHS.name).trim();
+    if (!name) {
+      Alert.alert('Falta el nombre', 'Tu perfil necesita un nombre.');
+      return;
+    }
+
+    const weightRaw = pendingProfile.weight != null ? pendingProfile.weight : profile?.weight;
+    const heightRaw = pendingProfile.height != null ? pendingProfile.height : profile?.height;
+
+    let weight;
+    let height;
+    if (weightRaw !== undefined && weightRaw !== null && String(weightRaw).trim() !== '') {
+      const parsed = parseNumberInRange(weightRaw, { min: 20, max: 400, label: 'Peso', unit: ' kg' });
+      if (parsed.error) return Alert.alert('Peso no válido', parsed.error);
+      weight = parsed.value;
+    }
+    if (heightRaw !== undefined && heightRaw !== null && String(heightRaw).trim() !== '') {
+      const parsed = parseNumberInRange(heightRaw, { min: 100, max: 250, label: 'Altura', unit: ' cm' });
+      if (parsed.error) return Alert.alert('Altura no válida', parsed.error);
+      height = parsed.value;
+    }
+
+    const instagram = normalizeHandle(pendingProfile.instagram ?? profile?.instagram ?? '');
+    const facebook = normalizeHandle(pendingProfile.facebook ?? profile?.facebook ?? '');
+    if (!isValidHandle(instagram)) {
+      return Alert.alert('Instagram no válido', 'Usa solo letras, números, puntos, guiones y guiones bajos.');
+    }
+    if (!isValidHandle(facebook)) {
+      return Alert.alert('Facebook no válido', 'Usa solo letras, números, puntos, guiones y guiones bajos.');
+    }
+
     setSaving(true);
     try {
+      const bio = clampText(pendingProfile.bio ?? profile?.bio ?? '', MAX_LENGTHS.bio).trim();
+      const city = clampText(pendingProfile.city ?? profile?.city ?? '', MAX_LENGTHS.city).trim();
+
       const payload = {
-        name:   pendingProfile.name   || profile?.name   || undefined,
-        bio:    pendingProfile.bio    || profile?.bio    || undefined,
-        city:   pendingProfile.city   || profile?.city   || undefined,
-        instagram: pendingProfile.instagram !== undefined ? pendingProfile.instagram : undefined,
-        facebook:  pendingProfile.facebook  !== undefined ? pendingProfile.facebook  : undefined,
-        weight: pendingProfile.weight != null ? parseFloat(pendingProfile.weight) : undefined,
-        height: pendingProfile.height != null ? parseFloat(pendingProfile.height) : undefined,
+        name,
+        bio:    bio || undefined,
+        city:   city || undefined,
+        instagram: instagram || undefined,
+        facebook:  facebook || undefined,
+        weight,
+        height,
       };
       await updateMyProfile(payload);
+
+      // Merge only the fields that were sent: spreading the whole payload would
+      // overwrite bio/city with `undefined` and blank the card until a reload.
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, name, instagram, facebook };
+        if (bio) next.bio = bio;
+        if (city) next.city = city;
+        if (weight !== undefined) next.weight = weight;
+        if (height !== undefined) next.height = height;
+        return next;
+      });
+      setPending({});
       Alert.alert('✅ Guardado', 'Perfil actualizado correctamente');
     } catch {
       Alert.alert('Error', 'No se pudo actualizar el perfil');
@@ -180,6 +245,36 @@ export default function SettingsScreen() {
    * dedupe, same distance conversion. The old copy here had its own mapping
    * that reported miles as metres.</p>
    */
+  /**
+   * Enables or disables the biometric lock.
+   *
+   * <p>Enabling requires a successful authentication first: switching it on
+   * without proving the sensor works is how people get locked out of their own
+   * app. Disabling is immediate, because the athlete is already inside.</p>
+   */
+  const handleBiometricToggle = async (next) => {
+    setBiometricBusy(true);
+    try {
+      if (next) {
+        const result = await enableBiometricLock();
+        if (!result.ok) {
+          Alert.alert('No se pudo activar', result.reason);
+          return;
+        }
+        setBiometricEnabled(true);
+        Alert.alert(
+          'Bloqueo activado',
+          `Se pedirá ${biometricLabel(result.kind).toLowerCase()} cada vez que abras FitTrack.`,
+        );
+      } else {
+        await disableBiometricLock();
+        setBiometricEnabled(false);
+      }
+    } finally {
+      setBiometricBusy(false);
+    }
+  };
+
   const handleImportHealth = async () => {
     setImporting(true);
     try {
@@ -232,11 +327,7 @@ export default function SettingsScreen() {
     );
   };
 
-  const openURL = (url) => {
-    Linking.openURL(url).catch(() =>
-      Alert.alert('Error', 'No se pudo abrir el enlace')
-    );
-  };
+  const openURL = (url) => { openExternal(url); };
 
   return (
     <ScrollView
@@ -393,16 +484,16 @@ export default function SettingsScreen() {
           {
             icon:  'logo-instagram',
             label: 'Instagram',
-            sub:   profile?.instagram ? `@${profile.instagram}` : 'Configura tu usuario abajo',
+            sub:   profile?.instagram ? `@${normalizeHandle(profile.instagram)}` : 'Configura tu usuario abajo',
             color: '#E1306C',
-            url:   profile?.instagram ? `https://www.instagram.com/${profile.instagram}` : 'https://www.instagram.com/',
+            url:   socialProfileUrl('instagram', normalizeHandle(profile?.instagram)),
           },
           {
             icon:  'logo-facebook',
             label: 'Facebook',
-            sub:   profile?.facebook ? `@${profile.facebook}` : 'Configura tu usuario abajo',
+            sub:   profile?.facebook ? `@${normalizeHandle(profile.facebook)}` : 'Configura tu usuario abajo',
             color: '#1877F2',
-            url:   profile?.facebook ? `https://www.facebook.com/${profile.facebook}` : 'https://www.facebook.com/',
+            url:   socialProfileUrl('facebook', normalizeHandle(profile?.facebook)),
           },
           {
             icon:  'logo-youtube',
@@ -432,19 +523,19 @@ export default function SettingsScreen() {
       {/* ── Perfil ──────────────────────────────────────────────────────────── */}
       <Text style={s.sectionTitle}>Perfil</Text>
       <View style={[s.card, { gap: 12 }]}>
-        <ProfileField theme={theme} label="Nombre"  initialValue={profile?.name}   onCommit={(v) => handleFieldCommit('name', v)} />
-        <ProfileField theme={theme} label="Bio"     initialValue={profile?.bio}    onCommit={(v) => handleFieldCommit('bio', v)} />
-        <ProfileField theme={theme} label="Ciudad"  initialValue={profile?.city}   onCommit={(v) => handleFieldCommit('city', v)} />
+        <ProfileField theme={theme} label="Nombre"  maxLength={MAX_LENGTHS.name} initialValue={profile?.name}   onCommit={(v) => handleFieldCommit('name', v)} />
+        <ProfileField theme={theme} label="Bio"     maxLength={MAX_LENGTHS.bio} initialValue={profile?.bio}    onCommit={(v) => handleFieldCommit('bio', v)} />
+        <ProfileField theme={theme} label="Ciudad"  maxLength={MAX_LENGTHS.city} initialValue={profile?.city}   onCommit={(v) => handleFieldCommit('city', v)} />
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <View style={{ flex: 1 }}>
-            <ProfileField theme={theme} label="Peso"   unit="kg" keyboard="decimal-pad" initialValue={profile?.weight ? String(profile.weight) : ''} onCommit={(v) => handleFieldCommit('weight', v)} />
+            <ProfileField theme={theme} label="Peso"   unit="kg" keyboard="decimal-pad" maxLength={6} initialValue={profile?.weight ? String(profile.weight) : ''} onCommit={(v) => handleFieldCommit('weight', v)} />
           </View>
           <View style={{ flex: 1 }}>
-            <ProfileField theme={theme} label="Altura" unit="cm" keyboard="decimal-pad" initialValue={profile?.height ? String(profile.height) : ''} onCommit={(v) => handleFieldCommit('height', v)} />
+            <ProfileField theme={theme} label="Altura" unit="cm" keyboard="decimal-pad" maxLength={5} initialValue={profile?.height ? String(profile.height) : ''} onCommit={(v) => handleFieldCommit('height', v)} />
           </View>
         </View>
-        <ProfileField theme={theme} label="Instagram" initialValue={profile?.instagram} onCommit={(v) => handleFieldCommit('instagram', v)} />
-        <ProfileField theme={theme} label="Facebook"  initialValue={profile?.facebook}  onCommit={(v) => handleFieldCommit('facebook', v)} />
+        <ProfileField theme={theme} label="Instagram" maxLength={MAX_LENGTHS.handle + 1} initialValue={profile?.instagram} onCommit={(v) => handleFieldCommit('instagram', v)} />
+        <ProfileField theme={theme} label="Facebook"  maxLength={MAX_LENGTHS.handle + 1} initialValue={profile?.facebook}  onCommit={(v) => handleFieldCommit('facebook', v)} />
 
         <TouchableOpacity
           style={[s.actionBtn, { backgroundColor: theme.primary, marginTop: 4 }]}
@@ -467,14 +558,69 @@ export default function SettingsScreen() {
           <Text style={[s.rowLabel, { flex: 1 }]}>Cambiar contraseña</Text>
           <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
         </TouchableOpacity>
+        <TouchableOpacity
+          style={[s.row, { paddingVertical: 12 }]}
+          onPress={() => {
+            Alert.alert(
+              'Cerrar sesión en todos los dispositivos',
+              'Se cerrarán todas tus sesiones, incluida esta. Tendrás que volver a iniciar sesión.',
+              [
+                { text: 'Cancelar', style: 'cancel' },
+                {
+                  text: 'Cerrar todas',
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      await logoutAllDevices();
+                    } catch {
+                      // Even if the request fails, drop the local session.
+                    }
+                    await forceLogout();
+                  },
+                },
+              ],
+            );
+          }}
+        >
+          <Ionicons name="log-out-outline" size={20} color={theme.error} style={{ marginRight: 12 }} />
+          <Text style={[s.rowLabel, { flex: 1, color: theme.error }]}>
+            Cerrar sesión en todos los dispositivos
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+        </TouchableOpacity>
+
+        {/* Biometric unlock: a local lock, so an unlocked phone does not expose
+            the athlete's training history. */}
+        <View style={[s.row, { paddingVertical: 12, borderTopWidth: 1, borderTopColor: theme.surfaceBorder }]}>
+          <Ionicons name="finger-print-outline" size={20} color={theme.textSecondary} style={{ marginRight: 12 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.rowLabel}>Desbloqueo biométrico</Text>
+            <Text style={s.rowSub}>
+              {biometric.available
+                ? `${biometricLabel(biometric.kind)} al abrir la app`
+                : unavailableReason(biometric)}
+            </Text>
+          </View>
+          {biometricBusy ? (
+            <ActivityIndicator size="small" color={theme.primary} />
+          ) : (
+            <Switch
+              testID="biometric-lock-switch"
+              value={biometricEnabled}
+              disabled={!biometric.available}
+              onValueChange={handleBiometricToggle}
+              trackColor={{ true: theme.primary, false: theme.surfaceBorder }}
+            />
+          )}
+        </View>
       </View>
 
       {/* ── Soporte ─────────────────────────────────────────────────────────── */}
       <Text style={s.sectionTitle}>Soporte</Text>
       <View style={s.card}>
         {[
-          { icon: 'shield-checkmark-outline', label: 'Política de privacidad', url: 'https://fittrack-web-wunr.onrender.com/privacy.html' },
-          { icon: 'help-circle-outline',      label: 'Ayuda y soporte',        url: 'https://fittrack-web-wunr.onrender.com/support.html' },
+          { icon: 'shield-checkmark-outline', label: 'Política de privacidad', url: siteUrl('/privacy.html') },
+          { icon: 'help-circle-outline',      label: 'Ayuda y soporte',        url: siteUrl('/support.html') },
           { icon: 'mail-outline',             label: 'Contactar soporte',      url: 'mailto:edugonzalezblanco@gmail.com' },
         ].map((item) => (
           <TouchableOpacity key={item.label} style={[s.row, { paddingVertical: 12 }]}

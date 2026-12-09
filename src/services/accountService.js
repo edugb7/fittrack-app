@@ -11,3 +11,7 @@ export const resetPassword = ({ email, code, newPassword }) =>
 /** Authenticated password change from the settings screen. */
 export const changePassword = ({ currentPassword, newPassword }) =>
   api.put('/users/me/password', { currentPassword, newPassword }).then((r) => r.data);
+
+/** Revokes every session of the user on the backend. */
+export const logoutAllDevices = () =>
+  api.post('/users/me/logout-all').then((r) => r.data);
