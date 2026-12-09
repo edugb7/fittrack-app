@@ -13,7 +13,10 @@ private enum FitTrackHealthBackground {
   static func register(bridge: RCTBridge) {
     guard !registered else { return }
     registered = true
-    RCTAppleHealthKit().fitness_registerObserver("Workout", bridge: bridge, hasListeners: true)
+    let health = RCTAppleHealthKit()
+    health.bridge = bridge
+    health.startObserving()
+    health.fitness_registerObserver("Workout", bridge: bridge, hasListeners: true)
   }
 }
 `;
@@ -47,6 +50,12 @@ module.exports = function withHealthBackgroundObserver(config) {
           swift = swift.replace(
             'override func sourceURL(for bridge: RCTBridge) -> URL? {',
             'override func sourceURL(for bridge: RCTBridge) -> URL? {\n    FitTrackHealthBackground.register(bridge: bridge)',
+          );
+          // The original body was a single expression (implicit return). With
+          // the extra statement Swift needs an explicit return.
+          swift = swift.replace(
+            '    bridge.bundleURL ?? bundleURL()\n',
+            '    return bridge.bundleURL ?? bundleURL()\n',
           );
           swift += SWIFT_HELPER;
           fs.writeFileSync(appDelegate, swift);
