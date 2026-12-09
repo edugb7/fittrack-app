@@ -58,7 +58,7 @@ const DEVICES = [
       'Pulsa "Enviar a MyWhoosh" para descargar el archivo GPX.',
       'Abre MyWhoosh y ve a Rutas → Importar.',
       'Selecciona el .gpx descargado y guárdalo en tu biblioteca.',
-      'Al terminar la salida, exporta el TCX desde MyWhoosh e impórtalo en FitTrack.',
+      'Al terminar la salida, exporta el TCX desde MyWhoosh e impórtalo en NoRepForge.',
     ],
   },
   {
@@ -67,7 +67,7 @@ const DEVICES = [
     icon: 'logo-apple',
     color: '#8E8E93',
     steps: [
-      'Abre FitTrack en el Apple Watch.',
+      'Abre NoRepForge en el Apple Watch.',
       'Ve a Rutas → selecciona esta ruta.',
       'Pulsa "Iniciar navegación".',
     ],

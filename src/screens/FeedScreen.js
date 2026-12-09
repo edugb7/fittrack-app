@@ -14,6 +14,8 @@ import ActivityMediaPreview from '../components/feed/ActivityMediaPreview';
 import MentionText from '../components/feed/MentionText';
 import MentionPicker, { applyMention } from '../components/feed/MentionPicker';
 import SearchSheet from '../components/feed/SearchSheet';
+import { Alert } from '../utils/alert';
+import { MAX_LENGTHS } from '../utils/validation';
 
 export default function FeedScreen() {
   const theme    = useThemeStore((s) => s.theme);
@@ -70,10 +72,17 @@ export default function FeedScreen() {
   };
 
   const handleComment = async () => {
-    if (!commentText.trim() || !commentModal) return;
+    const body = commentText.trim();
+    if (!body || !commentModal) return;
+    // Without the limit the server rejects the whole comment after the athlete
+    // has already written it.
+    if (body.length > MAX_LENGTHS.comment) {
+      Alert.alert('Comentario demasiado largo', `Máximo ${MAX_LENGTHS.comment} caracteres.`);
+      return;
+    }
     setSendingComment(true);
     try {
-      const newComment = await addComment(commentModal.id, commentText.trim());
+      const newComment = await addComment(commentModal.id, body);
       const withComment = { ...newComment };
       setFeed((f) =>
         f.map((a) =>
@@ -89,8 +98,9 @@ export default function FeedScreen() {
         : current);
       setCommentText('');
       setCursor(0);
-    } catch {}
-    finally { setSendingComment(false); }
+    } catch {
+      Alert.alert('Error', 'No se pudo publicar el comentario. Inténtalo de nuevo.');
+    } finally { setSendingComment(false); }
   };
 
   /** Inserts the chosen athlete into the comment being written. */
@@ -208,7 +218,13 @@ export default function FeedScreen() {
       {/* Header */}
       <View style={s.header}>
         <Text style={s.title}>Feed</Text>
-        <TouchableOpacity style={s.iconBtn} onPress={() => setSearchOpen(true)}>
+        <TouchableOpacity
+          style={s.iconBtn}
+          onPress={() => setSearchOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Buscar atletas"
+          testID="feed-search-button"
+        >
           <Ionicons name="search-outline" size={22} color={theme.textPrimary} />
         </TouchableOpacity>
       </View>
@@ -292,6 +308,7 @@ export default function FeedScreen() {
                 value={commentText}
                 onChangeText={setCommentText}
                 onSelectionChange={(e) => setCursor(e.nativeEvent.selection.end)}
+                maxLength={MAX_LENGTHS.comment}
                 multiline
               />
               <TouchableOpacity
@@ -310,7 +327,7 @@ export default function FeedScreen() {
         visible={searchOpen}
         theme={theme}
         onClose={() => setSearchOpen(false)}
-        onOpenAthlete={(user) => navigation.navigate('Social', { search: user.username || user.name })}
+        onOpenAthlete={(user) => navigation.navigate('AthleteProfile', { userId: user.id, athlete: user })}
       />
     </View>
   );

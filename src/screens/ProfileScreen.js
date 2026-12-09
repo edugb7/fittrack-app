@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
-  Linking,
   ActivityIndicator,
   RefreshControl,
   Share,
@@ -28,6 +27,8 @@ import { BASE_URL, getTokenCache } from '../services/api';
 import { ACTIVITY_TYPE_MAP } from '../theme/colors';
 import { formatDistance, formatDuration } from '../utils/format';
 import { Alert } from '../utils/alert';
+import { normalizeHandle } from '../utils/validation';
+import { openExternal, socialProfileUrl } from '../utils/links';
 
 export default function ProfileScreen({ setUserToken }) {
   const theme    = useThemeStore((s) => s.theme);
@@ -126,11 +127,9 @@ export default function ProfileScreen({ setUserToken }) {
   };;
 
   const openSocial = (network, handle) => {
-    if (!handle) return;
-    const url = network === 'instagram'
-      ? `https://www.instagram.com/${handle}`
-      : `https://www.facebook.com/${handle}`;
-    Linking.openURL(url).catch(() => {});
+    const clean = normalizeHandle(handle);
+    if (!clean) return;
+    openExternal(socialProfileUrl(network, clean));
   };
 
   const displayName  = profile?.name || 'Atleta';
@@ -142,7 +141,7 @@ export default function ProfileScreen({ setUserToken }) {
 
   const handleShare = () => {
     Share.share({
-      message: `${displayName} en FitTrack · ${totalActivities} actividades · ${formatDistance(totalDistance)}`,
+      message: `${displayName} en NoRepForge · ${totalActivities} actividades · ${formatDistance(totalDistance)}`,
     }).catch(() => {});
   };
 

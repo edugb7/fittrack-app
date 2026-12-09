@@ -23,6 +23,7 @@ import { useT, LANGUAGES } from '../i18n';
 import { useNarration } from '../i18n/useNarration';
 import LanguageSelector from '../components/LanguageSelector';
 import { Alert } from '../utils/alert';
+import { initAlerts, notify, closeAlerts } from '../coach/alerts';
 
 const STYLES = [
   { key: 'coach', icon: 'mic-outline' },
@@ -111,6 +112,9 @@ export default function GuidedVideoScreen() {
     return () => { cancelled = true; };
   }, [workoutId, templateKey]);
 
+  // Release the audio players when leaving the screen.
+  useEffect(() => () => { closeAlerts(); }, []);
+
   // Scene countdown.
   useEffect(() => {
     if (!playing || !current) return undefined;
@@ -129,12 +133,38 @@ export default function GuidedVideoScreen() {
     if (sceneIndex >= scenes.length - 1) {
       setPlaying(false);
       stop();
+      // A different pattern for "finished" than for "next scene".
+      notify('finish');
       return;
     }
     const next = sceneIndex + 1;
     setSceneIndex(next);
     setSceneRemaining(scenes[next]?.durationSeconds || 0);
   }, [sceneRemaining, playing, sceneIndex, scenes, stop]);
+
+  //
+  // Cue the athlete when the scene changes while the video plays. Without it
+  // the new exercise appeared silently and the athlete only noticed by looking
+  // at the screen.
+  const firstSceneRef = useRef(true);
+  useEffect(() => {
+    if (!playing) {
+      firstSceneRef.current = true;
+      return;
+    }
+    if (firstSceneRef.current) {
+      // The first scene is announced by the play button itself.
+      firstSceneRef.current = false;
+      return;
+    }
+    notify('start');
+  }, [sceneIndex, playing]);
+
+  // Countdown ticks in the last three seconds of a scene.
+  useEffect(() => {
+    if (!playing) return;
+    if (sceneRemaining > 0 && sceneRemaining <= 3) notify('tick');
+  }, [sceneRemaining, playing]);
 
   // Narrate the current scene while playing.
   useEffect(() => {
@@ -173,6 +203,9 @@ export default function GuidedVideoScreen() {
 
   const playFromStart = () => {
     if (!scenes.length) return;
+    // Must run inside the tap so the browser allows later timer-driven beeps.
+    initAlerts();
+    firstSceneRef.current = true;
     setSceneIndex(0);
     setSceneRemaining(scenes[0]?.durationSeconds || 0);
     setPlaying(true);

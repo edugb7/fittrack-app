@@ -223,6 +223,19 @@ export const describeApiError = (error, fallback) => {
   }
 
   const data = error.response.data || {};
+
+  // 429 covers both the per-IP rate limiter and the per-account lockout after
+  // repeated failed logins. Saying "credenciales incorrectas" here would send
+  // the athlete resetting a password that is fine.
+  if (error.response.status === 429) {
+    const retryAfter = Number(error.response.headers?.['retry-after']);
+    const seconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null;
+    return data.message
+      || (seconds
+        ? `Demasiados intentos. Espera ${seconds} segundos y vuelve a probar.`
+        : 'Demasiados intentos. Espera un momento y vuelve a probar.');
+  }
+
   if (data.errors && typeof data.errors === 'object') {
     const first = Object.values(data.errors).find(Boolean);
     if (first) return `${data.message || 'Datos inválidos'}: ${first}`;

@@ -23,6 +23,7 @@ import { getCrossfitBenchmarks, getGeneratorEquipment, getGeneratorMuscles, gene
   from '../services/extraService';
 import { ACTIVITIES_LIST }    from '../theme/colors';
 import { Alert } from '../utils/alert';
+import { MAX_LENGTHS } from '../utils/validation';
 import PhaseEditor, { phasesToExercises, exerciseToPhase } from '../components/workout/PhaseEditor';
 import {
   buildGeneratePayload, GENERATOR_FORMATS, GENERATOR_DURATIONS,
@@ -567,10 +568,24 @@ export default function WorkoutBuilderScreen() {
   const handleSave = async () => {
     const name = workoutName.trim();
     if (!name)                  return Alert.alert('Falta el nombre', 'Dale un nombre al entrenamiento');
+    if (name.length > MAX_LENGTHS.workoutName) {
+      return Alert.alert('Nombre demasiado largo', `Máximo ${MAX_LENGTHS.workoutName} caracteres.`);
+    }
     // A hybrid session can be built entirely from phases, with no plain
     // exercises, so either one is enough to save.
     if (exercises.length === 0 && phases.length === 0) {
       return Alert.alert('Sin contenido', 'Añade al menos un ejercicio o una fase');
+    }
+
+    // `parseInt('abc')` is NaN, which the backend turns into a 400 that reads
+    // like a server error. Reject it here instead.
+    const roundsValue = rounds ? parseInt(rounds, 10) : null;
+    if (rounds && (!Number.isFinite(roundsValue) || roundsValue < 1 || roundsValue > 100)) {
+      return Alert.alert('Rondas no válidas', 'Indica un número de rondas entre 1 y 100.');
+    }
+    const timeCapValue = timeCapMin ? parseInt(timeCapMin, 10) : null;
+    if (timeCapMin && (!Number.isFinite(timeCapValue) || timeCapValue < 1 || timeCapValue > 600)) {
+      return Alert.alert('Tiempo límite no válido', 'Indica entre 1 y 600 minutos.');
     }
 
     setLoading(true);
@@ -592,8 +607,8 @@ export default function WorkoutBuilderScreen() {
           : null,
         isPublic: false,
         wodType: actType === 'CROSSFIT' ? wodType : null,
-        rounds: rounds ? parseInt(rounds, 10) : null,
-        timeCapSeconds: timeCapMin ? parseInt(timeCapMin, 10) * 60 : null,
+        rounds: roundsValue,
+        timeCapSeconds: timeCapValue ? timeCapValue * 60 : null,
         repScheme: repScheme.trim() || null,
         coachNotes: coachNotes.trim() || null,
         equipment: equipment.trim() || null,
@@ -928,6 +943,7 @@ export default function WorkoutBuilderScreen() {
                 placeholderTextColor={theme.textMuted}
                 value={workoutName}
                 onChangeText={setName}
+                maxLength={MAX_LENGTHS.workoutName}
                 autoCorrect={false}
                 returnKeyType="done"
               />

@@ -28,15 +28,8 @@ import {
 } from '../utils/format';
 import { Alert } from '../utils/alert';
 
-// react-native-webview is native only; requiring it on web breaks the bundle.
-let NativeWebView = null;
-if (Platform.OS !== 'web') {
-  try {
-    NativeWebView = require('react-native-webview').WebView;
-  } catch {
-    NativeWebView = null;
-  }
-}
+// react-native-webview is native only; the shim keeps it out of the web bundle.
+import NativeWebView from '../components/NativeWebView';
 
 const SPEED_SPORTS = ['CYCLING', 'MULTISPORT', 'TRIATHLON', 'DUATHLON'];
 

@@ -7,8 +7,8 @@
     <string>workout-processing</string>
   </array>
   <key>NSHealthShareUsageDescription</key>
-  <string>FitTrack necesita leer tus datos de Salud para mostrar el entrenamiento en el reloj.</string>
+  <string>NoRepForge necesita leer tus datos de Salud para mostrar el entrenamiento en el reloj.</string>
   <key>NSHealthUpdateUsageDescription</key>
-  <string>FitTrack guarda tus entrenamientos en Salud desde el reloj.</string>
+  <string>NoRepForge guarda tus entrenamientos en Salud desde el reloj.</string>
 </dict>
 </plist>

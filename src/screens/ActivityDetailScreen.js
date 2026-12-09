@@ -166,7 +166,7 @@ export default function ActivityDetailScreen({ route, navigation }) {
   const handleShare = async () => {
     try {
       await Share.share({
-        message: `🏃 ${activity.title || typeName} — ${formatDistance(activity.distance)} en ${formatDuration(activity.duration)} con FitTrack 💪`,
+        message: `🏃 ${activity.title || typeName} — ${formatDistance(activity.distance)} en ${formatDuration(activity.duration)} con NoRepForge 💪`,
       });
     } catch {}
   };

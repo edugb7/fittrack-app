@@ -1,4 +1,4 @@
-// Theme palettes for FitTrack. Each palette defines its brand colors and
+// Theme palettes for NoRepForge. Each palette defines its brand colors and
 // surface tints; `buildTheme` composes them into the full theme object.
 
 export const PALETTES = {

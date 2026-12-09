@@ -1,6 +1,6 @@
-# FitTrack — App móvil (Expo)
+# NoRepForge — App móvil (Expo)
 
-Cliente de FitTrack: actividades GPS, rutas, entrenamientos, social y música.
+Cliente de NoRepForge: actividades GPS, rutas, entrenamientos, social y música.
 Consume la API de `fitness-backend`.
 
 ## Requisitos

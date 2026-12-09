@@ -51,7 +51,7 @@ export default function WelcomeScreen({ navigation }) {
           <View style={s.logoCircle}>
             <Ionicons name="flash" size={44} color="#fff" />
           </View>
-          <Text style={s.appName}>FitTrack</Text>
+          <Text style={s.appName}>NoRepForge</Text>
           <Text style={s.tagline}>Entrena · Registra · Supérate</Text>
         </Animated.View>
 

@@ -66,7 +66,7 @@ const SOCIAL_LINKS = [
     app:       () => 'tiktok://',
   },
   {
-    // External link only: FitTrack does not use the Strava API or its data.
+    // External link only: NoRepForge does not use the Strava API or its data.
     // Neutral icon/colour so it cannot be read as an integration or affiliation.
     id:        'strava',
     name:      'Strava',
@@ -156,7 +156,7 @@ export default function SocialHubScreen({ route }) {
       await Share.share({
         message:
           `🏃 Acabo de completar ${formatDistance(lastActivity.distance)} ` +
-          `en ${formatDuration(lastActivity.duration)} con FitTrack 💪\n\n#FitTrack #Running #Fitness`,
+          `en ${formatDuration(lastActivity.duration)} con NoRepForge 💪\n\n#NoRepForge #Running #Fitness`,
       });
     } catch {}
   };

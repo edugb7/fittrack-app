@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +14,8 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
 import { getClubs, getMyClubs, createClub, joinClub, leaveClub, getRealClubs } from '../services/extraService';
 import { Alert } from '../utils/alert';
+import { openExternal } from '../utils/links';
+import { MAX_LENGTHS } from '../utils/validation';
 
 export default function ClubsScreen() {
   const theme = useThemeStore((s) => s.theme);
@@ -46,22 +47,21 @@ export default function ClubsScreen() {
 
   /** Opens the official page: the only one that can actually enrol them. */
   const openRealClub = async (club) => {
-    try {
-      const canOpen = await Linking.canOpenURL(club.url);
-      if (!canOpen) {
-        Alert.alert('No se pudo abrir', club.url);
-        return;
-      }
-      await Linking.openURL(club.url);
-    } catch {
-      Alert.alert('No se pudo abrir', 'Comprueba tu conexión e inténtalo de nuevo.');
-    }
+    await openExternal(club?.url, {
+      failureMessage: 'La página del club no está disponible ahora mismo.',
+    });
   };
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const handleCreate = async () => {
     if (!name.trim()) return Alert.alert('Error', 'Pon un nombre al club');
+    if (name.trim().length > MAX_LENGTHS.clubName) {
+      return Alert.alert('Nombre demasiado largo', `Máximo ${MAX_LENGTHS.clubName} caracteres.`);
+    }
+    if (location.trim().length > MAX_LENGTHS.city) {
+      return Alert.alert('Ubicación demasiado larga', `Máximo ${MAX_LENGTHS.city} caracteres.`);
+    }
     try {
       await createClub({ name: name.trim(), location: location.trim(), sport: 'RUNNING' });
       setName('');

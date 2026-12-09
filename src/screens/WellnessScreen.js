@@ -61,7 +61,13 @@ export default function WellnessScreen() {
 
   const saveCalories = () => {
     const value = parseInt(calories, 10);
-    if (!Number.isNaN(value)) saveNutrition({ calories: value });
+    // A negative or absurd intake is a typo, not data: keep the last valid one.
+    if (Number.isNaN(value)) return;
+    if (value < 0 || value > 20000) {
+      Alert.alert('Calorías no válidas', 'Introduce un valor entre 0 y 20 000 kcal.');
+      return;
+    }
+    saveNutrition({ calories: value });
   };
 
   const addHomeZone = async () => {

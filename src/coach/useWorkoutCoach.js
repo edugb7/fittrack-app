@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { watchPosition, haversineDistance } from '../services/gps';
-import { ensureAudio, playAlert, closeAudio } from './audio';
+import { closeAlerts, initAlerts, notify } from './alerts';
 
 /**
  * Drives a guided class: countdown per set, rest periods, distance tracking for
@@ -56,6 +56,7 @@ export default function useWorkoutCoach({
   speak,
   stopSpeaking,
   soundOn = true,
+  hapticsOn = true,
   voiceOn = true,
   onAlert,
   /** Word used in the spoken cue for each repetition of a block. */
@@ -71,7 +72,7 @@ export default function useWorkoutCoach({
   const stepsRef = useRef(steps || []);
   const speakRef = useRef(speak);
   const stopRef = useRef(stopSpeaking);
-  const optsRef = useRef({ soundOn, voiceOn, setLabel });
+  const optsRef = useRef({ soundOn, hapticsOn, voiceOn, setLabel });
   const alertRef = useRef(onAlert);
 
   const [state, setState] = useState({
@@ -92,7 +93,7 @@ export default function useWorkoutCoach({
   useEffect(() => { stepsRef.current = steps || []; }, [steps]);
   useEffect(() => { speakRef.current = speak; }, [speak]);
   useEffect(() => { stopRef.current = stopSpeaking; }, [stopSpeaking]);
-  useEffect(() => { optsRef.current = { soundOn, voiceOn, setLabel }; }, [soundOn, voiceOn, setLabel]);
+  useEffect(() => { optsRef.current = { soundOn, hapticsOn, voiceOn, setLabel }; }, [soundOn, hapticsOn, voiceOn, setLabel]);
   useEffect(() => { alertRef.current = onAlert; }, [onAlert]);
 
   const currentStep = useCallback(
@@ -118,7 +119,12 @@ export default function useWorkoutCoach({
   }, []);
 
   const announce = useCallback((kind, text) => {
-    if (optsRef.current.soundOn) playAlert(kind);
+    // Sound and vibration are separate channels: an athlete training with music
+    // may want only the buzz, and one with the phone in a holder only the beep.
+    notify(kind, {
+      sound: optsRef.current.soundOn,
+      haptics: optsRef.current.hapticsOn,
+    });
     if (optsRef.current.voiceOn && text && speakRef.current) {
       speakRef.current(text);
     }
@@ -300,7 +306,11 @@ export default function useWorkoutCoach({
     if (e.remaining === LEAD_SECONDS && fireOnce('lead')) {
       announce('warning', 'Quedan 10 segundos.');
     } else if (e.remaining <= 3 && e.remaining > 0 && fireOnce(`c${e.remaining}`)) {
-      if (optsRef.current.soundOn) playAlert('tick');
+      // The final 3-2-1 only ticks: a full alert would bury the real cue.
+      notify('tick', {
+        sound: optsRef.current.soundOn,
+        haptics: optsRef.current.hapticsOn,
+      });
     } else if (e.remaining === 0) {
       announce('end', stepSets(step) > 1
         ? `Serie ${e.setNumber} completada.`
@@ -313,7 +323,8 @@ export default function useWorkoutCoach({
   }, [announce, beginWork, finishStep, fireOnce, publish]);
 
   const start = useCallback(() => {
-    ensureAudio();
+    // Unlocks audio inside the tap that started the class.
+    initAlerts();
     const e = engineRef.current;
     if (e.mode === 'done') {
       engineRef.current = emptyEngine();
@@ -338,7 +349,7 @@ export default function useWorkoutCoach({
   }, [stopGps]);
 
   const resume = useCallback(() => {
-    ensureAudio();
+    initAlerts();
     const e = engineRef.current;
     if (e.mode === 'done') return;
     runningRef.current = true;
@@ -398,7 +409,7 @@ export default function useWorkoutCoach({
     }
     stopGps();
     if (stopRef.current) stopRef.current();
-    closeAudio();
+    closeAlerts();
   }, [stopGps]);
 
   /** Clears the class without announcing anything (used on load). */
@@ -438,7 +449,7 @@ export default function useWorkoutCoach({
   useEffect(() => () => {
     if (tickRef.current) clearInterval(tickRef.current);
     stopGps();
-    closeAudio();
+    closeAlerts();
   }, [stopGps]);
 
   return {

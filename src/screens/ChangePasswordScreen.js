@@ -16,6 +16,7 @@ import { changePassword }    from '../services/accountService';
 import { useThemeStore }     from '../store/useThemeStore';
 import TextField             from '../components/TextField';
 import { Alert } from '../utils/alert';
+import { passwordProblem, passwordRules } from '../utils/validation';
 
 export default function ChangePasswordScreen({ navigation }) {
   const theme  = useThemeStore((s) => s.theme);
@@ -29,7 +30,15 @@ export default function ChangePasswordScreen({ navigation }) {
 
   const submit = async () => {
     if (!current) return Alert.alert('Error', 'Escribe tu contraseña actual');
-    if (password !== confirm) return Alert.alert('Error', 'Las contraseñas no coinciden');
+
+    const problem = passwordProblem(password, { confirm, label: 'La nueva contraseña' });
+    if (problem) return Alert.alert(problem.title, problem.message);
+
+    // Reusing the same password defeats the point of changing it.
+    if (password === current) {
+      return Alert.alert('Contraseña repetida', 'La nueva contraseña debe ser distinta de la actual.');
+    }
+
     setLoading(true);
     try {
       await changePassword({ currentPassword: current, newPassword: password });
@@ -110,6 +119,21 @@ export default function ChangePasswordScreen({ navigation }) {
           <Text style={s.hint}>
             Mínimo 8 caracteres, con una letra, un número y un símbolo.
           </Text>
+          {/* Live checklist: the rules are the same ones the server enforces. */}
+          <View style={{ gap: 4, marginTop: 2 }}>
+            {passwordRules(password, confirm).map((rule) => (
+              <View key={rule.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons
+                  name={rule.ok ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={13}
+                  color={rule.ok ? theme.success : theme.textMuted}
+                />
+                <Text style={{ fontSize: 11.5, color: rule.ok ? theme.textSecondary : theme.textMuted }}>
+                  {rule.label}
+                </Text>
+              </View>
+            ))}
+          </View>
           <TouchableOpacity
             style={[s.submitBtn, { backgroundColor: theme.primary }]}
             onPress={submit}

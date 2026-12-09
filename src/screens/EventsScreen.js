@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
-  Linking,
   ActivityIndicator,
   Modal,
   TextInput,
@@ -19,12 +18,15 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
 import {
   getEvents,
+  getRealRaces,
   registerToEvent,
   unregisterFromEvent,
   createEvent,
 } from '../services/extraService';
 import { formatDistance } from '../utils/format';
 import { Alert } from '../utils/alert';
+import { openExternal } from '../utils/links';
+import { MAX_LENGTHS, parseNumberInRange } from '../utils/validation';
 
 const SPORT_ICON = {
   RUNNING: 'walk',
@@ -69,6 +71,9 @@ export default function EventsScreen() {
   const navigation = useNavigation();
   const [tab, setTab] = useState('all');
   const [events, setEvents] = useState([]);
+  // Official races: they cannot be joined from the app, only on the
+  // organiser's site, so they live in their own list.
+  const [races, setRaces] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState(emptyForm());
@@ -77,9 +82,15 @@ export default function EventsScreen() {
 
   const load = useCallback(() => {
     setLoading(true);
-    getEvents()
-      .then((data) => setEvents(Array.isArray(data) ? data : []))
-      .catch(() => setEvents([]))
+    Promise.all([
+      getEvents().catch(() => []),
+      // A failing race feed must never hide the community events.
+      getRealRaces().catch(() => []),
+    ])
+      .then(([data, official]) => {
+        setEvents(Array.isArray(data) ? data : []);
+        setRaces(Array.isArray(official) ? official : []);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -104,15 +115,44 @@ export default function EventsScreen() {
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const submit = async () => {
-    if (!form.name.trim()) {
+    const name = form.name.trim();
+    if (!name) {
       Alert.alert('Falta el nombre', 'Ponle un nombre al evento para que la gente lo encuentre.');
       return;
     }
+    if (name.length > MAX_LENGTHS.eventName) {
+      Alert.alert('Nombre demasiado largo', `Máximo ${MAX_LENGTHS.eventName} caracteres.`);
+      return;
+    }
     const days = parseInt(form.daysFromNow, 10);
-    if (!Number.isFinite(days) || days < 0) {
+    if (!Number.isFinite(days) || days < 0 || days > 3650) {
       Alert.alert('Fecha no válida', 'Indica en cuántos días será el evento (0 = hoy).');
       return;
     }
+
+    // Optional numbers are only validated when the athlete typed something:
+    // an empty field means "not specified", not zero.
+    let distance = null;
+    if (form.distanceKm.trim()) {
+      const parsed = parseNumberInRange(form.distanceKm, { min: 0.1, max: 2000, label: 'Distancia', unit: ' km' });
+      if (parsed.error) return Alert.alert('Distancia no válida', parsed.error);
+      distance = Math.round(parsed.value * 1000);
+    }
+
+    let price = 0;
+    if (form.price.trim()) {
+      const parsed = parseNumberInRange(form.price, { min: 0, max: 1000, label: 'Precio', unit: ' €' });
+      if (parsed.error) return Alert.alert('Precio no válido', parsed.error);
+      price = parsed.value;
+    }
+
+    let capacity = null;
+    if (form.capacity.trim()) {
+      const parsed = parseNumberInRange(form.capacity, { min: 1, max: 100000, label: 'Plazas' });
+      if (parsed.error) return Alert.alert('Plazas no válidas', parsed.error);
+      capacity = Math.round(parsed.value);
+    }
+
     const date = new Date();
     date.setDate(date.getDate() + days);
     date.setHours(9, 0, 0, 0);
@@ -120,15 +160,15 @@ export default function EventsScreen() {
     setSaving(true);
     try {
       await createEvent({
-        name: form.name.trim(),
-        description: form.description.trim() || null,
+        name,
+        description: form.description.trim().slice(0, MAX_LENGTHS.eventDescription) || null,
         sport: form.sport,
         type: form.type,
-        city: form.city.trim() || null,
+        city: form.city.trim().slice(0, MAX_LENGTHS.city) || null,
         eventDate: date.toISOString().slice(0, 19),
-        distance: form.distanceKm ? Math.round(parseFloat(form.distanceKm) * 1000) : null,
-        price: form.price ? parseFloat(form.price) : 0,
-        capacity: form.capacity ? parseInt(form.capacity, 10) : null,
+        distance,
+        price,
+        capacity,
       });
       setShowCreate(false);
       setForm(emptyForm());
@@ -170,12 +210,91 @@ export default function EventsScreen() {
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40, paddingTop: 12 }}>
         {loading && <ActivityIndicator color={theme.primary} style={{ marginTop: 40 }} />}
+
+        {/* ── Official races ─────────────────────────────────────────── */}
+        {!loading && tab === 'all' && races.length > 0 ? (
+          <View style={{ marginBottom: 8 }}>
+            <Text style={s.groupTitle}>Carreras oficiales</Text>
+            <Text style={s.groupHint}>
+              Inscripción en la web del organizador.
+            </Text>
+            {races.map((race) => (
+              <TouchableOpacity
+                key={race.key}
+                style={s.card}
+                activeOpacity={0.9}
+                onPress={() => openExternal(race.registrationUrl, {
+                  failureMessage: 'La inscripción no está disponible ahora mismo.',
+                })}
+              >
+                {race.imageUrl ? (
+                  <Image source={{ uri: race.imageUrl }} style={s.image} resizeMode="cover" />
+                ) : null}
+                <View style={s.cardBody}>
+                  <View style={s.cardTop}>
+                    <View style={[s.iconWrap, { backgroundColor: theme.primary + '20' }]}>
+                      <Ionicons name={SPORT_ICON[race.sport] || 'flag'} size={20} color={theme.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.cardTitle}>{race.name}</Text>
+                      <Text style={s.cardSub}>
+                        {race.city ? `${race.city} · ` : ''}
+                        {new Date(race.eventDate).toLocaleDateString('es-ES', {
+                          day: 'numeric', month: 'long', year: 'numeric',
+                        })}
+                      </Text>
+                    </View>
+                    <View style={[s.daysBadge, { backgroundColor: theme.surfaceElevated }]}>
+                      <Text style={[s.daysText, { color: theme.textSecondary }]}>
+                        {race.daysLeft}d
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={s.metaRow}>
+                    <Text style={s.meta}>{SPORT_LABEL[race.sport] || race.sport}</Text>
+                    {race.distance > 0 ? (
+                      <Text style={s.meta}>{formatDistance(race.distance)}</Text>
+                    ) : null}
+                    {race.organizer ? <Text style={s.meta}>{race.organizer}</Text> : null}
+                  </View>
+
+                  <View style={s.actions}>
+                    <TouchableOpacity
+                      style={[s.joinBtn, { backgroundColor: theme.primary }]}
+                      onPress={() => openExternal(race.registrationUrl, {
+                        failureMessage: 'La inscripción no está disponible ahora mismo.',
+                      })}
+                    >
+                      <Ionicons name="open-outline" size={16} color="#fff" />
+                      <Text style={s.joinText}>
+                        {race.status === 'WAITLIST' ? 'Lista de espera' : 'Inscribirme'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
+
+        {!loading && tab === 'all' ? (
+          <Text style={s.groupTitle}>Eventos de la comunidad</Text>
+        ) : null}
+
         {!loading && visible.length === 0 && (
           <View style={s.empty}>
             <Ionicons name="calendar-outline" size={48} color={theme.textMuted} />
             <Text style={s.emptyText}>
-              {tab === 'mine' ? 'No estás apuntado a ningún evento' : 'No hay eventos próximos'}
+              {tab === 'mine'
+                ? 'No estás apuntado a ningún evento'
+                : 'Todavía no hay eventos de la comunidad'}
             </Text>
+            {tab === 'all' ? (
+              <Text style={s.emptyHint}>
+                Crea el primero con el botón + de arriba.
+              </Text>
+            ) : null}
           </View>
         )}
 
@@ -247,7 +366,9 @@ export default function EventsScreen() {
                   {event.registrationUrl ? (
                     <TouchableOpacity
                       style={s.infoBtn}
-                      onPress={() => Linking.openURL(event.registrationUrl).catch(() => {})}
+                      onPress={() => openExternal(event.registrationUrl, {
+                        failureMessage: 'La página de inscripción no está disponible.',
+                      })}
                     >
                       <Ionicons name="open-outline" size={16} color={theme.textSecondary} />
                     </TouchableOpacity>
@@ -416,8 +537,15 @@ const makeStyles = (theme) => StyleSheet.create({
   tabs: { flexDirection: 'row', paddingHorizontal: 16, gap: 20 },
   tab: { paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabText: { fontSize: 14, fontWeight: '700', color: theme.textSecondary },
-  empty: { alignItems: 'center', marginTop: 60, gap: 10 },
+  empty: { alignItems: 'center', marginTop: 40, gap: 10 },
   emptyText: { fontSize: 15, color: theme.textSecondary },
+  emptyHint: { fontSize: 12, color: theme.textMuted, textAlign: 'center' },
+  groupTitle: {
+    fontSize: 13, fontWeight: '900', color: theme.textPrimary,
+    textTransform: 'uppercase', letterSpacing: 0.6,
+    paddingHorizontal: 16, marginTop: 8, marginBottom: 2,
+  },
+  groupHint: { fontSize: 11.5, color: theme.textMuted, paddingHorizontal: 16, marginBottom: 8 },
   card: {
     marginHorizontal: 16, marginBottom: 14, borderRadius: 18, overflow: 'hidden',
     backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,

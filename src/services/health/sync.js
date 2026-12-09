@@ -21,7 +21,7 @@ import { getRecentWorkouts, initHealthKit, isHealthKitAvailable } from './health
  */
 
 /**
- * HealthKit activity names to FitTrack types.
+ * HealthKit activity names to NoRepForge types.
  *
  * <p>The names come from the library's own mapping, which is the Apple enum
  * name without spaces ({@code FunctionalStrengthTraining}), so the patterns

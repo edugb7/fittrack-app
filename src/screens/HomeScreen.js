@@ -16,7 +16,7 @@ import { ACTIVITIES_LIST, ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } f
 import { webScrollProps } from '../theme/webTheme';
 import { formatDistance, formatDuration, formatDateTime } from '../utils/format';
 import { getRealRaces } from '../services/extraService';
-import { Linking } from 'react-native';
+import { openExternal } from '../utils/links';
 
 const { width } = Dimensions.get('window');
 
@@ -152,16 +152,9 @@ export default function HomeScreen() {
 
   /** Opens the organiser's registration page, which is the whole point. */
   const openRace = async (race) => {
-    try {
-      const canOpen = await Linking.canOpenURL(race.registrationUrl);
-      if (!canOpen) {
-        Alert.alert('No se pudo abrir', race.registrationUrl);
-        return;
-      }
-      await Linking.openURL(race.registrationUrl);
-    } catch {
-      Alert.alert('No se pudo abrir la inscripción', 'Comprueba tu conexión e inténtalo de nuevo.');
-    }
+    await openExternal(race?.registrationUrl, {
+      failureMessage: 'La página de inscripción no está disponible ahora mismo.',
+    });
   };
 
   const onRefresh = async () => {
@@ -388,7 +381,7 @@ export default function HomeScreen() {
       {discoverTab === 'races' && realRaces.length > 0 && (
         <View style={s.sectionWrap}>
           <View style={s.recentHeader}>
-            <Text style={s.sectionTitle}>Carreras reales</Text>
+            <Text style={s.sectionTitle}>Próximas carreras</Text>
             <TouchableOpacity onPress={() => navigation.navigate('Events')}>
               <Text style={s.linkText}>Ver todas</Text>
             </TouchableOpacity>
@@ -447,7 +440,7 @@ export default function HomeScreen() {
       {discoverTab === 'races' && events.length > 0 && (
         <View style={s.sectionWrap}>
           <View style={s.recentHeader}>
-            <Text style={s.sectionTitle}>Carreras y eventos</Text>
+            <Text style={s.sectionTitle}>Eventos de la comunidad</Text>
             <TouchableOpacity onPress={() => navigation.navigate('Events')}>
               <Text style={s.linkText}>Ver todos</Text>
             </TouchableOpacity>
@@ -900,7 +893,12 @@ const makeStyles = (theme) => StyleSheet.create({
   segmentText: { fontSize: 12, fontWeight: '800', color: theme.textSecondary },
 
   recentSection: { marginHorizontal: 20, marginTop: 24 },
-  recentHeader:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  recentHeader:  {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    // The section wrappers carry no padding, so the title used to sit flush
+    // against the left edge while every card below was inset.
+    paddingHorizontal: 20, marginBottom: 12,
+  },
   recentCard: {
     backgroundColor: theme.surface, borderRadius: 14, padding: 14, marginBottom: 8,
     flexDirection: 'row', alignItems: 'center', gap: 12,

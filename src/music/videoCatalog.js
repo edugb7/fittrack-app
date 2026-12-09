@@ -23,7 +23,7 @@ const VIDEOS = [
   {
     id: 'UItWltVZZmE',
     title: 'Estiramientos post-entreno',
-    channel: 'FitTrack',
+    channel: 'NoRepForge',
     duration: '08:20',
     sports: [],
   },

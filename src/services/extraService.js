@@ -94,7 +94,7 @@ export const getRealRaces = () =>
 /**
  * Real federations and club directories, each with its official join page.
  *
- * <p>Different from the in-app clubs: these are organisations outside FitTrack
+ * <p>Different from the in-app clubs: these are organisations outside NoRepForge
  * that issue a licence or a membership.</p>
  */
 export const getRealClubs = (sport) =>

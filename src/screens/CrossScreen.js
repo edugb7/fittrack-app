@@ -11,7 +11,8 @@ import { useHomeStore } from '../store/useHomeStore';
 import { useSportStore } from '../store/useSportStore';
 import { useTabataTimer, useStopwatch, INTERVAL_PRESETS } from '../coach/useTabataTimer';
 import {
-  generateWorkout, getCrossfitHeroes, getGeneratorEquipment, getGeneratorMuscles,
+  generateAndSaveWorkout, generateWorkout, getCrossfitHeroes, getGeneratorEquipment,
+  getGeneratorMuscles,
 } from '../services/extraService';
 import { getMyWorkouts } from '../services/dataService';
 import {
@@ -288,13 +289,23 @@ export default function CrossScreen() {
     }
   };
 
-  /** Runs the generated WOD as a class, with the coach clock. */
+  /**
+   * Runs the generated WOD as a guided class.
+   *
+   * <p>Pressing "Empezar" used to open the builder, where the athlete had to
+   * review the session and save it by hand. That is backwards: the session is
+   * already generated, so it is saved here and the guided class opens straight
+   * away, which is the experience the athlete actually asked for.</p>
+   */
   const startingRef = useRef(false);
-  const startWod = () => {
+  const [starting, setStarting] = useState(false);
+
+  const startWod = async () => {
     if (!wod || startingRef.current) return;
     // A second tap while the navigator animates used to fire a duplicate
     // navigate, which on web left the screen blank until a manual reload.
     startingRef.current = true;
+    setStarting(true);
     setTimeout(() => { startingRef.current = false; }, 800);
 
     if (wod.wodType === 'TABATA') {
@@ -302,17 +313,35 @@ export default function CrossScreen() {
       if (preset) timer.setConfig(preset.config);
       setProtocol('TABATA');
     }
-    // The builder opens with the WOD already loaded: navigating to an empty
-    // builder looked like the button did nothing.
+
     try {
-      navigation.navigate('WorkoutBuilder', {
-        scope: 'cross',
-        initialTab: 'build',
-        generated: wod,
+      // Same payload that produced the WOD, so the saved session is identical
+      // to the one on screen (and benefits from the same server-side mapping).
+      const race = HYBRID_RACES.find((r) => r.key === hybrid);
+      const saved = await generateAndSaveWorkout(buildGeneratePayload({
+        activityType: 'CROSSFIT',
+        format: race ? hybridShape : format,
+        goal: race ? race.goal : goal,
+        durationMinutes: minutes,
+        difficulty: level,
+        targetMuscles: focus,
+        equipment,
+      }));
+
+      navigation.navigate('GuidedClass', {
+        workoutId: saved?.id,
+        workoutName: saved?.name || wod.name,
       });
     } catch (e) {
       startingRef.current = false;
-      Alert.alert('No se pudo abrir el WOD', e?.message || 'Inténtalo de nuevo.');
+      // Saving is the only thing that can fail here; without an id the guided
+      // class cannot load, so the athlete is told instead of sent to an error.
+      Alert.alert(
+        'No se pudo empezar',
+        e?.response?.data?.message || 'No se pudo guardar el entrenamiento generado.',
+      );
+    } finally {
+      setStarting(false);
     }
   };
 
@@ -700,6 +729,50 @@ export default function CrossScreen() {
               <Text style={s.hint}>Cargando material…</Text>
             ) : null}
           </View>
+          {/* Lo que llevas elegido, siempre visible: con tres grupos de
+              material, recordar qué estaba activo obligaba a subir y bajar. */}
+          <View style={[s.selectionBar, { borderColor: ACCENT + '33', backgroundColor: ACCENT_SOFT }]}>
+            <View style={s.selectionHead}>
+              <Ionicons name="barbell" size={12} color={ACCENT} />
+              <Text style={[s.selectionTitle, { color: ACCENT }]}>
+                {equipment.length === 0
+                  ? 'Peso corporal'
+                  : `${equipment.length} seleccionado${equipment.length === 1 ? '' : 's'}`}
+              </Text>
+              {equipment.length > 0 ? (
+                <TouchableOpacity onPress={() => setEquipment([])} hitSlop={8}>
+                  <Text style={[s.selectionClear, { color: ACCENT }]}>Quitar todo</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+            <View style={s.selectionChips}>
+              {equipment.length === 0 ? (
+                <Text style={s.selectionEmpty}>
+                  Se entrenará con peso corporal.
+                </Text>
+              ) : (
+                equipment.map((key) => {
+                  const option = gearByKey[key];
+                  if (!option) return null;
+                  return (
+                    <TouchableOpacity
+                      key={key}
+                      style={[s.selectionChip, { backgroundColor: theme.surface, borderColor: ACCENT + '55' }]}
+                      onPress={() => toggleEquipment(key)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name={option.icon || 'barbell-outline'} size={11} color={ACCENT} />
+                      <Text style={[s.selectionChipText, { color: theme.textPrimary }]} numberOfLines={1}>
+                        {option.label}
+                      </Text>
+                      <Ionicons name="close" size={11} color={theme.textMuted} />
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </View>
+          </View>
+
           <View style={s.gearFooter}>
             <Text style={[s.hint, { flex: 1 }]}>
               {equipment.length === 0
@@ -817,9 +890,19 @@ export default function CrossScreen() {
                 </View>
               ))}
               <View style={s.wodActions}>
-                <TouchableOpacity style={[s.secondaryBtn, { borderColor: ACCENT }]} onPress={startWod}>
-                  <Ionicons name="play" size={16} color={ACCENT} />
-                  <Text style={[s.secondaryBtnText, { color: ACCENT }]}>Empezar</Text>
+                <TouchableOpacity
+                  style={[s.secondaryBtn, { borderColor: ACCENT, opacity: starting ? 0.7 : 1 }]}
+                  onPress={startWod}
+                  disabled={starting}
+                >
+                  {starting ? (
+                    <ActivityIndicator size="small" color={ACCENT} />
+                  ) : (
+                    <Ionicons name="play" size={16} color={ACCENT} />
+                  )}
+                  <Text style={[s.secondaryBtnText, { color: ACCENT }]}>
+                    {starting ? 'Preparando…' : 'Empezar'}
+                  </Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.secondaryBtn} onPress={handleGenerate}>
                   <Ionicons name="shuffle" size={16} color={theme.textSecondary} />
@@ -1047,14 +1130,17 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   },
   progressFill: { height: '100%', borderRadius: 3 },
   clockActions: {
-    flexDirection: 'row', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center',
+    // Stretch to the card width and share it evenly: with a fixed minWidth the
+    // third button wrapped onto its own row and looked cramped and off-centre.
+    flexDirection: 'row', gap: 10, marginTop: 18, alignSelf: 'stretch',
   },
   clockBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
-    minWidth: 104, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12,
+    flex: 1,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 14, paddingHorizontal: 8, borderRadius: 13,
   },
   clockBtnGhost: { backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.surfaceBorder },
-  clockBtnText: { fontSize: 13, fontWeight: '800' },
+  clockBtnText: { fontSize: 12.5, fontWeight: '800' },
 
   card: {
     borderRadius: 18, padding: 18,
@@ -1090,6 +1176,21 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     marginTop: 8, gap: 12,
   },
+
+  selectionBar: {
+    marginTop: 12, padding: 11, borderRadius: 14, borderWidth: 1, gap: 8,
+  },
+  selectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  selectionTitle: { flex: 1, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.4, textTransform: 'uppercase' },
+  selectionClear: { fontSize: 10.5, fontWeight: '800' },
+  selectionChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  selectionChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingLeft: 8, paddingRight: 6, paddingVertical: 5, borderRadius: 999, borderWidth: 1,
+    maxWidth: '100%',
+  },
+  selectionChipText: { fontSize: 10.5, fontWeight: '700', maxWidth: 110 },
+  selectionEmpty: { fontSize: 11, color: theme.textMuted },
   rowTwo: { flexDirection: 'row', gap: 12 },
 
   primaryBtn: {

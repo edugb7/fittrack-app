@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "FitTrack",
+    "name": "NoRepForge",
     "slug": "fittrack",
     "scheme": "fittrack",
     "platforms": [
@@ -77,6 +77,12 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Usamos Face ID para desbloquear FitTrack y que nadie más pueda ver tus entrenamientos."
+        }
+      ],
       "expo-font",
       "@bacons/apple-targets"
     ],

@@ -16,6 +16,9 @@ import { saveToken, saveUser, saveRefreshToken } from '../services/secureStorage
 import { useThemeStore } from '../store/useThemeStore';
 import TextField from '../components/TextField';
 import { Alert } from '../utils/alert';
+import {
+  MAX_LENGTHS, isValidEmail, normalizeEmail, passwordProblem, passwordRules,
+} from '../utils/validation';
 
 export default function RegisterScreen({ navigation, setUserToken }) {
   const theme  = useThemeStore((s) => s.theme);
@@ -27,52 +30,35 @@ export default function RegisterScreen({ navigation, setUserToken }) {
 
   const update = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
-  /** Same shape the backend accepts: local@domain.tld with a real TLD. */
-  const EMAIL_REGEX = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
-  const DISPOSABLE_DOMAINS = [
-    'mailinator.com', 'yopmail.com', '10minutemail.com', 'guerrillamail.com',
-    'tempmail.com', 'temp-mail.org', 'trashmail.com', 'maildrop.cc',
-  ];
-  const emailValue = form.email.trim().toLowerCase();
-  const emailDomain = emailValue.includes('@') ? emailValue.split('@').pop() : '';
-  const emailLooksReal = EMAIL_REGEX.test(emailValue)
-    && !DISPOSABLE_DOMAINS.includes(emailDomain);
+  /** Live feedback while typing, so the error never arrives only on submit. */
+  const emailLooksReal = isValidEmail(form.email);
 
   /**
-   * Password rules mirrored from the backend so the user sees them live
-   * instead of discovering them through an error after submitting.
+   * Rules mirrored from the backend so the user sees them live instead of
+   * discovering them through an error after submitting.
    */
-  const rules = [
-    { key: 'length', label: 'Al menos 8 caracteres', ok: form.password.length >= 8 },
-    { key: 'letter', label: 'Una letra', ok: /[A-Za-z]/.test(form.password) },
-    { key: 'digit', label: 'Un número', ok: /\d/.test(form.password) },
-    { key: 'special', label: 'Un carácter especial (!@#$%…)', ok: /[^A-Za-z0-9\s]/.test(form.password) },
-    { key: 'match', label: 'Las contraseñas coinciden', ok: form.confirm.length > 0 && form.password === form.confirm },
-  ];
+  const rules = passwordRules(form.password, form.confirm);
   const allRulesOk = rules.every((r) => r.ok);
 
   const handleRegister = async () => {
     if (!form.name.trim() || !form.email.trim() || !form.password)
       return Alert.alert('Faltan datos', 'Completa todos los campos');
-    if (!emailLooksReal)
+    if (form.name.trim().length > MAX_LENGTHS.name)
+      return Alert.alert('Nombre demasiado largo', `Máximo ${MAX_LENGTHS.name} caracteres.`);
+    if (!isValidEmail(form.email))
       return Alert.alert(
         'Email no válido',
         'Usa tu correo real, por ejemplo nombre@gmail.com. No se admiten emails temporales.',
       );
-    if (form.password.length < 8)
-      return Alert.alert('Contraseña demasiado corta', 'Debe tener al menos 8 caracteres.');
-    if (!/[A-Za-z]/.test(form.password) || !/\d/.test(form.password))
-      return Alert.alert('Contraseña poco segura', 'Debe incluir al menos una letra y un número.');
-    if (!/[^A-Za-z0-9\s]/.test(form.password))
-      return Alert.alert('Falta un carácter especial', 'Añade al menos un símbolo como ! @ # $ % & *');
-    if (form.password !== form.confirm)
-      return Alert.alert('Las contraseñas no coinciden', 'Revisa que ambas sean iguales.');
+
+    const problem = passwordProblem(form.password, { confirm: form.confirm });
+    if (problem) return Alert.alert(problem.title, problem.message);
 
     setLoading(true);
     try {
       const res = await api.post('/auth/register', {
         name: form.name.trim(),
-        email: form.email.trim().toLowerCase(),
+        email: normalizeEmail(form.email),
         password: form.password,
       });
       const { token, refreshToken, user } = res.data;
@@ -105,7 +91,7 @@ export default function RegisterScreen({ navigation, setUserToken }) {
 
         <View style={s.header}>
           <Text style={s.title}>Crear cuenta</Text>
-          <Text style={s.subtitle}>Únete a la comunidad FitTrack</Text>
+          <Text style={s.subtitle}>Únete a la comunidad NoRepForge</Text>
         </View>
 
         <View style={s.form}>

@@ -15,6 +15,7 @@ import { useThemeStore } from '../store/useThemeStore';
 import { getPlans, createPlan, togglePlanSession, deletePlan } from '../services/extraService';
 import { ACTIVITIES_LIST } from '../theme/colors';
 import { Alert } from '../utils/alert';
+import { MAX_LENGTHS } from '../utils/validation';
 import PlanSessionSteps from '../components/PlanSessionSteps';
 
 export default function TrainingPlanScreen() {
@@ -40,7 +41,14 @@ export default function TrainingPlanScreen() {
 
   const handleCreate = async () => {
     if (!name.trim()) return Alert.alert('Error', 'Pon un nombre al plan');
-    const numWeeks = parseInt(weeks, 10) || 4;
+    if (name.trim().length > MAX_LENGTHS.planName) {
+      return Alert.alert('Nombre demasiado largo', `Máximo ${MAX_LENGTHS.planName} caracteres.`);
+    }
+    // A mistyped "400" would schedule 1 200 sessions and lock the screen.
+    const numWeeks = parseInt(weeks, 10);
+    if (!Number.isFinite(numWeeks) || numWeeks < 1 || numWeeks > 52) {
+      return Alert.alert('Duración no válida', 'Indica entre 1 y 52 semanas.');
+    }
     const today = new Date();
     const sessions = [];
     for (let i = 0; i < numWeeks; i++) {

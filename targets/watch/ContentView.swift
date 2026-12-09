@@ -24,7 +24,7 @@ struct ContentView: View {
                 }
             }
             .padding()
-            .navigationTitle("FitTrack")
+            .navigationTitle("NoRepForge")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showRoutes = true } label: {

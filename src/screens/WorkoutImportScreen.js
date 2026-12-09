@@ -16,6 +16,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
 import { parseWorkoutText, importWorkoutWithAi } from '../services/extraService';
 import { Alert } from '../utils/alert';
+import { isYouTubeUrl } from '../utils/validation';
 
 const SOURCES = [
   { key: 'NOTE', label: 'Nota', icon: 'document-text-outline', hint: 'Escribe o pega tu rutina' },
@@ -42,12 +43,27 @@ export default function WorkoutImportScreen() {
 
   const current = SOURCES.find((x) => x.key === source);
 
-  const handlePreview = async () => {
-    if (source === 'VIDEO' && !url.trim()) {
-      return Alert.alert('Falta el enlace', 'Pega la URL del vídeo de YouTube');
+  /**
+   * Validates the source before calling the AI.
+   *
+   * @returns {string|null} the problem, or null when the form is usable
+   */
+  const validateSource = () => {
+    if (source === 'VIDEO') {
+      if (!url.trim()) return 'Pega la URL del vídeo de YouTube';
+      // The AI extracts the transcript from YouTube; any other host fails
+      // server-side with a generic error, so it is caught here instead.
+      if (!isYouTubeUrl(url)) return 'El enlace no parece un vídeo de YouTube válido';
+      return null;
     }
-    if (source !== 'VIDEO' && !text.trim()) {
-      return Alert.alert('Falta el texto', 'Escribe o pega la rutina');
+    if (!text.trim()) return 'Escribe o pega la rutina';
+    return null;
+  };
+
+  const handlePreview = async () => {
+    const problem = validateSource();
+    if (problem) {
+      return Alert.alert(source === 'VIDEO' ? 'Revisa el enlace' : 'Falta el texto', problem);
     }
     setLoading(true);
     try {
@@ -59,8 +75,11 @@ export default function WorkoutImportScreen() {
         payload.text = text;
       }
       const result = await parseWorkoutText(payload);
-      setPreview(Array.isArray(result) ? result : []);
-      if (!result.length) {
+      // The endpoint can answer with an object on error; reading `.length` off
+      // it crashed the screen.
+      const list = Array.isArray(result) ? result : [];
+      setPreview(list);
+      if (list.length === 0) {
         Alert.alert('Sin resultados', 'No se han detectado ejercicios. Prueba con "4x10 sentadillas 80kg".');
       }
     } catch {
@@ -71,6 +90,14 @@ export default function WorkoutImportScreen() {
   };
 
   const handleSave = async () => {
+    const problem = validateSource();
+    if (problem) {
+      return Alert.alert(source === 'VIDEO' ? 'Revisa el enlace' : 'Falta el texto', problem);
+    }
+    if (!preview.length) {
+      return Alert.alert('Primero analiza', 'Pulsa "Analizar" y revisa los ejercicios antes de guardar.');
+    }
+
     setSaving(true);
     try {
       const payload = { sourceType: source };

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Vibration } from 'react-native';
 
-import { ensureAudio, playAlert } from './audio';
+import { initAlerts, notify } from './alerts';
 
 /**
  * Tabata / interval timer.
@@ -10,7 +9,7 @@ import { ensureAudio, playAlert } from './audio';
  * hook also drives generic intervals so the same clock can run a 40/20 EMOM
  * block or a custom 30/15 circuit.
  *
- * Alerts are deliberately redundant: a beep (web), a vibration (native) and a
+ * Alerts are deliberately redundant: a beep (web and native), a vibration and a
  * visual countdown. Someone training with music cannot rely on sound alone, and
  * someone with the phone muted still needs the haptic.
  */
@@ -19,15 +18,6 @@ const DEFAULT_CONFIG = {
   restSeconds: 10,
   rounds: 8,
   prepareSeconds: 10,
-};
-
-const vibrate = (pattern) => {
-  if (Platform.OS === 'web') return;
-  try {
-    Vibration.vibrate(pattern);
-  } catch {
-    // Haptics are best-effort.
-  }
 };
 
 export function useTabataTimer(initial = {}) {
@@ -68,8 +58,7 @@ export function useTabataTimer(initial = {}) {
     if (phaseRef.current === 'prepare') {
       phaseRef.current = 'work';
       remainingRef.current = cfg.workSeconds;
-      playAlert('start');
-      vibrate([0, 120, 60, 120]);
+      notify('start');
       sync();
       return;
     }
@@ -81,15 +70,13 @@ export function useTabataTimer(initial = {}) {
         phaseRef.current = 'done';
         remainingRef.current = 0;
         setRunning(false);
-        playAlert('end');
-        vibrate([0, 300, 120, 300]);
+        notify('end');
         sync();
         return;
       }
       phaseRef.current = 'rest';
       remainingRef.current = cfg.restSeconds;
-      playAlert('rest');
-      vibrate(120);
+      notify('rest');
       sync();
       return;
     }
@@ -98,14 +85,14 @@ export function useTabataTimer(initial = {}) {
       roundRef.current += 1;
       phaseRef.current = 'work';
       remainingRef.current = cfg.workSeconds;
-      playAlert('start');
-      vibrate([0, 120, 60, 120]);
+      notify('start');
       sync();
     }
   }, [stopClock]);
 
   const start = useCallback(() => {
-    ensureAudio();
+    // Unlocks audio inside the tap that starts the clock.
+    initAlerts();
     if (phaseRef.current === 'done' || phaseRef.current === 'idle') {
       roundRef.current = 1;
       setRound(1);
@@ -155,8 +142,7 @@ export function useTabataTimer(initial = {}) {
       if (remainingRef.current <= 3 && remainingRef.current > 0
         && !firedRef.current.has(`t${remainingRef.current}`)) {
         firedRef.current.add(`t${remainingRef.current}`);
-        playAlert('tick');
-        vibrate(60);
+        notify('tick');
       }
 
       if (remainingRef.current <= 0) {
@@ -215,7 +201,7 @@ export function useStopwatch() {
   }, []);
 
   const start = useCallback(() => {
-    ensureAudio();
+    initAlerts();
     setFinished(null);
     setRunning(true);
   }, []);
@@ -239,8 +225,7 @@ export function useStopwatch() {
     setRunning(false);
     const total = elapsedRef.current;
     setFinished(total);
-    playAlert('end');
-    vibrate([0, 300, 120, 300]);
+    notify('end');
     return total;
   }, [stopClock]);
 
@@ -254,8 +239,7 @@ export function useStopwatch() {
       setElapsed(elapsedRef.current);
       // One beep per completed minute keeps the athlete aware of the pace.
       if (elapsedRef.current % 60 === 0) {
-        playAlert('tick');
-        vibrate(60);
+        notify('tick');
       }
     }, 1000);
     return () => stopClock();

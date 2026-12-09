@@ -1,4 +1,4 @@
-# Política de Privacidad — FitTrack
+# Política de Privacidad — NoRepForge
 
 **Última actualización:** 7 de diciembre de 2026
 
@@ -37,7 +37,7 @@ ubicación en segundo plano.
 
 ### 2.4 Datos de salud (Apple HealthKit)
 
-Con tu permiso explícito, FitTrack **lee** de la app Salud:
+Con tu permiso explícito, NoRepForge **lee** de la app Salud:
 
 - frecuencia cardíaca durante el entrenamiento
 - número de pasos
@@ -56,7 +56,7 @@ y en otras apps que leen Salud.
   Ley Orgánica 3/2018 (LOPDGDD) y el RGPD.
 
 Puedes revocar el acceso en cualquier momento desde **Ajustes → Salud → Acceso
-a datos y dispositivos → FitTrack**.
+a datos y dispositivos → NoRepForge**.
 
 ### 2.5 Fotos y vídeos
 
@@ -134,7 +134,7 @@ proporcionadas al riesgo.
 
 ## 8. Menores
 
-FitTrack no está dirigida a menores de **16 años**. No recogemos
+NoRepForge no está dirigida a menores de **16 años**. No recogemos
 conscientemente datos de menores. Si detectamos una cuenta de un menor,
 la eliminaremos.
 

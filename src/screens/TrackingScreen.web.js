@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Map from '../components/Map';
 import YouTubeWorkoutModal from '../music/YouTubeWorkoutModal';
+import YouTubePlayer from '../music/YouTubePlayer';
 import SpotifyPickerModal from '../music/spotify/SpotifyPickerModal';
 import SoundCloudPlayer from '../music/soundcloud/SoundCloudPlayer';
 import { usePlayer } from '../music/PlayerContext';
@@ -168,6 +169,21 @@ export default function TrackingScreen() {
       </View>
 
       {/* Now playing: stays visible both while idle and while recording */}
+      {selectedVideo ? (
+        <View style={s.videoCard}>
+          <View style={s.videoHeader}>
+            <Ionicons name="logo-youtube" size={15} color="#FF0000" />
+            <Text style={s.videoTitle} numberOfLines={1}>{selectedVideo.title}</Text>
+            <TouchableOpacity onPress={() => setSelectedVideo(null)} hitSlop={8}>
+              <Ionicons name="close" size={16} color={theme.textMuted} />
+            </TouchableOpacity>
+          </View>
+          {/* On web the video used to be selected but never rendered: the
+              athlete chose a session and saw nothing. */}
+          <YouTubePlayer id={selectedVideo.id} style={s.videoBox} />
+        </View>
+      ) : null}
+
       {currentTrack ? (
         <View style={[s.nowPlaying, {
           borderColor: music.color + '55',
@@ -438,6 +454,19 @@ const makeStyles = (theme) => StyleSheet.create({
     marginTop: 10, paddingVertical: 9, paddingHorizontal: 12,
     borderRadius: 14, borderWidth: 1,
   },
+
+  videoCard: {
+    marginTop: 10, borderRadius: 14, overflow: 'hidden',
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  videoHeader: {
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    paddingHorizontal: 10, paddingVertical: 8,
+    borderBottomWidth: 1, borderBottomColor: theme.surfaceBorder,
+  },
+  videoTitle: { flex: 1, fontSize: 12, fontWeight: '800', color: theme.textPrimary },
+  // 16:9 so the iframe does not collapse to zero height inside a flex parent.
+  videoBox: { width: '100%', aspectRatio: 16 / 9 },
   npBadge: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   npLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5, color: theme.textMuted },
   npTitle: { fontSize: 13, fontWeight: '800', color: theme.textPrimary, marginTop: 1 },

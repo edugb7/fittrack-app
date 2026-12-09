@@ -83,6 +83,9 @@ export default function GuidedClassScreen() {
   const [error, setError] = useState(null);
   const [soundOn, setSoundOn] = useState(true);
   const [voiceOn, setVoiceOn] = useState(true);
+  // Vibration is its own switch: an athlete with the phone in a pocket only
+  // wants the buzz, and one with it on a tripod only wants the beep.
+  const [hapticsOn, setHapticsOn] = useState(true);
 
   const steps = useMemo(() => guided?.steps || [], [guided]);
   const segments = useMemo(() => guided?.segments || [], [guided]);
@@ -94,6 +97,7 @@ export default function GuidedClassScreen() {
     speak,
     stopSpeaking: stop,
     soundOn,
+    hapticsOn,
     voiceOn,
     // Tabata repeats the same movement in 8 short intervals, not in sets.
     setLabel: isTabataFormat ? 'Intervalo' : 'Serie',
@@ -252,6 +256,21 @@ export default function GuidedClassScreen() {
           />
           <Text style={[s.narrateText, soundOn && { color: theme.accentAlt }]}>
             {soundOn ? 'Avisos' : 'Silencio'}
+          </Text>
+        </TouchableOpacity>
+
+        {/* Haptic cue on every exercise change */}
+        <TouchableOpacity
+          style={[s.narrateBtn, hapticsOn && { backgroundColor: theme.primary + '22', borderColor: theme.primary }]}
+          onPress={() => setHapticsOn((v) => !v)}
+        >
+          <Ionicons
+            name={hapticsOn ? 'phone-portrait' : 'phone-portrait-outline'}
+            size={15}
+            color={hapticsOn ? theme.primary : theme.textSecondary}
+          />
+          <Text style={[s.narrateText, hapticsOn && { color: theme.primary }]}>
+            {hapticsOn ? 'Vibra' : 'Sin vibra'}
           </Text>
         </TouchableOpacity>
 
@@ -534,7 +553,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   headerTitle: { fontSize: 16, fontWeight: '900', color: theme.textPrimary },
   headerSub: { fontSize: 11, color: theme.textMuted, marginTop: 2, fontWeight: '600' },
 
-  toolbar: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 8 },
+  toolbar: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 8, flexWrap: 'wrap' },
   videoBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 7,
     borderRadius: 10, borderWidth: 1, borderColor: theme.primary + '55', backgroundColor: theme.primary + '14',

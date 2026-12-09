@@ -1,17 +1,18 @@
 import React from 'react';
 import { Platform, View } from 'react-native';
+import NativeWebView from '../components/NativeWebView';
 
-let NativeWebView = null;
-if (Platform.OS !== 'web') {
-  try {
-    // eslint-disable-next-line global-require
-    NativeWebView = require('react-native-webview').WebView;
-  } catch {
-    NativeWebView = null;
-  }
-}
-
-const WEB_ORIGIN = 'https://fittrack-web-wunr.onrender.com';
+/**
+ * Origin sent to YouTube so it accepts the embed.
+ *
+ * <p>Hardcoding the deployment host broke the player the moment the site moved
+ * domain: YouTube rejects the embed ("Error 153") when the declared origin does
+ * not match the page. On web the real origin is available at runtime.</p>
+ */
+const WEB_ORIGIN =
+  typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : 'https://fittrack-app.onrender.com';
 
 /**
  * Inline YouTube player.
@@ -22,6 +23,12 @@ const WEB_ORIGIN = 'https://fittrack-web-wunr.onrender.com';
  */
 export default function YouTubePlayer({ id, style }) {
   if (!id) return null;
+
+  // The id ends up inside an HTML document that the WebView executes with
+  // JavaScript enabled and a wildcard origin whitelist, so an id coming from a
+  // URL or an API payload could inject a <script>. Only the real YouTube id
+  // alphabet is accepted; anything else renders nothing.
+  if (!/^[A-Za-z0-9_-]{6,20}$/.test(String(id))) return null;
 
   if (Platform.OS === 'web') {
     return (

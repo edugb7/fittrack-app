@@ -16,6 +16,7 @@ import { saveToken, saveUser, saveRefreshToken } from '../services/secureStorage
 import { useThemeStore }     from '../store/useThemeStore';
 import TextField             from '../components/TextField';
 import { Alert } from '../utils/alert';
+import { isEmailSyntaxValid, normalizeEmail } from '../utils/validation';
 
 export default function LoginScreen({ navigation, setUserToken }) {
   const theme  = useThemeStore((s) => s.theme);
@@ -33,10 +34,18 @@ export default function LoginScreen({ navigation, setUserToken }) {
     if (!email.trim() || !password)
       return Alert.alert('Error', 'Completa todos los campos');
 
+    // A typo in the address would otherwise come back as "credenciales
+    // incorrectas", which sends the athlete resetting a password that is fine.
+    if (!isEmailSyntaxValid(email))
+      return Alert.alert(
+        'Email no válido',
+        'Revisa la dirección: debe tener el formato nombre@dominio.com.',
+      );
+
     setLoading(true);
     try {
       const res = await api.post('/auth/login', {
-        email:    email.trim().toLowerCase(),
+        email:    normalizeEmail(email),
         password,
       });
       const { token, refreshToken, user } = res.data;

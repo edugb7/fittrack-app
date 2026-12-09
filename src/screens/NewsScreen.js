@@ -1,11 +1,12 @@
 import React, { useCallback, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Linking, ActivityIndicator,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
+import { openExternal } from '../utils/links';
 import { getNews } from '../services/extraService';
 
 const CATEGORIES = [
@@ -83,7 +84,9 @@ export default function NewsScreen() {
             key={item.id}
             style={s.card}
             activeOpacity={0.9}
-            onPress={() => item.url && Linking.openURL(item.url).catch(() => {})}
+            onPress={() => item.url && openExternal(item.url, {
+              failureMessage: 'La noticia ya no está disponible.',
+            })}
           >
             {item.imageUrl ? (
               <Image source={{ uri: item.imageUrl }} style={s.image} resizeMode="cover" />

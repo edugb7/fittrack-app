@@ -2,7 +2,7 @@
 module.exports = {
   type: 'watch',
   name: 'FitTrackWatch',
-  displayName: 'FitTrack',
+  displayName: 'NoRepForge',
   // Se añade al bundle id de la app: com.edugb7.fittrack.watchkitapp
   bundleIdentifier: '.watchkitapp',
   deploymentTarget: '10.0',

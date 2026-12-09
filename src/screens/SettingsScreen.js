@@ -226,7 +226,7 @@ export default function SettingsScreen() {
       if (summary) setHkSummary(summary);
       Alert.alert(
         '❤️ Conectado',
-        'FitTrack está sincronizado con Apple Salud.\n\n• Tus actividades se guardarán automáticamente\n• Podrás sincronizarlas con Apple Watch'
+        'NoRepForge está sincronizado con Apple Salud.\n\n• Tus actividades se guardarán automáticamente\n• Podrás sincronizarlas con Apple Watch'
       );
     } catch (e) {
       Alert.alert(
@@ -264,7 +264,7 @@ export default function SettingsScreen() {
         setBiometricEnabled(true);
         Alert.alert(
           'Bloqueo activado',
-          `Se pedirá ${biometricLabel(result.kind).toLowerCase()} cada vez que abras FitTrack.`,
+          `Se pedirá ${biometricLabel(result.kind).toLowerCase()} cada vez que abras NoRepForge.`,
         );
       } else {
         await disableBiometricLock();
@@ -381,7 +381,7 @@ export default function SettingsScreen() {
         </View>
         <Text style={[s.infoText, { marginTop: 8 }]}>
           Pulsa play en la app Entreno del Apple Watch como siempre: al terminar, el
-          entrenamiento se guarda en Salud y FitTrack lo importa solo, con su duración,
+          entrenamiento se guarda en Salud y NoRepForge lo importa solo, con su duración,
           distancia, calorías y tipo. No hay que copiar nada a mano.
         </Text>
         <TouchableOpacity
@@ -669,7 +669,7 @@ export default function SettingsScreen() {
       </View>
 
       <Text style={[s.version, { marginBottom: insets.bottom + 24 }]}>
-        FitTrack v1.0.0
+        NoRepForge v1.0.0
       </Text>
     </ScrollView>
   );

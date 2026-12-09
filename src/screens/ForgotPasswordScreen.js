@@ -16,6 +16,9 @@ import { forgotPassword, resetPassword } from '../services/accountService';
 import { useThemeStore }     from '../store/useThemeStore';
 import TextField             from '../components/TextField';
 import { Alert } from '../utils/alert';
+import {
+  isEmailSyntaxValid, normalizeEmail, passwordProblem, passwordRules,
+} from '../utils/validation';
 
 export default function ForgotPasswordScreen({ navigation }) {
   const theme  = useThemeStore((s) => s.theme);
@@ -31,9 +34,14 @@ export default function ForgotPasswordScreen({ navigation }) {
 
   const requestCode = async () => {
     if (!email.trim()) return Alert.alert('Error', 'Escribe tu correo electrónico');
+    if (!isEmailSyntaxValid(email))
+      return Alert.alert(
+        'Email no válido',
+        'Revisa la dirección: debe tener el formato nombre@dominio.com.',
+      );
     setLoading(true);
     try {
-      await forgotPassword(email.trim().toLowerCase());
+      await forgotPassword(normalizeEmail(email));
       setStep('code');
       Alert.alert(
         'Revisa tu correo',
@@ -47,12 +55,19 @@ export default function ForgotPasswordScreen({ navigation }) {
   };
 
   const submitReset = async () => {
-    if (code.trim().length < 6) return Alert.alert('Error', 'Escribe el código de 6 dígitos');
-    if (password !== confirm) return Alert.alert('Error', 'Las contraseñas no coinciden');
+    // The backend issues exactly six digits; anything else is a typo that
+    // would come back as "código no válido".
+    if (!/^\d{6}$/.test(code.trim())) {
+      return Alert.alert('Código no válido', 'Escribe los 6 dígitos que recibiste por correo.');
+    }
+
+    const problem = passwordProblem(password, { confirm, label: 'La nueva contraseña' });
+    if (problem) return Alert.alert(problem.title, problem.message);
+
     setLoading(true);
     try {
       await resetPassword({
-        email: email.trim().toLowerCase(),
+        email: normalizeEmail(email),
         code: code.trim(),
         newPassword: password,
       });
@@ -164,6 +179,22 @@ export default function ForgotPasswordScreen({ navigation }) {
               <Text style={s.hint}>
                 Mínimo 8 caracteres, con una letra, un número y un símbolo.
               </Text>
+              {/* Same checklist as the register form, so both screens tell the
+                  athlete the same thing at the same moment. */}
+              <View style={{ gap: 4, marginTop: 2 }}>
+                {passwordRules(password, confirm).map((rule) => (
+                  <View key={rule.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons
+                      name={rule.ok ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={13}
+                      color={rule.ok ? theme.success : theme.textMuted}
+                    />
+                    <Text style={{ fontSize: 11.5, color: rule.ok ? theme.textSecondary : theme.textMuted }}>
+                      {rule.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
               <TouchableOpacity
                 style={[s.submitBtn, { backgroundColor: theme.primary }]}
                 onPress={submitReset}
