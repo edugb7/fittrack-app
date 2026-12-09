@@ -93,6 +93,14 @@ api.interceptors.request.use((config) => {
  */
 let refreshInFlight = null;
 
+/**
+ * Called when the refresh token is no longer valid. The app root uses it to
+ * leave the authenticated area; otherwise the UI stays on a screen whose
+ * requests all fail with 401.
+ */
+let sessionExpiredHandler = null;
+export const setSessionExpiredHandler = (fn) => { sessionExpiredHandler = fn; };
+
 const refreshAccessToken = () => {
   if (refreshInFlight) return refreshInFlight;
 
@@ -141,6 +149,7 @@ api.interceptors.response.use(
       // The session is gone: clear local state so the app returns to login.
       tokenCache = null;
       await clearSession();
+      try { sessionExpiredHandler?.(); } catch {}
       return Promise.reject(error);
     }
 

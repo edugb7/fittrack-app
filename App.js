@@ -10,7 +10,7 @@ import * as Linking                       from 'expo-linking';
 import { useThemeStore }                  from './src/store/useThemeStore';
 import { applyWebTheme, installScrollTagger } from './src/theme/webTheme';
 import { useLanguageStore }               from './src/i18n';
-import { initApiToken, setApiToken, clearApiToken } from './src/services/api';
+import { initApiToken, setApiToken, clearApiToken, setSessionExpiredHandler } from './src/services/api';
 import { readToken, clearSession } from './src/services/secureStorage';
 import { useHomeStore } from './src/store/useHomeStore';
 import { flushQueue } from './src/services/offlineQueue';
@@ -135,6 +135,17 @@ export default function App() {
   useEffect(() => {
     if (userToken) initHealthAutoSync();
   }, [userToken]);
+
+  // A dead refresh token must send the user back to the login screen instead
+  // of leaving them on a screen where every request fails.
+  useEffect(() => {
+    setSessionExpiredHandler(() => {
+      clearApiToken();
+      useHomeStore.getState().clear();
+      setUserToken(null);
+    });
+    return () => setSessionExpiredHandler(null);
+  }, []);
 
   // Touch-scroll hints for every ScrollView rendered by react-native-web.
   useEffect(() => { installScrollTagger(); }, []);
