@@ -198,6 +198,41 @@ test.describe('cross section', () => {
     await expect(page.getByText('Plantillas').first()).toBeVisible();
   });
 
+  test('a custom workout can add and remove exercises', async ({ page }) => {
+    await openCross(page);
+    await page.getByText('Crear o importar WOD').click();
+    await page.getByText('Crear', { exact: true }).first().click();
+
+    // Add two exercises from the library.
+    await page.getByText('Añadir ejercicios').scrollIntoViewIfNeeded();
+    await page.getByText('Sentadilla', { exact: true }).first().click();
+    await page.getByText('Press de banca', { exact: true }).first().click();
+    await expect(page.getByText('Ejercicios (2)')).toBeVisible();
+
+    // Removing the first one leaves exactly one, and it is still Press de banca:
+    // index-based keys used to wipe the row that took its place.
+    await page.getByTestId('remove-exercise-0').click();
+    await expect(page.getByText('Ejercicios (1)')).toBeVisible();
+    await expect(page.getByText('Press de banca', { exact: true }).first()).toBeVisible();
+  });
+
+  test('the builder header shows both scopes as separate buttons', async ({ page }) => {
+    await openCross(page);
+    await page.getByText('Crear o importar WOD').click();
+
+    const sports = page.getByText('Deportes', { exact: true }).first();
+    const cross = page.getByText('Cross y fuerza', { exact: true }).first();
+    await expect(sports).toBeVisible();
+    await expect(cross).toBeVisible();
+
+    // Undefined styles made the two labels overlap; they must have real boxes.
+    const a = await sports.boundingBox();
+    const b = await cross.boundingBox();
+    expect(a).not.toBeNull();
+    expect(b).not.toBeNull();
+    expect(b.x).toBeGreaterThan(a.x + a.width - 2);
+  });
+
   test('the coach offers muscle splits, muscles and equipment', async ({ page }) => {
     await openCross(page);
 

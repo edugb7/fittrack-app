@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, memo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import {
   View,
   Text,
@@ -143,6 +143,18 @@ const ExerciseField = memo(function ExerciseField({
   initialValue, label, onCommit, theme,
 }) {
   const [val, setVal] = useState(String(initialValue ?? ''));
+  // The parent can replace the value from elsewhere (a generated WOD, a template,
+  // an edit applied to the whole list). Without this the input kept showing the
+  // old number, which made editing a saved workout feel broken.
+  const lastSeen = useRef(String(initialValue ?? ''));
+  useEffect(() => {
+    const next = String(initialValue ?? '');
+    if (lastSeen.current !== next) {
+      lastSeen.current = next;
+      setVal(next);
+    }
+  }, [initialValue]);
+
   const ss = fieldStyles(theme);
   return (
     <View style={ss.wrap}>
@@ -272,6 +284,9 @@ export default function WorkoutBuilderScreen() {
       ...prev,
       {
         ...ex,
+        // A stable id: index-based keys made React remount every row below a
+        // removed exercise, and the typed numbers vanished with it.
+        uid: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         sets: 3,
         reps: 12,
         durationSeconds: null,
@@ -283,14 +298,19 @@ export default function WorkoutBuilderScreen() {
   }, []);
 
   const removeExercise = useCallback((i) => {
-    setExercises((prev) => prev.filter((_, idx) => idx !== i));
+    setExercises((prev) => prev
+      .filter((_, idx) => idx !== i)
+      .map((ex, idx) => ({ ...ex, orderIndex: idx })));
   }, []);
 
   const updateEx = useCallback((i, field, rawVal) => {
-    const num = parseInt(rawVal, 10);
+    // An empty field means "not set", not zero: forcing 0 made it impossible to
+    // clear a value without typing over it.
+    const trimmed = String(rawVal ?? '').trim();
+    const parsed = trimmed === '' ? null : parseInt(trimmed, 10);
     setExercises((prev) => {
       const copy = [...prev];
-      copy[i] = { ...copy[i], [field]: isNaN(num) ? 0 : num };
+      copy[i] = { ...copy[i], [field]: Number.isNaN(parsed) ? null : parsed };
       return copy;
     });
   }, []);
@@ -307,6 +327,7 @@ export default function WorkoutBuilderScreen() {
     setExercises(
       (b.movements || []).map((m, i) => ({
         name: m,
+        uid: `bench-${i}-${m}`,
         muscle: 'Cross',
         icon: 'barbell-outline',
         sets: b.rounds || 1,
@@ -332,6 +353,7 @@ export default function WorkoutBuilderScreen() {
     setExercises(
       (t.exercises || []).map((e, i) => ({
         name: e.name,
+        uid: `tpl-${i}-${e.name}`,
         muscle: e.muscleGroup || 'Full body',
         icon: 'barbell-outline',
         sets: e.sets ?? 1,
@@ -441,6 +463,11 @@ export default function WorkoutBuilderScreen() {
     }
     setExercises((g.exercises || []).map((e, i) => ({
       name: e.name,
+      // Keeps the target and the scaling the generator sent, so the loaded
+      // session reads the same as the preview and each row can be edited.
+      uid: `gen-${i}-${e.name}`,
+      description: e.description ?? null,
+      cue: e.cue ?? null,
       muscle: e.muscleGroup || 'Full body',
       icon: 'barbell-outline',
       sets: e.sets ?? 1,
@@ -1123,7 +1150,7 @@ export default function WorkoutBuilderScreen() {
                 <>
                   <Text style={s.fieldLabel}>Ejercicios ({exercises.length})</Text>
                   {exercises.map((ex, i) => (
-                    <View key={`${ex.name}-${i}`} style={s.exCard}>
+                    <View key={ex.uid || `ex-${i}`} style={s.exCard}>
                       <View style={s.exHeader}>
                         <View style={s.exTitleRow}>
                           <View style={[s.exNum, { backgroundColor: theme.primary }]}>
@@ -1132,7 +1159,10 @@ export default function WorkoutBuilderScreen() {
                           <Text style={s.exName}>{ex.name}</Text>
                           <Text style={s.exMuscle}>{ex.muscle}</Text>
                         </View>
-                        <TouchableOpacity onPress={() => removeExercise(i)}>
+                        <TouchableOpacity
+                          testID={`remove-exercise-${i}`}
+                          onPress={() => removeExercise(i)}
+                        >
                           <Ionicons name="trash-outline" size={17} color={theme.error} />
                         </TouchableOpacity>
                       </View>
@@ -1604,7 +1634,14 @@ export default function WorkoutBuilderScreen() {
 
 const makeStyles = (theme, insets) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background, paddingTop: insets.top },
-  header:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, paddingBottom: 14, gap: 12 },  backBtn:   { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center' },
+  header: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 20, paddingTop: 10, paddingBottom: 14, gap: 12,
+  },
+  backBtn: {
+    width: 40, height: 40, borderRadius: 12, backgroundColor: theme.surface,
+    justifyContent: 'center', alignItems: 'center',
+  },
   title:     { flex: 1, fontSize: 20, fontWeight: '900', color: theme.textPrimary },
   importBtn: {
     width: 40, height: 40, borderRadius: 12,
@@ -1612,7 +1649,17 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     borderWidth: 1.5, borderColor: theme.primary,
     justifyContent: 'center', alignItems: 'center',
   },
-  tabs:          { flexDirection: 'row', marginHorizontal: 24, backgroundColor: theme.surface, borderRadius: 12, padding: 4, marginBottom: 16 },
+  // Scope switch: two clearly separated pills, not two labels squeezed together.
+  scopeRow: {
+    flexDirection: 'row', marginHorizontal: 20, marginBottom: 12,
+    backgroundColor: theme.surface, borderRadius: 12, padding: 4, gap: 4,
+  },
+  scopeBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 10, borderRadius: 9,
+  },
+  scopeText: { fontSize: 12.5, fontWeight: '800', color: theme.textSecondary },
+  tabs:          { flexDirection: 'row', marginHorizontal: 20, backgroundColor: theme.surface, borderRadius: 12, padding: 4, marginBottom: 16 },
   tab:           { flex: 1, flexDirection: 'row', gap: 4, paddingVertical: 9, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
   wodCard: {
     padding: 16, borderRadius: 18,
