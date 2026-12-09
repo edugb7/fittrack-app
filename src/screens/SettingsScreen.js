@@ -15,10 +15,12 @@ import { useSafeAreaInsets }  from 'react-native-safe-area-context';
 import { useNavigation }      from '@react-navigation/native';
 import { useThemeStore }      from '../store/useThemeStore';
 import { updateMyProfile, getMyProfile } from '../services/dataService';
-import { createActivity } from '../services/activityService';
 import {
-  initHealthKit, isHealthKitAvailable, getTodayHealthSummary, getRecentWorkouts,
+  initHealthKit, isHealthKitAvailable, getTodayHealthSummary,
 } from '../services/health/health';
+import {
+  syncHealthWorkouts, getLastHealthSync,
+} from '../services/health/sync';
 import { getWatchSummary } from '../services/extraService';
 import { getSpotifyStatus, openSpotifyAuth, disconnectSpotify } from '../music/spotify/spotifyService';
 import { describeApiError } from '../services/api';
@@ -73,6 +75,7 @@ export default function SettingsScreen() {
   const [saving,     setSaving]     = useState(false);
   const [hkEnabled,  setHkEnabled]  = useState(false);
   const [hkSummary,  setHkSummary]  = useState(null);
+  const [lastSync,   setLastSync]   = useState(null);
   const [watch,      setWatch]      = useState(null);
   const [importing,  setImporting]  = useState(false);
   const [spotifyConnected, setSpotifyConn]  = useState(false);
@@ -95,6 +98,9 @@ export default function SettingsScreen() {
 
     refreshSpotify();
     getWatchSummary().then(setWatch).catch(() => {});
+    // What the last automatic import did, so the athlete can tell whether the
+    // Watch workouts are actually reaching the app.
+    getLastHealthSync().then(setLastSync).catch(() => {});
   }, [refreshSpotify]);
 
   // El OAuth de Spotify termina en el navegador y vuelve por el deep link
@@ -166,40 +172,30 @@ export default function SettingsScreen() {
     }
   };
 
+  /**
+   * Imports the last 30 days of Apple Salud workouts.
+   *
+   * <p>Delegates to the same sync the app runs automatically, so a manual
+   * import and a background import behave identically: same type mapping, same
+   * dedupe, same distance conversion. The old copy here had its own mapping
+   * that reported miles as metres.</p>
+   */
   const handleImportHealth = async () => {
     setImporting(true);
     try {
-      const workouts = await getRecentWorkouts(30);
-      if (!workouts.length) {
-        Alert.alert('Sin datos', 'No se han encontrado entrenamientos recientes en Apple Salud.');
+      const result = await syncHealthWorkouts({ days: 30 });
+      setLastSync(result);
+      if (!result.total) {
+        Alert.alert(
+          'Sin datos',
+          'No se han encontrado entrenamientos en Apple Salud de los últimos 30 días.',
+        );
         return;
       }
-      let imported = 0;
-      for (const w of workouts) {
-        const start = w.startDate ? new Date(w.startDate) : null;
-        const end = w.endDate ? new Date(w.endDate) : null;
-        const duration = start && end ? Math.round((end - start) / 1000) : 0;
-        if (!duration) continue;
-        const id = w.id || `${start?.toISOString()}-${w.activityName || 'workout'}`;
-        try {
-          await createActivity({
-            activityType: mapHealthActivity(w.activityName),
-            title: w.activityName || 'Entrenamiento Apple Salud',
-            duration,
-            distance: w.distance ? Math.round(w.distance * 1000) : undefined,
-            calories: w.calories ? Math.round(w.calories) : undefined,
-            date: start ? start.toISOString() : undefined,
-            isPublic: false,
-            importSource: 'healthkit',
-            healthKitWorkoutId: String(id),
-            syncedWithHealthKit: true,
-          });
-          imported += 1;
-        } catch {
-          // Duplicados (409) u otros errores: se ignoran
-        }
-      }
-      Alert.alert('Importación completada', `Se han importado ${imported} entrenamientos.`);
+      const parts = [`${result.imported} importados`];
+      if (result.skipped) parts.push(`${result.skipped} ya estaban`);
+      if (result.failed) parts.push(`${result.failed} con error`);
+      Alert.alert('Importación completada', parts.join(' · '));
     } catch (e) {
       Alert.alert('Error', e?.message || 'No se pudieron importar los entrenamientos');
     } finally {
@@ -293,7 +289,9 @@ export default function SettingsScreen() {
           {hkEnabled && <Ionicons name="checkmark-circle" size={22} color={theme.success} />}
         </View>
         <Text style={[s.infoText, { marginTop: 8 }]}>
-          Al conectar, tus entrenamientos se guardarán en la app Salud y serán visibles en Apple Watch automáticamente.
+          Pulsa play en la app Entreno del Apple Watch como siempre: al terminar, el
+          entrenamiento se guarda en Salud y FitTrack lo importa solo, con su duración,
+          distancia, calorías y tipo. No hay que copiar nada a mano.
         </Text>
         <TouchableOpacity
           style={[s.actionBtn, { backgroundColor: '#FF3B3B' }]}
@@ -329,6 +327,15 @@ export default function SettingsScreen() {
                 {importing ? 'Importando...' : 'Importar entrenamientos de Apple Salud'}
               </Text>
             </TouchableOpacity>
+
+            {lastSync?.at ? (
+              <Text style={[s.infoText, { marginTop: 10 }]}>
+                Última importación: {new Date(lastSync.at).toLocaleString('es-ES')}
+                {'\n'}
+                {lastSync.imported} nuevos · {lastSync.skipped} ya estaban
+                {lastSync.failed ? ` · ${lastSync.failed} con error` : ''}
+              </Text>
+            ) : null}
           </>
         )}
 

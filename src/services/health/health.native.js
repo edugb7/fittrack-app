@@ -132,27 +132,71 @@ export const saveWorkoutToHealthKit = (activity) =>
 
 // ── Importar workouts recientes desde Apple Salud ────────────────────────────
 
+/** The library reports every workout distance in miles, whatever the Watch used. */
+const MILES_TO_METERS = 1609.344;
+
+/**
+ * Normalizes whatever HealthKit returns into one stable shape.
+ *
+ * <p>Two things bite here. The library returns {@code start}/{@code end} on the
+ * query that works and {@code startDate}/{@code endDate} on the one that does
+ * not, so both are accepted. And distance comes in miles even for a workout
+ * recorded in kilometres, so it is converted once, here, instead of every
+ * caller guessing.</p>
+ */
+const normalizeWorkout = (raw) => {
+  const startRaw = raw.startDate || raw.start || null;
+  const endRaw = raw.endDate || raw.end || null;
+  const startDate = startRaw ? new Date(startRaw) : null;
+  const endDate = endRaw ? new Date(endRaw) : null;
+
+  const durationSeconds = startDate && endDate
+    ? Math.round((endDate - startDate) / 1000)
+    : Math.round(Number(raw.duration) || 0);
+
+  const miles = Number(raw.distance) || 0;
+
+  return {
+    id: raw.id || null,
+    activityName: raw.activityName || raw.type || 'Other',
+    startDate,
+    endDate,
+    durationSeconds,
+    distanceMeters: miles > 0 ? Math.round(miles * MILES_TO_METERS) : 0,
+    calories: Math.round(Number(raw.calories) || 0),
+    sourceName: raw.sourceName || null,
+  };
+};
+
+/**
+ * Workouts recorded in Apple Salud, newest first.
+ *
+ * <p>Uses {@code getSamples}, not {@code getAnchoredWorkouts}. In
+ * react-native-health 1.19 the anchored query calls
+ * {@code getNumberToWorkoutNameDictionary}, a method the library declares in its
+ * header and never implements, so the call fails and no workout is ever
+ * returned — the automatic import silently imported nothing. The sample query
+ * takes a different path, works, and returns the HealthKit UUID, which is what
+ * makes de-duplication reliable.</p>
+ */
 export const getRecentWorkouts = (days = 30) =>
   new Promise((resolve) => {
     if (!isHealthKitAvailable()) return resolve([]);
     const startDate = new Date(Date.now() - days * 86400_000).toISOString();
     const endDate = new Date().toISOString();
 
-    if (typeof AppleHealthKit.getAnchoredWorkouts === 'function') {
-      AppleHealthKit.getAnchoredWorkouts(
-        { startDate, endDate, type: 'Workout', limit: 50 },
-        (err, res) => {
-          if (err || !res) return resolve([]);
-          const list = Array.isArray(res) ? res : (res.data || []);
-          resolve(list);
-        }
-      );
-      return;
-    }
+    if (typeof AppleHealthKit.getSamples !== 'function') return resolve([]);
 
     AppleHealthKit.getSamples(
-      { startDate, endDate, type: 'Workout', ascending: false, limit: 50 },
-      (err, results) => resolve(err ? [] : (results || []))
+      { startDate, endDate, type: 'Workout', ascending: false, limit: 200 },
+      (err, results) => {
+        if (err || !Array.isArray(results)) return resolve([]);
+        resolve(
+          results
+            .map(normalizeWorkout)
+            .filter((w) => w.durationSeconds > 0),
+        );
+      },
     );
   });
 

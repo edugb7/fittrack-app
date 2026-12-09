@@ -15,6 +15,9 @@
     "ios": {
       "bundleIdentifier": "com.edugb7.fittrack",
       "supportsTablet": true,
+      "entitlements": {
+        "com.apple.developer.healthkit": true
+      },
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Necesitamos tu ubicación para registrar actividades y rutas",
         "NSHealthShareUsageDescription": "Necesitamos acceder a tus datos de Salud para registrar actividades",
