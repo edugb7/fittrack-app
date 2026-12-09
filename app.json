@@ -23,7 +23,8 @@
         "NSCameraUsageDescription": "Necesitamos acceso a la cámara para hacer fotos de tus actividades",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "appleTeamId": "B39AXL62H3"
     },
     "android": {
       "package": "com.edugb7.fittrack",
@@ -72,7 +73,8 @@
         }
       ],
       "expo-secure-store",
-      "expo-font"
+      "expo-font",
+      "@bacons/apple-targets"
     ],
     "icon": "./assets/icon.png",
     "notification": {

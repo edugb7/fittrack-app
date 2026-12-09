@@ -8,6 +8,7 @@ import {
   TextInput,
   Switch,
   Linking,
+  AppState,
 } from 'react-native';
 import { Ionicons }           from '@expo/vector-icons';
 import { useSafeAreaInsets }  from 'react-native-safe-area-context';
@@ -78,19 +79,41 @@ export default function SettingsScreen() {
   const [spotifyUser,      setSpotifyUser]  = useState('');
   const [pendingProfile, setPending]        = useState({});
 
+  const refreshSpotify = useCallback(async () => {
+    try {
+      const st = await getSpotifyStatus();
+      setSpotifyConn(!!st.connected);
+      setSpotifyUser(st.spotifyUserId || '');
+    } catch {}
+  }, []);
+
   useEffect(() => {
     // Cargar perfil
     getMyProfile()
       .then((p) => { if (p) setProfile(p); })
       .catch(() => {});
 
-    // Cargar estado Spotify
-    getSpotifyStatus()
-      .then((s) => { setSpotifyConn(s.connected); setSpotifyUser(s.spotifyUserId || ''); })
-      .catch(() => {});
-
+    refreshSpotify();
     getWatchSummary().then(setWatch).catch(() => {});
-  }, []);
+  }, [refreshSpotify]);
+
+  // El OAuth de Spotify termina en el navegador y vuelve por el deep link
+  // `fittrack://spotify/...`. Al recuperar el foco refrescamos el estado, y
+  // repetimos un par de veces porque el backend intercambia el código antes
+  // de devolver el control a la app.
+  useEffect(() => {
+    const timers = [];
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      refreshSpotify();
+      timers.push(setTimeout(refreshSpotify, 1500));
+      timers.push(setTimeout(refreshSpotify, 4000));
+    });
+    return () => {
+      sub.remove();
+      timers.forEach(clearTimeout);
+    };
+  }, [refreshSpotify]);
 
   const handleFieldCommit = useCallback((field, value) => {
     setPending((prev) => ({ ...prev, [field]: value }));
@@ -134,8 +157,12 @@ export default function SettingsScreen() {
         '❤️ Conectado',
         'FitTrack está sincronizado con Apple Salud.\n\n• Tus actividades se guardarán automáticamente\n• Podrás sincronizarlas con Apple Watch'
       );
-    } catch {
-      Alert.alert('Error', 'No se pudo conectar con Apple Salud. Comprueba los permisos en Ajustes > Salud.');
+    } catch (e) {
+      Alert.alert(
+        'Error',
+        'No se pudo conectar con Apple Salud.\n\n'
+          + (e?.message || e?.localizedDescription || 'Comprueba los permisos en Ajustes > Salud.'),
+      );
     }
   };
 
@@ -183,14 +210,7 @@ export default function SettingsScreen() {
   const handleSpotifyConnect = async () => {
     try {
       await openSpotifyAuth();
-      // El callback del OAuth actualizará el estado; refrescamos después de volver
-      setTimeout(async () => {
-        try {
-          const st = await getSpotifyStatus();
-          setSpotifyConn(st.connected);
-          setSpotifyUser(st.spotifyUserId || '');
-        } catch {}
-      }, 3000);
+      // Al volver del navegador, el listener de AppState refresca el estado.
     } catch (e) {
       Alert.alert('Error', describeApiError(e, 'No se pudo conectar con Spotify'));
     }

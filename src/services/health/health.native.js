@@ -35,8 +35,8 @@ const HEALTH_OPTIONS = {
       PERMS?.StepCount,
       PERMS?.Workout,
       PERMS?.ActiveEnergyBurned,
-      // Necesario para guardar ruta GPS en Apple Watch
-      PERMS?.WorkoutRoute,
+      // WorkoutRoute es de solo lectura en HealthKit: pedir permiso de
+      // escritura hace fallar la autorización completa.
     ].filter(Boolean),
   },
 };
