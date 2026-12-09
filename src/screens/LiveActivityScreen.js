@@ -16,6 +16,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import Map from '../components/Map';
 import HealthMetricsPanel from '../components/HealthMetricsPanel';
 import YouTubeWorkoutModal from '../music/YouTubeWorkoutModal';
+import YouTubePlayer from '../music/YouTubePlayer';
 import { usePlayer } from '../music/PlayerContext';
 import { trackVisual } from '../music/trackMeta';
 import { videosForSport, youtubeThumb } from '../music/videoCatalog';
@@ -226,25 +227,8 @@ export default function LiveActivityScreen() {
 
       {videoOpen && video ? (
         <View style={s.videoWrap}>
-          {Platform.OS === 'web' ? (
-            <View style={s.videoBox}>
-              <iframe
-                title={video.title}
-                src={`https://www.youtube.com/embed/${video.id}?rel=0&playsinline=1`}
-                style={{ width: '100%', height: '100%', border: 0 }}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            </View>
-          ) : NativeWebView ? (
-            <NativeWebView
-              style={s.videoBox}
-              source={{ uri: `https://www.youtube.com/embed/${video.id}?rel=0&playsinline=1&modestbranding=1` }}
-              allowsInlineMediaPlayback
-              mediaPlaybackRequiresUserAction={false}
-              javaScriptEnabled
-              domStorageEnabled
-            />
+          {Platform.OS === 'web' || NativeWebView ? (
+            <YouTubePlayer id={video.id} style={s.videoBox} />
           ) : (
             <TouchableOpacity
               style={s.videoBox}

@@ -8,6 +8,8 @@ import {
   Animated,
   Vibration,
   Platform,
+  Modal,
+  Linking,
 } from 'react-native';
 import MapView, { Polyline, Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import { Ionicons }          from '@expo/vector-icons';
@@ -35,6 +37,7 @@ import MiniPlayer           from '../music/MiniPlayer';
 import SpotifyPickerModal   from '../music/spotify/SpotifyPickerModal';
 import SoundCloudPlayer     from '../music/soundcloud/SoundCloudPlayer';
 import YouTubeWorkoutModal  from '../music/YouTubeWorkoutModal';
+import YouTubePlayer         from '../music/YouTubePlayer';
 import { videosForSport }   from '../music/videoCatalog';
 import HealthMetricsPanel   from '../components/HealthMetricsPanel';
 import { Alert } from '../utils/alert';
@@ -80,6 +83,7 @@ export default function TrackingScreen({ route: navRoute }) {
   const [showSC,      setShowSC]      = useState(false);
   const [showVideo,   setShowVideo]   = useState(false);
   const [selectedVideo, setSelectedVideo] = useState(null);
+  const [showPlayer, setShowPlayer] = useState(false);
 
   // Arriving from Home (tab press or start button) while idle selects that sport.
   // The store is the source of truth: route params stay from a previous
@@ -519,7 +523,10 @@ export default function TrackingScreen({ route: navRoute }) {
               <View style={[s.trackPill, { backgroundColor: '#FF000014' }]}>
                 <Ionicons name="logo-youtube" size={12} color="#FF0000" />
                 <Text style={s.trackPillText} numberOfLines={1}>{selectedVideo.title}</Text>
-                <TouchableOpacity onPress={() => setSelectedVideo(null)}>
+                <TouchableOpacity onPress={() => setShowPlayer(true)} hitSlop={8}>
+                  <Ionicons name="play-circle" size={18} color="#FF0000" />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setSelectedVideo(null)} hitSlop={8}>
                   <Ionicons name="close-circle" size={14} color={theme.textMuted} />
                 </TouchableOpacity>
               </View>
@@ -654,6 +661,33 @@ export default function TrackingScreen({ route: navRoute }) {
         videos={videosForSport(selected.backendType)}
         onSelect={setSelectedVideo}
       />
+
+      <Modal
+        visible={Boolean(showPlayer && selectedVideo)}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowPlayer(false)}
+      >
+        <View style={s.playerBackdrop}>
+          <View style={s.playerSheet}>
+            <View style={s.playerHeader}>
+              <Text style={s.playerTitle} numberOfLines={1}>{selectedVideo?.title}</Text>
+              <TouchableOpacity onPress={() => setShowPlayer(false)} hitSlop={8}>
+                <Ionicons name="close" size={22} color={theme.textPrimary} />
+              </TouchableOpacity>
+            </View>
+            <YouTubePlayer id={selectedVideo?.id} style={s.playerBox} />
+            <TouchableOpacity
+              style={s.playerLink}
+              onPress={() => selectedVideo?.id
+                && Linking.openURL(`https://www.youtube.com/watch?v=${selectedVideo.id}`).catch(() => {})}
+            >
+              <Ionicons name="open-outline" size={15} color={theme.primary} />
+              <Text style={[s.playerLinkText, { color: theme.primary }]}>Abrir en YouTube</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -784,4 +818,15 @@ const makeStyles = (theme) => StyleSheet.create({
   hkText:      { fontSize: 13, fontWeight: '700' },
   doneBtn:     { width: '100%', borderRadius: 16, paddingVertical: 16, alignItems: 'center' },
   doneBtnText: { color: '#fff', fontSize: 17, fontWeight: '900' },
+
+  playerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,.75)', justifyContent: 'center', padding: 16 },
+  playerSheet: {
+    backgroundColor: theme.surface, borderRadius: 20, padding: 14,
+    borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  playerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 10 },
+  playerTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: theme.textPrimary },
+  playerBox: { height: 220, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' },
+  playerLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 12, paddingVertical: 8 },
+  playerLinkText: { fontSize: 13, fontWeight: '700' },
 });

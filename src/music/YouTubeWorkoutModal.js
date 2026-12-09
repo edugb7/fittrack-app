@@ -5,6 +5,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useThemeStore } from '../store/useThemeStore';
 import { WORKOUT_VIDEOS, youtubeIdFromUrl } from './videoCatalog';
+import YouTubePlayer from './YouTubePlayer';
 
 export default function YouTubeWorkoutModal({
   visible, onClose, videos = WORKOUT_VIDEOS, onSelect, title = 'Vídeos para entrenar',
@@ -53,17 +54,9 @@ export default function YouTubeWorkoutModal({
             </TouchableOpacity>
           </View>
 
-          {Platform.OS === 'web' ? (
-            <View style={s.playerWrap}>
-              <iframe
-                title={active.title}
-                src={`https://www.youtube.com/embed/${active.id}?rel=0`}
-                style={{ width: '100%', height: '100%', border: 0 }}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            </View>
-          ) : onSelect ? (
+          <YouTubePlayer id={active?.id} style={s.playerWrap} />
+
+          {onSelect ? (
             <TouchableOpacity
               style={[s.playCta, { backgroundColor: theme.primary }]}
               onPress={() => choose(active)}
@@ -71,12 +64,12 @@ export default function YouTubeWorkoutModal({
               <Ionicons name="checkmark-circle" size={22} color="#fff" />
               <Text style={s.playCtaText}>Usar este vídeo</Text>
             </TouchableOpacity>
-          ) : (
+          ) : Platform.OS !== 'web' ? (
             <TouchableOpacity style={s.playCta} onPress={() => openInApp(active)}>
               <Ionicons name="logo-youtube" size={22} color="#fff" />
-              <Text style={s.playCtaText}>Reproducir en YouTube</Text>
+              <Text style={s.playCtaText}>Abrir en YouTube</Text>
             </TouchableOpacity>
-          )}
+          ) : null}
 
           <View style={s.urlRow}>
             <Ionicons name="link-outline" size={16} color={theme.textMuted} />
