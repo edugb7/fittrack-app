@@ -90,6 +90,15 @@ export const getEvents = (region) =>
  */
 export const getRealRaces = () =>
   api.get('/discovery/races').then((r) => r.data);
+
+/**
+ * Real federations and club directories, each with its official join page.
+ *
+ * <p>Different from the in-app clubs: these are organisations outside FitTrack
+ * that issue a licence or a membership.</p>
+ */
+export const getRealClubs = (sport) =>
+  api.get('/clubs/real', { params: sport ? { sport } : {} }).then((r) => r.data);
 export const registerToEvent = (id) =>
   api.post(`/discovery/events/${id}/register`).then((r) => r.data);
 export const unregisterFromEvent = (id) =>

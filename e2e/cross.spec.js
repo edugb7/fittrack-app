@@ -403,11 +403,19 @@ test.describe('cross section', () => {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
     });
 
-    await page.getByText('Espalda + bíceps').click();
-    await page.getByText('Generar WOD').click();
+    // The generator form is long, so the chips have to be scrolled into view
+    // before they can be clicked.
+    const split = page.getByText('Espalda + bíceps').first();
+    await split.scrollIntoViewIfNeeded();
+    await split.click();
+    const generate = page.getByText('Generar WOD').first();
+    await generate.scrollIntoViewIfNeeded();
+    await generate.click();
     await expect(page.getByText('Espalda + bíceps').last()).toBeVisible({ timeout: 15_000 });
 
-    await page.getByText('Empezar', { exact: true }).click();
+    const start = page.getByText('Empezar', { exact: true }).first();
+    await start.scrollIntoViewIfNeeded();
+    await start.click();
 
     // The builder opens on the created WOD, not empty. The Cross screen stays
     // mounted underneath the stack, so only a visible instance proves it.

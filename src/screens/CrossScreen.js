@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,9 @@ import {
   generateWorkout, getCrossfitHeroes, getGeneratorEquipment, getGeneratorMuscles,
 } from '../services/extraService';
 import { getMyWorkouts } from '../services/dataService';
+import {
+  buildGeneratePayload, describeRequest, GENERATOR_FORMATS,
+} from '../components/workout/generatorConfig';
 import { Alert } from '../utils/alert';
 
 const ACCENT = '#EC4899';
@@ -158,6 +161,10 @@ export default function CrossScreen() {
 
   // ── Coach-generated WOD ────────────────────────────────────────────────
   const [format, setFormat] = useState('AMRAP');
+  // Free text is what makes the session match the athlete: the backend infers
+  // the focus from it, and the coach writes the briefing around it. Without
+  // this field the same request produced a generic bodyweight WOD.
+  const [goal, setGoal] = useState('');
   // null = CrossFit WOD; HYROX/DEKA switch the generator to the hybrid engine.
   const [hybrid, setHybrid] = useState(null);
   const [hybridShape, setHybridShape] = useState('STATIONS');
@@ -259,21 +266,20 @@ export default function CrossScreen() {
     setWod(null);
     try {
       const race = HYBRID_RACES.find((r) => r.key === hybrid);
-      const data = await generateWorkout({
+      // One payload builder for every screen: the same inputs mean the same
+      // session, whether the athlete is in Cross or in the builder's AI tab.
+      const payload = buildGeneratePayload({
         activityType: 'CROSSFIT',
         // For a hybrid race the shape travels as the format and the race as the
         // goal, which is how the backend routes to the HYROX/DEKA engine.
         format: race ? hybridShape : format,
-        goal: race ? race.goal : null,
+        goal: race ? race.goal : goal,
         durationMinutes: minutes,
         difficulty: level,
-        targetMuscles: focus.length ? focus : ['FULL_BODY'],
-        targetMuscle: focus.join(',') || 'FULL_BODY',
+        targetMuscles: focus,
         equipment,
-        // A fresh seed guarantees "Otra" builds a different session (structure,
-        // scheme and movements), not the same WOD with swapped names.
-        seed: Date.now(),
       });
+      const data = await generateWorkout(payload);
       setWod(data);
     } catch (e) {
       Alert.alert('No se pudo generar', e?.response?.data?.message || 'Inténtalo de nuevo.');
@@ -566,7 +572,7 @@ export default function CrossScreen() {
 
           <Text style={s.label}>Formato</Text>
           <View style={s.chips}>
-            {WOD_FORMATS.map((f) => {
+            {GENERATOR_FORMATS.map((f) => {
               const active = format === f.key;
               return (
                 <TouchableOpacity
@@ -737,6 +743,25 @@ export default function CrossScreen() {
               );
             })}
           </View>
+
+          {/* Free text: the same field the builder has, because without it the
+              request produced a generic bodyweight session. */}
+          {!hybrid ? (
+            <>
+              <Text style={s.label}>Objetivo (opcional)</Text>
+              <TextInput
+                style={[s.goalInput, {
+                  backgroundColor: theme.surfaceElevated,
+                  borderColor: theme.surfaceBorder,
+                  color: theme.textPrimary,
+                }]}
+                value={goal}
+                onChangeText={setGoal}
+                placeholder="Ej. espalda y hombros, sin saltos, perder grasa"
+                placeholderTextColor={theme.textMuted}
+              />
+            </>
+          ) : null}
 
           <TouchableOpacity
             style={[s.primaryBtn, generating && { opacity: 0.6 }]}
@@ -1056,6 +1081,10 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surfaceElevated,
   },
   chipText: { fontSize: 12, fontWeight: '700', color: theme.textSecondary },
+  goalInput: {
+    borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10,
+    fontSize: 13, marginBottom: 4,
+  },
   hint: { fontSize: 11, color: theme.textMuted, marginTop: 10, lineHeight: 15 },
   gearFooter: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

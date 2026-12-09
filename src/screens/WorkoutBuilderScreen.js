@@ -24,6 +24,9 @@ import { getCrossfitBenchmarks, getGeneratorEquipment, getGeneratorMuscles, gene
 import { ACTIVITIES_LIST }    from '../theme/colors';
 import { Alert } from '../utils/alert';
 import PhaseEditor, { phasesToExercises, exerciseToPhase } from '../components/workout/PhaseEditor';
+import {
+  buildGeneratePayload, GENERATOR_FORMATS, GENERATOR_DURATIONS,
+} from '../components/workout/generatorConfig';
 
 const WOD_TYPES = [
   { key: 'FOR_TIME',     label: 'For Time',   icon: 'stopwatch-outline' },
@@ -108,16 +111,8 @@ const TEMPLATE_FILTERS = [
 const MULTISPORT_TYPES = ['TRIATHLON', 'DUATHLON', 'AQUATHLON', 'MULTISPORT'];
 const SEGMENT_SPORTS = ['SWIMMING', 'CYCLING', 'RUNNING', 'WALKING', 'HIKING', 'MULTISPORT'];
 
-const GENERATOR_FORMATS = [
-  { key: 'AMRAP',       label: 'AMRAP',     icon: 'repeat-outline',   hint: 'Tantas rondas como puedas' },
-  { key: 'EMOM',        label: 'EMOM',      icon: 'timer-outline',    hint: 'Cada minuto en el minuto' },
-  { key: 'FOR_TIME',    label: 'For Time',  icon: 'stopwatch-outline', hint: 'Lo más rápido posible' },
-  { key: 'TABATA',      label: 'Tabata',    icon: 'flash-outline',    hint: '20 s / 10 s × 8' },
-  { key: 'STRENGTH',    label: 'Fuerza',    icon: 'barbell-outline',  hint: 'Series y repeticiones' },
-  { key: 'HYPERTROPHY', label: 'Gimnasio',  icon: 'fitness-outline',  hint: 'Hipertrofia con máquinas' },
-  { key: 'INTERVALS',   label: 'Intervalos', icon: 'pulse-outline',   hint: 'Bloques de cardio' },
-  { key: 'FLOW',        label: 'Flow',      icon: 'body-outline',     hint: 'Yoga / Pilates' },
-];
+// Formats, durations and levels come from the shared generator config: Cross
+// uses the same list, so the two screens cannot drift apart again.
 
 const MUSCLE_TARGETS = [
   { key: 'FULL_BODY', label: 'Todo el cuerpo', icon: 'body-outline' },
@@ -130,10 +125,7 @@ const MUSCLE_TARGETS = [
   { key: 'CORE',      label: 'Core',           icon: 'medal-outline' },
 ];
 
-const GENERATOR_DURATIONS = [10, 15, 20, 30, 45];
-
-const formatMinutes = (seconds) => {
-  if (!seconds) return '—';
+const formatMinutes = (seconds) => {  if (!seconds) return '—';
   const mins = Math.round(seconds / 60);
   return mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} min`;
 };
@@ -427,19 +419,17 @@ export default function WorkoutBuilderScreen() {
     setGenerating(true);
     setGenerated(null);
     try {
-      const data = await generateWorkout({
+      // One payload builder for every screen, so Cross and this tab cannot
+      // drift apart again.
+      const data = await generateWorkout(buildGeneratePayload({
         activityType: actType,
         equipment: genEquipment,
         format: genFormat,
         durationMinutes: genMinutes,
         difficulty,
         targetMuscles: resolvedTargetMuscles(),
-        // Kept for older backends that only understand a single value.
-        targetMuscle: resolvedTargetMuscles().join(','),
-        goal: genGoal.trim() || null,
-        // A fresh seed each time, so 'Otra' builds a different session.
-        seed: Date.now(),
-      });
+        goal: genGoal,
+      }));
       setGenerated(data);
     } catch (e) {
       Alert.alert('Error', e?.response?.data?.message || 'No se pudo generar el entrenamiento');

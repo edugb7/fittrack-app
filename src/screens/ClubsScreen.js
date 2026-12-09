@@ -7,12 +7,13 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
-import { getClubs, getMyClubs, createClub, joinClub, leaveClub } from '../services/extraService';
+import { getClubs, getMyClubs, createClub, joinClub, leaveClub, getRealClubs } from '../services/extraService';
 import { Alert } from '../utils/alert';
 
 export default function ClubsScreen() {
@@ -22,6 +23,8 @@ export default function ClubsScreen() {
   const [tab, setTab] = useState('discover');
   const [clubs, setClubs] = useState([]);
   const [myClubs, setMyClubs] = useState([]);
+  // Real federations and club finders, from the backend catalog.
+  const [realClubs, setRealClubs] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
@@ -33,11 +36,27 @@ export default function ClubsScreen() {
     Promise.all([
       getClubs().catch(() => []),
       getMyClubs().catch(() => []),
-    ]).then(([all, mine]) => {
+      getRealClubs().catch(() => []),
+    ]).then(([all, mine, real]) => {
       setClubs(all);
       setMyClubs(mine);
+      setRealClubs(Array.isArray(real) ? real : []);
     }).finally(() => setLoading(false));
   }, []);
+
+  /** Opens the official page: the only one that can actually enrol them. */
+  const openRealClub = async (club) => {
+    try {
+      const canOpen = await Linking.canOpenURL(club.url);
+      if (!canOpen) {
+        Alert.alert('No se pudo abrir', club.url);
+        return;
+      }
+      await Linking.openURL(club.url);
+    } catch {
+      Alert.alert('No se pudo abrir', 'Comprueba tu conexión e inténtalo de nuevo.');
+    }
+  };
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -80,6 +99,7 @@ export default function ClubsScreen() {
         {[
           { key: 'mine', label: 'Mis clubs' },
           { key: 'discover', label: 'Descubrir' },
+          { key: 'real', label: 'Clubes reales' },
         ].map((t) => (
           <TouchableOpacity
             key={t.key}
@@ -90,6 +110,51 @@ export default function ClubsScreen() {
           </TouchableOpacity>
         ))}
       </View>
+
+      {/* Real federations and club directories: the link opens the page that
+          actually enrols the athlete, which an in-app club cannot do. */}
+      {tab === 'real' && (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 40, paddingTop: 12 }}
+        >
+          <Text style={[s.hint, { color: theme.textMuted }]}>
+            Clubes y federaciones reales. Al tocar, se abre su página oficial para apuntarte.
+          </Text>
+          {realClubs.map((club) => (
+            <TouchableOpacity
+              key={club.key}
+              style={s.card}
+              activeOpacity={0.85}
+              onPress={() => openRealClub(club)}
+            >
+              <View style={[s.iconWrap, { backgroundColor: theme.primary + '20' }]}>
+                <Ionicons
+                  name={club.kind === 'FEDERATION' ? 'ribbon-outline' : 'location-outline'}
+                  size={22}
+                  color={theme.primary}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.cardTitle} numberOfLines={1}>{club.name}</Text>
+                <Text style={s.cardSub} numberOfLines={2}>{club.description}</Text>
+                <View style={s.realRow}>
+                  <View style={[s.realTag, { backgroundColor: theme.primary + '18' }]}>
+                    <Text style={[s.realTagText, { color: theme.primary }]}>
+                      {club.kind === 'FEDERATION' ? 'Federación' : 'Buscador de clubes'}
+                    </Text>
+                  </View>
+                  <Text style={[s.cardSub, { marginLeft: 6 }]}>{club.scope}</Text>
+                </View>
+              </View>
+              <Ionicons name="open-outline" size={16} color={theme.primary} />
+            </TouchableOpacity>
+          ))}
+          {realClubs.length === 0 ? (
+            <Text style={[s.hint, { color: theme.textMuted }]}>Cargando clubes…</Text>
+          ) : null}
+        </ScrollView>
+      )}
 
       {showForm && (
         <View style={s.form}>
@@ -182,4 +247,9 @@ const makeStyles = (theme) => StyleSheet.create({
   cardSub: { fontSize: 12.5, color: theme.textSecondary, marginTop: 2 },
   actionBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
   actionText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+
+  hint: { fontSize: 12, marginHorizontal: 16, marginBottom: 10, lineHeight: 17 },
+  realRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+  realTag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7 },
+  realTagText: { fontSize: 10, fontWeight: '800' },
 });
