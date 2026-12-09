@@ -82,7 +82,7 @@ export default function TrackingScreen({ route: navRoute }) {
   const [showSpotify, setShowSpotify] = useState(false);
   const [showSC,      setShowSC]      = useState(false);
   const [showVideo,   setShowVideo]   = useState(false);
-  const [selectedVideo, setSelectedVideo] = useState(null);
+  const [selectedVideo, setSelectedVideo] = useState(navRoute?.params?.video || null);
   const [showPlayer, setShowPlayer] = useState(false);
 
   // Arriving from Home (tab press or start button) while idle selects that sport.

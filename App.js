@@ -14,6 +14,7 @@ import { initApiToken, setApiToken, clearApiToken } from './src/services/api';
 import { readToken, clearSession } from './src/services/secureStorage';
 import { useHomeStore } from './src/store/useHomeStore';
 import { flushQueue } from './src/services/offlineQueue';
+import { initHealthAutoSync } from './src/services/health/sync';
 import { PlayerProvider }                 from './src/music/PlayerContext';
 import { AppDialogProvider }              from './src/components/AppDialog';
 
@@ -129,6 +130,11 @@ export default function App() {
   // Keep browser-native input chrome (autofill background, focus ring) in
   // sync with the active palette. No-op on native platforms.
   useEffect(() => { applyWebTheme(theme); }, [theme]);
+
+  // Import Apple Watch workouts in the background without user action.
+  useEffect(() => {
+    if (userToken) initHealthAutoSync();
+  }, [userToken]);
 
   // Touch-scroll hints for every ScrollView rendered by react-native-web.
   useEffect(() => { installScrollTagger(); }, []);

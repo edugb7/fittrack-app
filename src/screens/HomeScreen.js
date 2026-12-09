@@ -323,7 +323,7 @@ export default function HomeScreen() {
       )}
 
       {/* Descubrir: races, classes and news share one section instead of three */}
-      {(events.length > 0 || classes.length > 0 || news.length > 0) ? (
+      {true ? (
         <View style={s.sectionWrap}>
           <View style={s.recentHeader}>
             <Text style={s.sectionTitle}>Descubrir</Text>
@@ -410,6 +410,17 @@ export default function HomeScreen() {
         </View>
       )}
 
+      {discoverTab === 'races' && events.length === 0 && (
+        <View style={s.sectionWrap}>
+          <View style={s.recentHeader}>
+            <Text style={s.sectionTitle}>Carreras y eventos</Text>
+          </View>
+          <View style={s.emptyCard}>
+            <Text style={s.emptyText}>No hay carreras cerca de ti ahora mismo.</Text>
+          </View>
+        </View>
+      )}
+
       {/* Guided classes from the catalogue */}
       {discoverTab === 'classes' && classes.length > 0 && (
         <View style={s.sectionWrap}>
@@ -455,6 +466,17 @@ export default function HomeScreen() {
         </View>
       )}
 
+      {discoverTab === 'classes' && classes.length === 0 && (
+        <View style={s.sectionWrap}>
+          <View style={s.recentHeader}>
+            <Text style={s.sectionTitle}>Clases dirigidas</Text>
+          </View>
+          <View style={s.emptyCard}>
+            <Text style={s.emptyText}>No hay clases dirigidas disponibles.</Text>
+          </View>
+        </View>
+      )}
+
       {/* News */}
       {discoverTab === 'news' && news.length > 0 && (
         <View style={s.sectionWrap}>
@@ -484,6 +506,17 @@ export default function HomeScreen() {
               </TouchableOpacity>
             ))}
           </ScrollView>
+        </View>
+      )}
+
+      {discoverTab === 'news' && news.length === 0 && (
+        <View style={s.sectionWrap}>
+          <View style={s.recentHeader}>
+            <Text style={s.sectionTitle}>Noticias de deporte</Text>
+          </View>
+          <View style={s.emptyCard}>
+            <Text style={s.emptyText}>No hay noticias disponibles ahora mismo.</Text>
+          </View>
         </View>
       )}
 
@@ -605,6 +638,15 @@ export default function HomeScreen() {
 }
 
 const makeStyles = (theme) => StyleSheet.create({
+  emptyCard: {
+    marginHorizontal: 20,
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.surfaceBorder,
+    backgroundColor: theme.surface,
+  },
+  emptyText: { fontSize: 13, color: theme.textSecondary },
   container: { flex: 1, backgroundColor: theme.background },
   header: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',

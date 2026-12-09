@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -8,15 +8,22 @@ import {
   Linking,
   Share,
   Image,
+  Modal,
+  TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons }          from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useThemeStore }     from '../store/useThemeStore';
 import { useActivityStore }  from '../store/useActivityStore';
-import { getMyProfile }      from '../services/dataService';
+import { getMyProfile, searchUsers, toggleFollow } from '../services/dataService';
 import { formatDistance, formatDuration } from '../utils/format';
 import { Alert } from '../utils/alert';
+import { WORKOUT_VIDEOS, youtubeThumb } from '../music/videoCatalog';
+import YouTubePlayer from '../music/YouTubePlayer';
+import YouTubeWorkoutModal from '../music/YouTubeWorkoutModal';
+import { ACTIVITIES_LIST } from '../theme/colors';
 
 // ── Configuración ────────────────────────────────────────────────────────────
 
@@ -77,30 +84,6 @@ const SOCIAL_LINKS = [
   },
 ];
 
-const FEATURED_VIDEOS = [
-  {
-    id:        'dQw4w9WgXcQ',
-    title:     'HIIT 20 minutos sin equipamiento',
-    channel:   'FitnessBlender',
-    thumbnail: `https://img.youtube.com/vi/ml6cT4AZdqI/hqdefault.jpg`,
-    duration:  '20:15',
-  },
-  {
-    id:        'Vqh7nnXmxBI',
-    title:     'Cómo mejorar tu ritmo de carrera',
-    channel:   'Global Triathlon',
-    thumbnail: `https://img.youtube.com/vi/_kGESn8ArrU/hqdefault.jpg`,
-    duration:  '12:40',
-  },
-  {
-    id:        'fW5V8yMiWCk',
-    title:     'Yoga para runners — 15 min',
-    channel:   'Yoga with Adriene',
-    thumbnail: `https://img.youtube.com/vi/M-8FvC3GD8c/hqdefault.jpg`,
-    duration:  '15:30',
-  },
-];
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const openApp = async (appUrl, webUrl) => {
@@ -121,6 +104,12 @@ export default function SocialHubScreen() {
   const { activities } = useActivityStore();
   const lastActivity   = activities[0];
   const [profile, setProfile] = useState(null);
+  const [activeVideo, setActiveVideo] = useState(null);
+  const [videoOpen, setVideoOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+  const [searching, setSearching] = useState(false);
   const s = makeStyles(theme);
 
   useFocusEffect(useCallback(() => {
@@ -152,13 +141,53 @@ export default function SocialHubScreen() {
     } catch {}
   };
 
-  const openYouTubeVideo = (videoId) =>
-    openApp(
-      `youtube://www.youtube.com/watch?v=${videoId}`,
-      `https://www.youtube.com/watch?v=${videoId}`
-    );
+  const openVideo = (video) => {
+    setActiveVideo(video);
+    setVideoOpen(true);
+  };
+
+  const trainWithVideo = (video) => {
+    const sport = (video?.sports || [])[0] || 'CROSSFIT';
+    const activity = ACTIVITIES_LIST.find((a) => a.backendType === sport) || ACTIVITIES_LIST[0];
+    setVideoOpen(false);
+    setCatalogOpen(false);
+    navigation.navigate('Track', {
+      activityType: activity.name,
+      backendType: activity.backendType,
+      video,
+    });
+  };
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    const timer = setTimeout(() => {
+      searchUsers(q)
+        .then((list) => { if (!cancelled) setResults(Array.isArray(list) ? list : []); })
+        .catch(() => { if (!cancelled) setResults([]); })
+        .finally(() => { if (!cancelled) setSearching(false); });
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [query]);
+
+  const followUser = async (user) => {
+    try {
+      const res = await toggleFollow(user.id);
+      const following = res?.following ?? !user.isFollowing;
+      setResults((prev) => prev.map((u) => (u.id === user.id ? { ...u, isFollowing: following } : u)));
+    } catch {
+      Alert.alert('Error', 'No se pudo seguir al atleta');
+    }
+  };
 
   return (
+    <>
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.background, paddingTop: insets.top }}
       showsVerticalScrollIndicator={false}
@@ -186,6 +215,56 @@ export default function SocialHubScreen() {
           </TouchableOpacity>
         </View>
       )}
+
+      {/* ── Buscar atletas ───────────────────────────────────────────── */}
+      <View style={s.sectionRow}>
+        <Text style={s.sectionTitle}>Buscar atletas</Text>
+      </View>
+      <View style={s.searchBox}>
+        <Ionicons name="search-outline" size={18} color={theme.textMuted} />
+        <TextInput
+          style={s.searchInput}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Nombre o @usuario"
+          placeholderTextColor={theme.textMuted}
+          autoCapitalize="none"
+        />
+        {searching ? <ActivityIndicator size="small" color={theme.primary} /> : null}
+      </View>
+      {query.trim().length >= 2 && !searching && results.length === 0 ? (
+        <Text style={s.searchEmpty}>No se encontraron atletas</Text>
+      ) : null}
+      {results.map((user) => (
+        <View key={user.id} style={s.athleteRow}>
+          <View style={[s.athleteAvatar, { backgroundColor: theme.primary + '22' }]}>
+            <Text style={[s.athleteInitial, { color: theme.primary }]}>
+              {(user.name || user.username || '?').slice(0, 1).toUpperCase()}
+            </Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.athleteName} numberOfLines={1}>{user.name || user.username}</Text>
+            <Text style={s.athleteMeta} numberOfLines={1}>
+              @{user.username}{user.city ? ` · ${user.city}` : ''}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={[
+              s.followBtn,
+              user.isFollowing && {
+                backgroundColor: theme.surfaceElevated,
+                borderWidth: 1,
+                borderColor: theme.surfaceBorder,
+              },
+            ]}
+            onPress={() => followUser(user)}
+          >
+            <Text style={[s.followText, user.isFollowing && { color: theme.textSecondary }]}>
+              {user.isFollowing ? 'Siguiendo' : 'Seguir'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ))}
 
       {/* ── Social networks grid ─────────────────────────────────────── */}
       <View style={s.sectionRow}>
@@ -228,21 +307,21 @@ export default function SocialHubScreen() {
       {/* ── Videos recomendados ──────────────────────────────────────── */}
       <View style={s.videoHeader}>
         <Text style={s.sectionTitle}>Entrenamientos YouTube</Text>
-        <TouchableOpacity onPress={() => openApp('youtube://', 'https://www.youtube.com/')}>
+        <TouchableOpacity onPress={() => setCatalogOpen(true)}>
           <Text style={[s.linkText, { color: theme.primary }]}>Ver más</Text>
         </TouchableOpacity>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
-        {FEATURED_VIDEOS.map((v) => (
+        {WORKOUT_VIDEOS.map((v) => (
           <TouchableOpacity
             key={v.id} style={s.videoCard}
-            onPress={() => openYouTubeVideo(v.id)}
+            onPress={() => openVideo(v)}
             activeOpacity={0.85}
           >
             <View style={s.videoThumbWrap}>
-              <Image source={{ uri: v.thumbnail }} style={s.videoThumb} />
+              <Image source={{ uri: youtubeThumb(v.id) }} style={s.videoThumb} />
               <View style={s.videoDuration}>
                 <Text style={s.videoDurationText}>{v.duration}</Text>
               </View>
@@ -273,6 +352,40 @@ export default function SocialHubScreen() {
 
       <View style={{ height: insets.bottom + 80 }} />
     </ScrollView>
+
+    <Modal
+      visible={videoOpen}
+      animationType="slide"
+      transparent
+      onRequestClose={() => setVideoOpen(false)}
+    >
+      <View style={s.playerBackdrop}>
+        <View style={s.playerSheet}>
+          <View style={s.playerHeader}>
+            <Text style={s.playerTitle} numberOfLines={1}>{activeVideo?.title}</Text>
+            <TouchableOpacity onPress={() => setVideoOpen(false)} hitSlop={8}>
+              <Ionicons name="close" size={22} color={theme.textPrimary} />
+            </TouchableOpacity>
+          </View>
+          <YouTubePlayer id={activeVideo?.id} style={s.playerBox} />
+          <TouchableOpacity
+            style={[s.trainBtn, { backgroundColor: theme.primary }]}
+            onPress={() => trainWithVideo(activeVideo)}
+          >
+            <Ionicons name="play-circle" size={20} color="#fff" />
+            <Text style={s.trainBtnText}>Entrenar con este vídeo</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+
+    <YouTubeWorkoutModal
+      visible={catalogOpen}
+      onClose={() => setCatalogOpen(false)}
+      videos={WORKOUT_VIDEOS}
+      onSelect={(v) => { setCatalogOpen(false); openVideo(v); }}
+    />
+    </>
   );
 }
 
@@ -326,6 +439,44 @@ const makeStyles = (theme) => StyleSheet.create({
   },
   videoTitle:   { fontSize: 13, fontWeight: '700', color: theme.textPrimary, lineHeight: 17 },
   videoChannel: { fontSize: 11, color: theme.textSecondary },
+
+  searchBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    marginHorizontal: 16, paddingHorizontal: 12, paddingVertical: 10,
+    borderRadius: 14, borderWidth: 1, borderColor: theme.surfaceBorder,
+    backgroundColor: theme.surface,
+  },
+  searchInput: { flex: 1, fontSize: 14, color: theme.textPrimary, paddingVertical: 2 },
+  searchEmpty: { marginHorizontal: 20, marginTop: 8, fontSize: 12, color: theme.textMuted },
+  athleteRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    marginHorizontal: 16, marginTop: 8, padding: 10,
+    borderRadius: 14, backgroundColor: theme.surface,
+    borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  athleteAvatar: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  athleteInitial: { fontSize: 17, fontWeight: '900' },
+  athleteName: { fontSize: 14, fontWeight: '700', color: theme.textPrimary },
+  athleteMeta: { fontSize: 11, color: theme.textSecondary, marginTop: 2 },
+  followBtn: {
+    borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7,
+    backgroundColor: theme.primary,
+  },
+  followText: { fontSize: 12, fontWeight: '800', color: '#fff' },
+
+  playerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,.75)', justifyContent: 'center', padding: 16 },
+  playerSheet: {
+    backgroundColor: theme.surface, borderRadius: 20, padding: 14,
+    borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  playerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 10 },
+  playerTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: theme.textPrimary },
+  playerBox: { height: 210, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' },
+  trainBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginTop: 12, paddingVertical: 13, borderRadius: 14,
+  },
+  trainBtnText: { color: '#fff', fontSize: 15, fontWeight: '800' },
 
   challengesCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,

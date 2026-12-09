@@ -52,6 +52,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "./plugins/withHealthBackgroundObserver",
       "expo-audio",
       [
         "expo-location",
