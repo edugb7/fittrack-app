@@ -41,6 +41,8 @@ export function useTrackingController(selected) {
   const [status, setStatus] = useState('idle');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  // GPS problems are separate from save errors: they happen before recording.
+  const [gpsError, setGpsError] = useState(null);
   const [savedActivity, setSavedActivity] = useState(null);
   // Frozen metrics of the last finished session: reset() clears the live ones.
   const [summary, setSummary] = useState(null);
@@ -82,14 +84,24 @@ export function useTrackingController(selected) {
     let active = true;
     getCurrentLocation()
       .then((loc) => { if (active && loc) setLocation(loc); })
-      .catch(() => {});
+      // A denied permission or a missing GPS is shown, not swallowed: the map
+      // staying on the default region with no message looked like a broken map.
+      .catch((e) => { if (active) setGpsError(e?.message || null); });
     return () => { active = false; };
   }, []);
 
   const recenter = useCallback(async () => {
-    const loc = await getCurrentLocation();
-    if (loc) setLocation(loc);
-    return loc;
+    try {
+      const loc = await getCurrentLocation();
+      if (loc) {
+        setLocation(loc);
+        setGpsError(null);
+      }
+      return loc;
+    } catch (e) {
+      setGpsError(e?.message || 'No se pudo obtener tu ubicación.');
+      return null;
+    }
   }, []);
 
   const beginSensors = useCallback(async () => {
@@ -131,6 +143,7 @@ export function useTrackingController(selected) {
     if (NON_GPS_TYPES.includes(activeSportRef.current)) return;
 
     watchRef.current = await watchPosition((coords) => {
+      setGpsError(null);
       setLocation(coords);
       const point = { latitude: coords.latitude, longitude: coords.longitude };
       gpsPointsRef.current = [...gpsPointsRef.current, coords];
@@ -146,7 +159,7 @@ export function useTrackingController(selected) {
       }
       routeCoordsRef.current = [...prev, point];
       setRouteCoords(routeCoordsRef.current);
-    });
+    }, (message) => setGpsError(message));
   }, [selected]);
 
   const start = useCallback(async () => {
@@ -412,6 +425,7 @@ export function useTrackingController(selected) {
   return {
     location,
     recenter,
+    gpsError,
     detectedType,
     activeSport,
     segments,

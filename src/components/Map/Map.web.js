@@ -13,10 +13,62 @@ const pinIcon = L.divIcon({
   iconAnchor: [8, 8],
 });
 
+/**
+ * The "you are here" dot.
+ *
+ * <p>Without it the map showed the area but nothing marked the exact position,
+ * so the athlete could not tell whether the GPS had actually found them.</p>
+ */
+const hereIcon = L.divIcon({
+  className: 'fittrack-here',
+  html: '<span class="fittrack-here__pulse"></span><span class="fittrack-here__dot"></span>',
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+});
+
+const HERE_STYLE_ID = 'fittrack-here-style';
+const HERE_CSS = `
+.fittrack-here { position: relative; }
+.fittrack-here__dot {
+  position: absolute; inset: 4px; border-radius: 50%;
+  background: #2563EB; border: 3px solid #fff;
+  box-shadow: 0 1px 6px rgba(0,0,0,.45);
+}
+.fittrack-here__pulse {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: rgba(37,99,235,.35);
+  animation: fittrack-pulse 2s ease-out infinite;
+}
+@keyframes fittrack-pulse {
+  0% { transform: scale(.6); opacity: .9; }
+  70% { transform: scale(1.6); opacity: 0; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+`;
+
+const injectHereStyle = () => {
+  if (typeof document === 'undefined' || document.getElementById(HERE_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = HERE_STYLE_ID;
+  style.textContent = HERE_CSS;
+  document.head.appendChild(style);
+};
+
 function centerOf(region) {
   const r = region || {};
   return [r.latitude ?? 40.4168, r.longitude ?? -3.7038];
 }
+
+const metresBetween = (a, b) => {
+  if (!a || !b) return Infinity;
+  const R = 6371e3;
+  const toRad = (x) => (x * Math.PI) / 180;
+  const dLat = toRad(b[0] - a[0]);
+  const dLon = toRad(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+};
 
 export default function Map({
   style,
@@ -27,16 +79,22 @@ export default function Map({
   markers = [],
   onPress,
   interactive = true,
+  showCurrentLocation = true,
+  follow = true,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const layerRef = useRef(null);
+  const hereRef = useRef(null);
+  const centeredOn = useRef(null);
   const pressRef = useRef(onPress);
 
   pressRef.current = onPress;
 
   useEffect(() => {
     if (mapRef.current || !containerRef.current) return;
+
+    injectHereStyle();
 
     const [lat, lng] = centerOf(initialRegion || region);
     const map = L.map(containerRef.current, {
@@ -52,7 +110,6 @@ export default function Map({
     L.tileLayer(TILE_URL, {
       attribution: ATTRIBUTION,
       maxZoom: 19,
-      
     }).addTo(map);
 
     if (interactive) {
@@ -70,17 +127,45 @@ export default function Map({
     return () => {
       map.remove();
       mapRef.current = null;
+      hereRef.current = null;
+      centeredOn.current = null;
     };
   }, []);
 
+  /**
+   * Follows the athlete.
+   *
+   * <p>The old code recentred on every region change, which is fine for the
+   * first fix but fights the athlete when they pan the map, and it never
+   * showed a marker. The first fix always centres; later ones only when the
+   * athlete has genuinely moved.</p>
+   */
   useEffect(() => {
     const map = mapRef.current;
-    const target = region || initialRegion;
-    if (!map || !target) return;
-    const [lat, lng] = centerOf(target);
-    if (map.getZoom() < 3) map.setZoom(15);
-    map.setView([lat, lng]);
-  }, [region?.latitude, region?.longitude]);
+    const layer = layerRef.current;
+    if (!map || !layer || !region || region.latitude == null) return;
+
+    const point = [region.latitude, region.longitude];
+
+    if (showCurrentLocation) {
+      if (hereRef.current) {
+        hereRef.current.setLatLng(point);
+      } else {
+        hereRef.current = L.marker(point, {
+          icon: hereIcon,
+          interactive: false,
+          zIndexOffset: 1000,
+        }).addTo(layer);
+      }
+    }
+
+    if (!follow) return;
+    const first = centeredOn.current == null;
+    if (!first && metresBetween(centeredOn.current, point) < 60) return;
+    centeredOn.current = point;
+    if (map.getZoom() < 3) map.setZoom(16);
+    map.setView(point, Math.max(map.getZoom(), 15));
+  }, [region?.latitude, region?.longitude, showCurrentLocation, follow]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -88,6 +173,9 @@ export default function Map({
     if (!map || !layer) return;
 
     layer.clearLayers();
+    // clearLayers drops the "you are here" marker too, so it is recreated on
+    // the next region change; reset the ref so it is not treated as alive.
+    hereRef.current = null;
 
     const line = routeCoords.filter((p) => p && p.latitude != null && p.longitude != null);
     if (line.length > 1) {
@@ -111,8 +199,8 @@ export default function Map({
       L.marker([m.latitude, m.longitude], { icon: pinIcon }).addTo(layer);
     });
 
-    routes.forEach((line) => {
-      const valid = (line || []).filter((p) => p && p.latitude != null && p.longitude != null);
+    routes.forEach((line2) => {
+      const valid = (line2 || []).filter((p) => p && p.latitude != null && p.longitude != null);
       if (valid.length > 1) {
         L.polyline(valid.map((p) => [p.latitude, p.longitude]), {
           color: '#A855F7',
@@ -121,6 +209,15 @@ export default function Map({
         }).addTo(layer);
       }
     });
+
+    // Restore the current-position dot after the layer was cleared.
+    if (showCurrentLocation && region?.latitude != null) {
+      hereRef.current = L.marker([region.latitude, region.longitude], {
+        icon: hereIcon,
+        interactive: false,
+        zIndexOffset: 1000,
+      }).addTo(layer);
+    }
   }, [routeCoords, markers, routes]);
 
   return (

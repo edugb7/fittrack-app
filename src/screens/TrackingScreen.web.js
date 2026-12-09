@@ -51,7 +51,7 @@ export default function TrackingScreen() {
   const [disciplineDraft, setDisciplineDraft] = useState([]);
 
   const {
-    location, recenter, routeCoords, distance, duration, heartRate,
+    location, recenter, gpsError, routeCoords, distance, duration, heartRate,
     speedKmh, paceSecPerKm, elevationGain, maxHeartRate, hrZone, calories, cadence, steps,
     status, saving, error, savedActivity, start, pause, resume, stop,
     activeSport, switchSport, selectSport,
@@ -124,6 +124,14 @@ export default function TrackingScreen() {
           <Ionicons name="locate" size={20} color={theme.primary} />
         </TouchableOpacity>
       </View>
+
+      {gpsError ? (
+        <TouchableOpacity style={s.gpsBanner} onPress={recenter} activeOpacity={0.85}>
+          <Ionicons name="location-outline" size={15} color="#F59E0B" />
+          <Text style={s.gpsBannerText}>{gpsError}</Text>
+          <Ionicons name="refresh" size={15} color="#F59E0B" />
+        </TouchableOpacity>
+      ) : null}
 
       <View style={s.mediaRow}>
         <TouchableOpacity style={[s.mediaBtn, { borderColor: '#FF000040' }]} onPress={() => setShowVideo(true)}>
@@ -410,6 +418,13 @@ const makeStyles = (theme) => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface,
     borderWidth: 1, borderColor: theme.surfaceBorder,
   },
+  gpsBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8,
+    paddingHorizontal: 12, paddingVertical: 9, borderRadius: 11,
+    backgroundColor: 'rgba(245,158,11,0.14)',
+    borderWidth: 1, borderColor: 'rgba(245,158,11,0.35)',
+  },
+  gpsBannerText: { flex: 1, fontSize: 11.5, lineHeight: 15, color: theme.textSecondary },
   mediaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12, marginBottom: 4, zIndex: 2 },
   mediaBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,

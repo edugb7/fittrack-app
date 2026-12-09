@@ -29,6 +29,41 @@ const WOD_FORMATS = [
 ];
 
 /**
+ * Hybrid races: fixed circuits that need the gym, not a generic metcon.
+ *
+ * <p>They live in their own selector because the session shape is completely
+ * different: HYROX is 8 × 1 km plus 8 stations and DEKA is 10 zones, so the
+ * training rehearses those exact stations under fatigue.</p>
+ */
+const HYBRID_RACES = [
+  {
+    key: 'HYROX',
+    label: 'HYROX',
+    hint: '8 × 1 km + 8 estaciones',
+    goal: 'preparar hyrox',
+    color: '#F59E0B',
+    stations: 'Ski erg · Trineo · Burpee broad jump · Remo · Farmer carry · Sandbag lunges · Wall balls',
+  },
+  {
+    key: 'DEKA',
+    label: 'DEKA',
+    hint: '10 zonas funcionales',
+    goal: 'preparar deka',
+    color: '#8B5CF6',
+    stations: 'Zancadas · Remo · Box jump · Balón · Ski erg · Farmer · Air bike · Sled · Burpees',
+  },
+];
+
+/** Session shapes the hybrid engine understands. */
+const HYBRID_SHAPES = [
+  { key: 'STATIONS', label: 'Estaciones' },
+  { key: 'COMPROMISE', label: 'Carrera + estación' },
+  { key: 'SIMULATION', label: 'Simulación' },
+  { key: 'STRENGTH', label: 'Fuerza específica' },
+  { key: 'ENGINE', label: 'Motor' },
+];
+
+/**
  * Quick splits a lifter actually programmes.
  *
  * Each entry pre-selects the muscle keys the backend understands, so "Espalda
@@ -68,6 +103,11 @@ const GEAR_GROUPS = [
       'JUMP_ROPE', 'ROWER', 'BIKE_ERG', 'SKI_ERG',
       'BANDS',
     ],
+  },
+  {
+    key: 'hyrox',
+    label: 'HYROX / DEKA',
+    keys: ['SKI_ERG', 'ROWER', 'BIKE_ERG', 'SANDBAG', 'KETTLEBELL', 'MED_BALL', 'BOX'],
   },
   {
     key: 'free',
@@ -118,6 +158,9 @@ export default function CrossScreen() {
 
   // ── Coach-generated WOD ────────────────────────────────────────────────
   const [format, setFormat] = useState('AMRAP');
+  // null = CrossFit WOD; HYROX/DEKA switch the generator to the hybrid engine.
+  const [hybrid, setHybrid] = useState(null);
+  const [hybridShape, setHybridShape] = useState('STATIONS');
   const [focus, setFocus] = useState(['FULL_BODY']);
   const [equipment, setEquipment] = useState([]);
   const [equipmentOptions, setEquipmentOptions] = useState([]);
@@ -215,9 +258,13 @@ export default function CrossScreen() {
     setGenerating(true);
     setWod(null);
     try {
+      const race = HYBRID_RACES.find((r) => r.key === hybrid);
       const data = await generateWorkout({
         activityType: 'CROSSFIT',
-        format,
+        // For a hybrid race the shape travels as the format and the race as the
+        // goal, which is how the backend routes to the HYROX/DEKA engine.
+        format: race ? hybridShape : format,
+        goal: race ? race.goal : null,
         durationMinutes: minutes,
         difficulty: level,
         targetMuscles: focus.length ? focus : ['FULL_BODY'],
@@ -468,6 +515,55 @@ export default function CrossScreen() {
           <Text style={s.sectionTitle}>WOD del coach</Text>
         </View>
         <View style={s.card}>
+          <Text style={s.label}>Tipo de sesión</Text>
+          <View style={s.chips}>
+            <TouchableOpacity
+              style={[s.chip, !hybrid && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
+              onPress={() => setHybrid(null)}
+            >
+              <Text style={[s.chipText, !hybrid && { color: ACCENT }]}>Cross</Text>
+            </TouchableOpacity>
+            {HYBRID_RACES.map((race) => {
+              const active = hybrid === race.key;
+              return (
+                <TouchableOpacity
+                  key={race.key}
+                  style={[s.chip, active && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
+                  onPress={() => setHybrid(race.key)}
+                >
+                  <Text style={[s.chipText, active && { color: ACCENT }]}>{race.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {hybrid ? (
+            <>
+              <Text style={s.hint}>
+                {HYBRID_RACES.find((r) => r.key === hybrid)?.stations}
+              </Text>
+              <Text style={s.label}>Cómo entrenarlo</Text>
+              <View style={s.chips}>
+                {HYBRID_SHAPES.map((shape) => {
+                  const active = hybridShape === shape.key;
+                  return (
+                    <TouchableOpacity
+                      key={shape.key}
+                      style={[s.chipSmall, active && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
+                      onPress={() => setHybridShape(shape.key)}
+                    >
+                      <Text style={[s.chipText, active && { color: ACCENT }]}>{shape.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={s.hint}>
+                HYROX y DEKA necesitan material de gimnasio: ski erg, trineo, remo, balón y
+                saco. Marca el material que tienes abajo y el coach sustituye lo que falte.
+              </Text>
+            </>
+          ) : null}
+
           <Text style={s.label}>Formato</Text>
           <View style={s.chips}>
             {WOD_FORMATS.map((f) => {

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView,
   RefreshControl, TextInput, Modal, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,10 @@ import { useThemeStore } from '../store/useThemeStore';
 import { getFeed, getPublicFeed, toggleLike, addComment } from '../services/activityService';
 import { ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
 import { formatDistance, formatDuration, formatPace, timeAgo } from '../utils/format';
+import ActivityMediaPreview from '../components/feed/ActivityMediaPreview';
+import MentionText from '../components/feed/MentionText';
+import MentionPicker, { applyMention } from '../components/feed/MentionPicker';
+import SearchSheet from '../components/feed/SearchSheet';
 
 export default function FeedScreen() {
   const theme    = useThemeStore((s) => s.theme);
@@ -22,7 +26,10 @@ export default function FeedScreen() {
   const [likedIds, setLikedIds]   = useState({});
   const [commentModal, setCommentModal] = useState(null); // activity object
   const [commentText, setCommentText]   = useState('');
+  const [cursor, setCursor]             = useState(0);
   const [sendingComment, setSendingComment] = useState(false);
+  const [searchOpen, setSearchOpen]     = useState(false);
+  const commentInputRef = useRef(null);
 
   const s = makeStyles(theme);
 
@@ -67,16 +74,39 @@ export default function FeedScreen() {
     setSendingComment(true);
     try {
       const newComment = await addComment(commentModal.id, commentText.trim());
+      const withComment = { ...newComment };
       setFeed((f) =>
         f.map((a) =>
           a.id === commentModal.id
-            ? { ...a, comments: [...(a.comments || []), newComment] }
+            ? { ...a, comments: [...(a.comments || []), withComment] }
             : a
         )
       );
+      // Keep the open sheet in sync, otherwise the new comment only appears
+      // after closing and reopening it.
+      setCommentModal((current) => current && current.id === commentModal.id
+        ? { ...current, comments: [...(current.comments || []), withComment] }
+        : current);
       setCommentText('');
+      setCursor(0);
     } catch {}
     finally { setSendingComment(false); }
+  };
+
+  /** Inserts the chosen athlete into the comment being written. */
+  const handlePickMention = (user, token) => {
+    const username = user.username || user.name;
+    if (!username) return;
+    const next = applyMention(commentText, token, username);
+    setCommentText(next.text);
+    setCursor(next.cursor);
+    commentInputRef.current?.focus?.();
+  };
+
+  /** Opens the athlete search with the mentioned name already filled in. */
+  const handlePressMention = (username) => {
+    setCommentModal(null);
+    navigation.navigate('Social', { search: username });
   };
 
   const Avatar = ({ name, size = 42, color }) => {
@@ -141,6 +171,14 @@ export default function FeedScreen() {
             ))}
         </View>
 
+        {/* Route and photos, straight from the activity */}
+        <ActivityMediaPreview
+          activity={item}
+          theme={theme}
+          onPressMap={() => navigation.navigate('RouteMap', { activity: item })}
+          onPressPhoto={() => navigation.navigate('ActivityDetail', { activity: item })}
+        />
+
         {/* Actions */}
         <View style={s.actions}>
           <TouchableOpacity style={s.actionBtn} onPress={() => handleLike(item)}>
@@ -170,7 +208,7 @@ export default function FeedScreen() {
       {/* Header */}
       <View style={s.header}>
         <Text style={s.title}>Feed</Text>
-        <TouchableOpacity style={s.iconBtn}>
+        <TouchableOpacity style={s.iconBtn} onPress={() => setSearchOpen(true)}>
           <Ionicons name="search-outline" size={22} color={theme.textPrimary} />
         </TouchableOpacity>
       </View>
@@ -224,22 +262,36 @@ export default function FeedScreen() {
             <Text style={s.sheetTitle}>Comentarios</Text>
 
             {(commentModal?.comments || []).map((c, i) => (
-              <View key={i} style={s.commentRow}>
+              <View key={c.id || i} style={s.commentRow}>
                 <Avatar name={c.user?.name} size={32} />
                 <View style={s.commentBubble}>
                   <Text style={s.commentUser}>{c.user?.name}</Text>
-                  <Text style={s.commentText}>{c.text}</Text>
+                  <MentionText
+                    text={c.text}
+                    style={s.commentText}
+                    mentionStyle={[s.commentMention, { color: theme.primary }]}
+                    onPressMention={handlePressMention}
+                  />
                 </View>
               </View>
             ))}
 
+            <MentionPicker
+              text={commentText}
+              cursor={cursor}
+              theme={theme}
+              onPick={handlePickMention}
+            />
+
             <View style={s.commentInput}>
               <TextInput
+                ref={commentInputRef}
                 style={s.commentField}
-                placeholder="Escribe un comentario..."
+                placeholder="Escribe un comentario… usa @ para mencionar"
                 placeholderTextColor={theme.textMuted}
                 value={commentText}
                 onChangeText={setCommentText}
+                onSelectionChange={(e) => setCursor(e.nativeEvent.selection.end)}
                 multiline
               />
               <TouchableOpacity
@@ -253,6 +305,13 @@ export default function FeedScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <SearchSheet
+        visible={searchOpen}
+        theme={theme}
+        onClose={() => setSearchOpen(false)}
+        onOpenAthlete={(user) => navigation.navigate('Social', { search: user.username || user.name })}
+      />
     </View>
   );
 }
@@ -319,7 +378,8 @@ const makeStyles = (theme) => StyleSheet.create({
   commentRow:  { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   commentBubble: { flex: 1, backgroundColor: theme.surfaceElevated, borderRadius: 12, padding: 10 },
   commentUser: { fontSize: 12, fontWeight: '700', color: theme.primary, marginBottom: 2 },
-  commentText: { fontSize: 14, color: theme.textPrimary },
+  commentText: { fontSize: 14, color: theme.textPrimary, lineHeight: 19 },
+  commentMention: { fontWeight: '800' },
   commentInput: { flexDirection: 'row', gap: 10, alignItems: 'flex-end', marginTop: 4 },
   commentField: {
     flex: 1, backgroundColor: theme.surfaceElevated, borderRadius: 12,

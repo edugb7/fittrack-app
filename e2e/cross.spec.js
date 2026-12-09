@@ -418,4 +418,44 @@ test.describe('cross section', () => {
     const boots = await page.evaluate(() => window.__e2eBoots);
     expect(boots).toBe(1);
   });
+
+  test('HYROX and DEKA are selectable and reach the coach as a goal', async ({ page }) => {
+    await openCross(page);
+
+    let payload = null;
+    await page.route(`${API}/**`, async (route) => {
+      if (route.request().url().includes('/ai/generate-workout')) {
+        payload = route.request().postDataJSON();
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            name: 'HYROX · Estaciones',
+            description: 'Sesión HYROX',
+            activityType: 'CROSSFIT',
+            wodType: 'HYROX',
+            exercises: [{ name: 'Ski Erg 1000 m', description: 'Ritmo constante' }],
+            warnings: [],
+          }),
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+
+    // Both races are offered next to the plain Cross option.
+    await expect(page.getByText('HYROX', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('DEKA', { exact: true }).first()).toBeVisible();
+
+    await page.getByText('HYROX', { exact: true }).first().click();
+    await expect(page.getByText('Cómo entrenarlo')).toBeVisible();
+
+    await page.getByText('Simulación', { exact: true }).click();
+    await page.getByText('Generar WOD').click();
+
+    await expect(page.getByText('HYROX · Estaciones')).toBeVisible({ timeout: 15_000 });
+    // The race travels as the goal so the backend routes to the hybrid engine,
+    // and the shape travels as the format.
+    expect(payload?.goal).toContain('hyrox');
+    expect(payload?.format).toBe('SIMULATION');
+  });
 });

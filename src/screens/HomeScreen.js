@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  RefreshControl, Dimensions, Image,
+  RefreshControl, Dimensions, Image, Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -15,8 +15,29 @@ import { useSportStore } from '../store/useSportStore';
 import { ACTIVITIES_LIST, ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
 import { webScrollProps } from '../theme/webTheme';
 import { formatDistance, formatDuration, formatDateTime } from '../utils/format';
+import { getRealRaces } from '../services/extraService';
+import { Linking } from 'react-native';
 
 const { width } = Dimensions.get('window');
+
+/** How a race sport is shown on the card. */
+const SPORT_LABEL = {
+  RUNNING: 'Carrera',
+  TRAIL: 'Trail',
+  CYCLING: 'Ciclismo',
+  HYROX: 'HYROX',
+  DEKA: 'DEKA',
+  TRIATHLON: 'Triatlón',
+};
+
+const SPORT_ICON = {
+  RUNNING: 'walk-outline',
+  TRAIL: 'trail-sign-outline',
+  CYCLING: 'bicycle-outline',
+  HYROX: 'barbell-outline',
+  DEKA: 'fitness-outline',
+  TRIATHLON: 'water-outline',
+};
 
 /** Difficulty labels shown on the guided-class cards. */
 const DIFFICULTY_LABELS = {
@@ -98,6 +119,8 @@ export default function HomeScreen() {
   const setSelected      = useSportStore((s) => s.setSelectedSport);
   const [refreshing, setRefreshing]       = useState(false);
   const [discoverTab, setDiscoverTab]     = useState('races');
+  // Real races from the organisers, separate from the in-app events.
+  const [realRaces, setRealRaces]         = useState([]);
   const [showCoach, setShowCoach]         = useState(false);
   // Feed data comes from a persisted store: instant first paint, TTL refresh.
   const feed = useHomeStore((st) => st.data);
@@ -123,7 +146,23 @@ export default function HomeScreen() {
     fetchStats();
     hydrateHome();
     refreshHome();
+    // A failing race feed must never block the home screen.
+    getRealRaces().then((list) => setRealRaces(Array.isArray(list) ? list : [])).catch(() => {});
   }, [fetchActivities, fetchStats, hydrateHome, refreshHome]));
+
+  /** Opens the organiser's registration page, which is the whole point. */
+  const openRace = async (race) => {
+    try {
+      const canOpen = await Linking.canOpenURL(race.registrationUrl);
+      if (!canOpen) {
+        Alert.alert('No se pudo abrir', race.registrationUrl);
+        return;
+      }
+      await Linking.openURL(race.registrationUrl);
+    } catch {
+      Alert.alert('No se pudo abrir la inscripción', 'Comprueba tu conexión e inténtalo de nuevo.');
+    }
+  };
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -344,6 +383,65 @@ export default function HomeScreen() {
           </View>
         </View>
       ) : null}
+
+      {/* Real races: the card opens the organiser's registration page */}
+      {discoverTab === 'races' && realRaces.length > 0 && (
+        <View style={s.sectionWrap}>
+          <View style={s.recentHeader}>
+            <Text style={s.sectionTitle}>Carreras reales</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Events')}>
+              <Text style={s.linkText}>Ver todas</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            {...webScrollProps('x')}
+            contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
+          >
+            {realRaces.map((race) => (
+              <TouchableOpacity
+                key={race.key}
+                style={s.raceCard}
+                onPress={() => openRace(race)}
+                activeOpacity={0.9}
+              >
+                {race.imageUrl ? (
+                  <Image source={{ uri: race.imageUrl }} style={s.raceImage} resizeMode="cover" />
+                ) : null}
+                <View style={s.raceBody}>
+                  <View style={s.eventTagRow}>
+                    <View style={[s.eventTag, { backgroundColor: theme.primary + '18' }]}>
+                      <Ionicons name={SPORT_ICON[race.sport] || 'flag'} size={10} color={theme.primary} />
+                      <Text style={[s.eventTagText, { color: theme.primary }]}>
+                        {SPORT_LABEL[race.sport] || race.sport}
+                      </Text>
+                    </View>
+                    {race.distance > 0 ? (
+                      <Text style={s.eventDistance}>
+                        {race.distance >= 1000
+                          ? `${(race.distance / 1000).toFixed(race.distance % 1000 ? 1 : 0)} km`
+                          : `${Math.round(race.distance)} m`}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text style={s.eventName} numberOfLines={2}>{race.name}</Text>
+                  <Text style={s.eventMeta} numberOfLines={1}>
+                    {new Date(race.eventDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
+                    {race.city ? ` · ${race.city}` : ''}
+                  </Text>
+                  <View style={[s.raceCta, { backgroundColor: theme.primary }]}>
+                    <Text style={s.raceCtaText}>
+                      {race.status === 'WAITLIST' ? 'Lista de espera' : 'Inscribirme'}
+                    </Text>
+                    <Ionicons name="open-outline" size={12} color="#fff" />
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
 
       {/* Races & sport events */}
       {discoverTab === 'races' && events.length > 0 && (
@@ -694,6 +792,18 @@ const makeStyles = (theme) => StyleSheet.create({
     width: 210, borderRadius: 16, overflow: 'hidden',
     backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
   },
+  // Real races are slightly wider: they carry a call to action.
+  raceCard: {
+    width: 232, borderRadius: 16, overflow: 'hidden',
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  raceImage: { width: '100%', height: 84 },
+  raceBody: { padding: 12, gap: 5 },
+  raceCta: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    marginTop: 6, paddingVertical: 8, borderRadius: 10,
+  },
+  raceCtaText: { color: '#fff', fontSize: 12, fontWeight: '800' },
   eventImage: { width: '100%', height: 78 },
   eventBody: { padding: 12, gap: 6 },
   eventTagRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

@@ -81,6 +81,15 @@ export const getNews = (params = {}) =>
   api.get('/discovery/news', { params }).then((r) => r.data);
 export const getEvents = (region) =>
   api.get('/discovery/events', { params: region ? { region } : {} }).then((r) => r.data);
+
+/**
+ * Real races from the organisers' own pages, each with its registration link.
+ *
+ * <p>Separate from {@link getEvents}: those are in-app community events, these
+ * are official races the athlete registers for outside the app.</p>
+ */
+export const getRealRaces = () =>
+  api.get('/discovery/races').then((r) => r.data);
 export const registerToEvent = (id) =>
   api.post(`/discovery/events/${id}/register`).then((r) => r.data);
 export const unregisterFromEvent = (id) =>

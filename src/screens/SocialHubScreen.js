@@ -97,7 +97,7 @@ const openApp = async (appUrl, webUrl) => {
 
 // ── Pantalla ─────────────────────────────────────────────────────────────────
 
-export default function SocialHubScreen() {
+export default function SocialHubScreen({ route }) {
   const theme      = useThemeStore((s) => s.theme);
   const insets     = useSafeAreaInsets();
   const navigation = useNavigation();
@@ -107,10 +107,17 @@ export default function SocialHubScreen() {
   const [activeVideo, setActiveVideo] = useState(null);
   const [videoOpen, setVideoOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(route?.params?.search || '');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const s = makeStyles(theme);
+
+  // Tapping a mention elsewhere in the app lands here with the name already
+  // searched, so the athlete does not have to type it again.
+  useEffect(() => {
+    const incoming = route?.params?.search;
+    if (incoming) setQuery(incoming);
+  }, [route?.params?.search]);
 
   useFocusEffect(useCallback(() => {
     getMyProfile().then(setProfile).catch(() => {});
