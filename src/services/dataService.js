@@ -96,3 +96,26 @@ export const searchUsers = async (q) => {
   const res = await api.get('/users/search', { params: { q } });
   return res.data;
 };
+
+/**
+ * Another athlete's public profile.
+ *
+ * <p>Separate from {@link getMyProfile} on purpose: the viewer is not the
+ * owner, so the backend filters what comes back.</p>
+ */
+export const getUserProfile = async (userId) => {
+  const res = await api.get(`/users/${userId}`);
+  return res.data;
+};
+
+/** Public activities of another athlete, newest first. */
+export const getUserActivities = async (userId) => {
+  const res = await api.get(`/activities/user/${userId}`);
+  return res.data;
+};
+
+/** Statistics of another athlete, computed over public activities only. */
+export const getUserStats = async (userId) => {
+  const res = await api.get(`/activities/user/${userId}/stats`);
+  return res.data;
+};
