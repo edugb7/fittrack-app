@@ -371,31 +371,60 @@ test.describe('cross section', () => {
     await expect(page.getByText(/te falta material/)).toBeVisible();
   });
 
-  test('starting a generated WOD opens the builder with its exercises loaded', async ({ page }) => {
+  test('starting a generated WOD saves it and opens the guided class', async ({ page }) => {
     await openCross(page);
 
+    const calls = { saved: 0, guided: 0 };
+    const generated = {
+      name: 'Espalda + bíceps',
+      description: 'Sesión de Cross',
+      activityType: 'CROSSFIT',
+      difficulty: 'INTERMEDIATE',
+      targetMuscle: 'BACK,BICEPS',
+      estimatedDuration: 2400,
+      wodType: 'HYPERTROPHY',
+      rounds: null,
+      timeCapSeconds: null,
+      repScheme: '4×12',
+      coachNotes: 'Notas del coach',
+      equipment: 'Poleas',
+      warnings: [],
+      exercises: [
+        { name: 'Jalón al pecho', sets: 4, reps: 12, orderIndex: 0, muscleGroup: 'Espalda' },
+        { name: 'Curl de bíceps en polea', sets: 4, reps: 12, orderIndex: 1, muscleGroup: 'Bíceps' },
+      ],
+    };
+
     await page.route(`${API}/**`, async (route) => {
-      if (route.request().url().includes('/ai/generate-workout')) {
+      const url = route.request().url();
+      if (url.includes('/ai/generate-workout/save')) {
+        calls.saved += 1;
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ...generated, id: 'w-1' }),
+        });
+      }
+      if (url.includes('/ai/generate-workout')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(generated),
+        });
+      }
+      if (url.includes('/workouts/w-1/guided')) {
+        calls.guided += 1;
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
             name: 'Espalda + bíceps',
-            description: 'Sesión de Cross',
             activityType: 'CROSSFIT',
-            difficulty: 'INTERMEDIATE',
-            targetMuscle: 'BACK,BICEPS',
-            estimatedDuration: 2400,
-            wodType: 'HYPERTROPHY',
-            rounds: null,
-            timeCapSeconds: null,
-            repScheme: '4×12',
-            coachNotes: 'Notas del coach',
-            equipment: 'Poleas',
-            warnings: [],
-            exercises: [
-              { name: 'Jalón al pecho', sets: 4, reps: 12, orderIndex: 0, muscleGroup: 'Espalda' },
-              { name: 'Curl de bíceps en polea', sets: 4, reps: 12, orderIndex: 1, muscleGroup: 'Bíceps' },
+            levelLabel: 'Intermedio',
+            totalSeconds: 2400,
+            steps: [
+              { title: 'Jalón al pecho', phase: 'MAIN', estimatedSeconds: 300, sets: 4, reps: 12 },
+              { title: 'Curl de bíceps en polea', phase: 'MAIN', estimatedSeconds: 300, sets: 4, reps: 12 },
             ],
           }),
         });
@@ -417,10 +446,13 @@ test.describe('cross section', () => {
     await start.scrollIntoViewIfNeeded();
     await start.click();
 
-    // The builder opens on the created WOD, not empty. The Cross screen stays
-    // mounted underneath the stack, so only a visible instance proves it.
+    // Pressing start must persist the generated session and open it as a
+    // guided class, instead of dropping the athlete in the builder to save it
+    // by hand.
     await expect(page.getByText('Jalón al pecho').filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Curl de bíceps en polea').filter({ visible: true }).first()).toBeVisible();
+    expect(calls.saved).toBe(1);
+    expect(calls.guided).toBe(1);
 
     // And the page did not reload: the SPA is still the same document.
     const boots = await page.evaluate(() => window.__e2eBoots);

@@ -56,3 +56,12 @@ services:
       - path: /_expo/static/*
         name: Cache-Control
         value: public, max-age=31536000, immutable
+      # The HTML entry point must always be revalidated: it names the current
+      # fingerprinted bundle, so a stale copy would pin users to an old build
+      # after a deploy.
+      - path: /index.html
+        name: Cache-Control
+        value: public, max-age=0, must-revalidate
+      - path: /
+        name: Cache-Control
+        value: public, max-age=0, must-revalidate

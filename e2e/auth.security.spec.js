@@ -165,4 +165,21 @@ test.describe('authentication security', () => {
 
     expect(calls.refresh).toBe(0);
   });
+
+  test('a malformed email is caught before the login request', async ({ page }) => {
+    const calls = await mockBackend(page);
+    await page.goto('/');
+
+    await page.getByText('Ya tengo cuenta').click();
+    // No TLD: the old form sent this to the server and reported "credenciales
+    // incorrectas", which sent people resetting a password that was fine.
+    await page.getByPlaceholder('Correo electrónico').fill('athlete@fittrack');
+    await page.getByPlaceholder('Contraseña').fill('Str0ngPassw0rd!');
+    await page.getByText('Iniciar sesión').last().click();
+
+    await expect(page.getByText('Email no válido')).toBeVisible();
+    await dismissDialog(page);
+
+    expect(calls.login).toBe(0);
+  });
 });

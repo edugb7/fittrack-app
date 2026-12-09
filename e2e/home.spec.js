@@ -121,7 +121,7 @@ test.describe('home page', () => {
 
     // Races are the default segment.
     await expect(page.getByText('Descubrir')).toBeVisible();
-    await expect(page.getByText('Carreras y eventos')).toBeVisible();
+    await expect(page.getByText('Eventos de la comunidad')).toBeVisible();
     await expect(page.getByText('10K Retiro')).toBeVisible();
 
     // Classes live behind their own segment now.
