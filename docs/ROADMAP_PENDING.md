@@ -1,5 +1,8 @@
 # Roadmap pendiente — NoRepForge
 
+> El cambio de nombre en el código ya está hecho. Los pasos que quedan para
+> publicarlo están en [RENAME_TO_NOREPFORGE.md](./RENAME_TO_NOREPFORGE.md).
+
 Lo que queda por hacer cuando haya un Mac con Xcode (y credenciales/productos
 cuando aplique).
 
