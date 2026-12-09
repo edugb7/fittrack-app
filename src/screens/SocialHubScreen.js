@@ -66,13 +66,15 @@ const SOCIAL_LINKS = [
     app:       () => 'tiktok://',
   },
   {
+    // External link only: FitTrack does not use the Strava API or its data.
+    // Neutral icon/colour so it cannot be read as an integration or affiliation.
     id:        'strava',
     name:      'Strava',
-    subtitle:  'Importa tus actividades',
-    icon:      'fitness',
-    color:     '#FC4C02',
+    subtitle:  'Abre la web oficial',
+    icon:      'open-outline',
+    color:     '#7A8797',
     profile:   () => 'https://www.strava.com/',
-    app:       () => 'strava://',
+    app:       () => 'https://www.strava.com/',
   },
   {
     id:        'spotify',
