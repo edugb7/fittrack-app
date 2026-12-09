@@ -23,6 +23,7 @@ import { getCrossfitBenchmarks, getGeneratorEquipment, getGeneratorMuscles, gene
   from '../services/extraService';
 import { ACTIVITIES_LIST }    from '../theme/colors';
 import { Alert } from '../utils/alert';
+import PhaseEditor, { phasesToExercises, exerciseToPhase } from '../components/workout/PhaseEditor';
 
 const WOD_TYPES = [
   { key: 'FOR_TIME',     label: 'For Time',   icon: 'stopwatch-outline' },
@@ -224,6 +225,9 @@ export default function WorkoutBuilderScreen() {
   const [showBenchmarks, setShowBenchmarks] = useState(false);
 
   const [segments,      setSegments]      = useState([]);
+  // HYROX / DEKA phases, edited independently of the plain exercise list.
+  const [phases,        setPhases]        = useState([]);
+  const [hybridRace,    setHybridRace]    = useState(null);
 
   const [templates,      setTemplates]      = useState([]);
   const [templateFilter, setTemplateFilter] = useState(
@@ -455,11 +459,36 @@ export default function WorkoutBuilderScreen() {
     setRepScheme(g.repScheme || '');
     setCoachNotes(g.coachNotes || '');
     setEquipment(g.equipment || '');
+
+    // A HYROX/DEKA session arrives as its stations; turn them into editable
+    // phases so the athlete can drop the ones they are not doing today, change
+    // the machine or adjust the distance before saving.
+    const isHybrid = ['HYROX', 'DEKA'].includes(String(g.wodType || '').toUpperCase());
+    if (isHybrid) {
+      setHybridRace(String(g.wodType).toUpperCase());
+      setPhases((g.exercises || [])
+        .filter((e) => !/calentamiento|activación|vuelta a la calma/i.test(e.name))
+        .map((e, index) => ({
+          ...exerciseToPhase(e),
+          uid: `gen-ph-${index}-${e.name}`,
+        })));
+      setExercises([]);
+    } else {
+      setHybridRace(null);
+      setPhases([]);
+    }
+
     // The backend returns the focus as a CSV of muscle keys.
     if (g.targetMuscle && g.targetMuscle !== 'FULL_BODY') {
       setGenTargetMuscles(g.targetMuscle.split(',').map((k) => k.trim()).filter(Boolean));
     } else {
       setGenTargetMuscles([]);
+    }
+    if (isHybrid) {
+      setSegments([]);
+      setLoadedTemplate(null);
+      setTab('build');
+      return;
     }
     setExercises((g.exercises || []).map((e, i) => ({
       name: e.name,
@@ -478,6 +507,7 @@ export default function WorkoutBuilderScreen() {
       orderIndex: i,
     })));
     setSegments([]);
+    setPhases([]);
     setLoadedTemplate(null);
     setTab('build');
   }, []);
@@ -547,7 +577,11 @@ export default function WorkoutBuilderScreen() {
   const handleSave = async () => {
     const name = workoutName.trim();
     if (!name)                  return Alert.alert('Falta el nombre', 'Dale un nombre al entrenamiento');
-    if (exercises.length === 0) return Alert.alert('Sin ejercicios', 'Añade al menos un ejercicio');
+    // A hybrid session can be built entirely from phases, with no plain
+    // exercises, so either one is enough to save.
+    if (exercises.length === 0 && phases.length === 0) {
+      return Alert.alert('Sin contenido', 'Añade al menos un ejercicio o una fase');
+    }
 
     setLoading(true);
     try {
@@ -573,7 +607,7 @@ export default function WorkoutBuilderScreen() {
         repScheme: repScheme.trim() || null,
         coachNotes: coachNotes.trim() || null,
         equipment: equipment.trim() || null,
-        exercises: exercises.map((e, i) => ({
+        exercises: (phases.length > 0 ? phasesToExercises(phases) : exercises).map((e, i) => ({
           name:            e.name,
           sets:            e.sets,
           reps:            e.reps,
@@ -581,6 +615,8 @@ export default function WorkoutBuilderScreen() {
           restSeconds:     e.restSeconds,
           weight:          e.weight || null,
           muscleGroup:     e.muscle?.toUpperCase(),
+          description:     e.description || null,
+          cue:             e.cue || null,
           orderIndex:      i,
         })),
       });
@@ -593,6 +629,8 @@ export default function WorkoutBuilderScreen() {
       setRounds('');
       setTimeCapMin('');
       setSegments([]);
+      setPhases([]);
+      setHybridRace(null);
       setLoadedTemplate(null);
       loadWorkouts();
       setTab('saved');
@@ -633,7 +671,7 @@ export default function WorkoutBuilderScreen() {
   };
 
   const canSave = workoutName.trim().length > 0
-    && (exercises.length > 0 || segments.length > 0);
+    && (exercises.length > 0 || segments.length > 0 || phases.length > 0);
 
   const addSegment = useCallback((backendType) => {
     const meta = ACTIVITIES_LIST.find((a) => a.backendType === backendType);
@@ -1142,6 +1180,58 @@ export default function WorkoutBuilderScreen() {
                     placeholderTextColor={theme.textMuted}
                     multiline
                   />
+                </View>
+              )}
+
+              {/* HYROX / DEKA: the session built phase by phase */}
+              {isCrossScope && (
+                <View style={[s.wodCard, { marginTop: 4 }]}>
+                  <View style={s.wodHeader}>
+                    <View style={[s.wodIcon, { backgroundColor: '#F59E0B20' }]}>
+                      <Ionicons name="layers-outline" size={18} color="#F59E0B" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.wodTitle}>HYROX / DEKA por fases</Text>
+                      <Text style={s.wodSub}>
+                        Elige máquina, km, metros o reps de cada bloque
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                    {['HYROX', 'DEKA'].map((race) => {
+                      const active = hybridRace === race;
+                      return (
+                        <TouchableOpacity
+                          key={race}
+                          style={[s.scopeBtn, {
+                            borderWidth: 1,
+                            borderColor: active ? '#F59E0B' : theme.surfaceBorder,
+                            backgroundColor: active ? '#F59E0B18' : theme.surfaceElevated,
+                          }]}
+                          onPress={() => setHybridRace(active ? null : race)}
+                        >
+                          <Text style={[s.scopeText, { color: active ? '#F59E0B' : theme.textSecondary }]}>
+                            {race}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <PhaseEditor
+                    phases={phases}
+                    onChange={setPhases}
+                    theme={theme}
+                    accent="#F59E0B"
+                  />
+
+                  {phases.length > 0 ? (
+                    <Text style={[s.exHint, { color: theme.textMuted, marginTop: 8 }]}>
+                      Al guardar, las fases se convierten en los bloques del entrenamiento y se
+                      ejecutan con el mismo cronómetro.
+                    </Text>
+                  ) : null}
                 </View>
               )}
 

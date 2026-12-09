@@ -419,8 +419,7 @@ test.describe('cross section', () => {
     expect(boots).toBe(1);
   });
 
-  test('HYROX and DEKA are selectable and reach the coach as a goal', async ({ page }) => {
-    await openCross(page);
+  test('HYROX and DEKA are selectable and reach the coach as a goal', async ({ page }) => {    await openCross(page);
 
     let payload = null;
     await page.route(`${API}/**`, async (route) => {
@@ -457,5 +456,27 @@ test.describe('cross section', () => {
     // and the shape travels as the format.
     expect(payload?.goal).toContain('hyrox');
     expect(payload?.format).toBe('SIMULATION');
+  });
+
+  test('a HYROX session can be built phase by phase and edited', async ({ page }) => {
+    await openCross(page);
+    await page.getByText('Crear o importar WOD').click();
+    await page.getByText('Crear', { exact: true }).first().click();
+
+    // The phase editor is only offered in the Cross scope.
+    await expect(page.getByText('HYROX / DEKA por fases')).toBeVisible();
+    await expect(page.getByText('Añade solo las fases que quieras hacer hoy')).toBeVisible();
+
+    // Add a run phase and a station phase.
+    await page.getByText('Añadir fase').scrollIntoViewIfNeeded();
+    await page.getByText('Carrera', { exact: true }).last().click();
+    await expect(page.getByText('1 fases', { exact: false })).toBeVisible();
+
+    await page.getByText('Ski erg', { exact: true }).last().click();
+    await expect(page.getByText('2 fases', { exact: false })).toBeVisible();
+
+    // Each phase carries its own unit: km for the run, metres for the ski erg.
+    await expect(page.getByText('Km', { exact: true })).toBeVisible();
+    await expect(page.getByText('Metros', { exact: true })).toBeVisible();
   });
 });
