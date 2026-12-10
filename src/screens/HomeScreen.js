@@ -11,8 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useThemeStore } from '../store/useThemeStore';
 import { useActivityStore } from '../store/useActivityStore';
-import { useSportStore } from '../store/useSportStore';
-import { ACTIVITIES_LIST, ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
+import { ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
 import { webScrollProps } from '../theme/webTheme';
 import { formatDistance, formatDuration, formatDateTime } from '../utils/format';
 import { getRealRaces } from '../services/extraService';
@@ -114,9 +113,6 @@ export default function HomeScreen() {
   const { activities, stats, fetchActivities, fetchStats, loading } = useActivityStore();
 
   const [userName, setUserName]           = useState('');
-  // Shared with the Track tab so the sport picked here is the one it records.
-  const selectedActivity = useSportStore((s) => s.selectedSport);
-  const setSelected      = useSportStore((s) => s.setSelectedSport);
   const [refreshing, setRefreshing]       = useState(false);
   const [discoverTab, setDiscoverTab]     = useState('races');
   // Real races from the organisers, separate from the in-app events.
@@ -128,7 +124,6 @@ export default function HomeScreen() {
   const refreshHome = useHomeStore((st) => st.refresh);
   const goals = feed.goals;
   const news = feed.news;
-  const events = feed.events;
   const classes = feed.classes;
   const coach = feed.coach;
   const communityFeed = feed.feed || [];
@@ -270,45 +265,107 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {/* Activity Type Selector */}
-      <Text style={[s.sectionTitle, s.sectionPad]}>¿Qué harás hoy?</Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        {...webScrollProps('x')}
-        contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}
-        style={{ marginBottom: 4 }}
-      >
-        {ACTIVITIES_LIST.map((act) => {
-          const active = selectedActivity.name === act.name;
-          return (
-            <TouchableOpacity
-              key={act.name}
-              style={[s.actCard, active && { borderColor: act.color, borderWidth: 2 }]}
-              onPress={() => setSelected(act)}
-              activeOpacity={0.8}
-            >
-              <View style={[s.actIconWrap, { backgroundColor: act.color + (active ? '30' : '18') }]}>
-                <Ionicons name={act.icon} size={24} color={act.color} />
-              </View>
-              <Text style={[s.actName, active && { color: act.color }]}>{act.name}</Text>
+      {/* Recent Activities */}
+      {activities.length > 0 && (
+        <View style={s.recentSection}>
+          <View style={s.recentHeader}>
+            <Text style={s.sectionTitle}>Recientes</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('History')}>
+              <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '600' }}>Ver todo</Text>
             </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-
-      {/* Start Button */}
-      <TouchableOpacity
-        style={[s.startBtn, { backgroundColor: selectedActivity.color }]}
-        onPress={() => navigation.navigate('Track', { activityType: selectedActivity.name, backendType: selectedActivity.backendType })}
-        activeOpacity={0.88}
-      >
-        <View style={s.startBtnInner}>
-          <Ionicons name="play-circle" size={28} color="#fff" />
-          <Text style={s.startBtnText}>Iniciar {selectedActivity.name}</Text>
+          </View>
+          {activities.slice(0, 4).map((act, i) => {
+            const typeName = act.activityType ? (ACTIVITY_TYPE_MAP[act.activityType] || act.activityType) : 'Actividad';
+            const color = ACTIVITY_COLORS[typeName] || theme.primary;
+            const icon  = ACTIVITY_ICONS[typeName]  || 'flash';
+            return (
+              <TouchableOpacity
+                key={act.id || i}
+                style={s.recentCard}
+                onPress={() => navigation.navigate('ActivityDetail', { activity: act })}
+                activeOpacity={0.8}
+              >
+                <View style={[s.recentIcon, { backgroundColor: color + '20' }]}>
+                  <Ionicons name={icon} size={20} color={color} />
+                </View>
+                <View style={s.recentInfo}>
+                  <Text style={s.recentType}>{typeName}</Text>
+                  <Text style={s.recentDate}>{formatDateTime(act.date)}</Text>
+                </View>
+                <View style={s.recentStats}>
+                  <Text style={s.recentDist}>{formatDistance(act.distance)}</Text>
+                  <Text style={s.recentDur}>{formatDuration(act.duration)}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+              </TouchableOpacity>
+            );
+          })}
         </View>
-      </TouchableOpacity>
+      )}
 
+      {activities.length === 0 && !loading && (
+        <View style={s.emptyState}>
+          <Ionicons name="footsteps-outline" size={64} color={theme.textMuted} />
+          <Text style={s.emptyTitle}>¡Empieza tu primera actividad!</Text>
+          <Text style={s.emptySub}>Pulsa Grabar en la barra inferior para empezar</Text>
+        </View>
+      )}
+
+      {/* Comunidad: the latest sessions of the people you follow */}
+      <View style={s.recentSection}>
+        <View style={s.recentHeader}>
+          <Text style={s.sectionTitle}>Tu comunidad</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Feed')}>
+            <Text style={s.linkText}>Ver el feed</Text>
+          </TouchableOpacity>
+        </View>
+
+        {communityFeed.length === 0 ? (
+          <View style={s.socialEmpty}>
+            <Ionicons name="people-outline" size={26} color={theme.textMuted} />
+            <Text style={s.socialEmptyText}>
+              Aquí verás los entrenamientos de tus seguidores y seguidos.
+            </Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Feed')}>
+              <Text style={[s.socialEmptyLink, { color: theme.primary }]}>
+                Descubre atletas
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          communityFeed.map((item, index) => {
+            const typeName = item.activityType
+              ? (ACTIVITY_TYPE_MAP[item.activityType] || item.activityType)
+              : 'Actividad';
+            const color = ACTIVITY_COLORS[typeName] || theme.primary;
+            const icon = ACTIVITY_ICONS[typeName] || 'flash';
+            const author = item.user?.name || item.user?.username || 'Atleta';
+            return (
+              <TouchableOpacity
+                key={item.id || `feed-${index}`}
+                style={s.socialCard}
+                onPress={() => navigation.navigate('ActivityDetail', { activity: item })}
+                activeOpacity={0.85}
+              >
+                <View style={[s.socialAvatar, { backgroundColor: color + '22' }]}>
+                  <Text style={[s.socialAvatarText, { color }]}>
+                    {author.slice(0, 1).toUpperCase()}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.socialAuthor} numberOfLines={1}>{author}</Text>
+                  <Text style={s.socialMeta} numberOfLines={1}>
+                    {typeName} · {formatDistance(item.distance)} · {formatDuration(item.duration)}
+                  </Text>
+                </View>
+                <View style={[s.socialTypeIcon, { backgroundColor: color + '18' }]}>
+                  <Ionicons name={icon} size={15} color={color} />
+                </View>
+              </TouchableOpacity>
+            );
+          })
+        )}
+      </View>
       {/* Entrena: one grid instead of five full-width cards */}
       <Text style={[s.sectionTitle, s.sectionPad, { marginTop: 22 }]}>Entrena</Text>
       <View style={s.tileGrid}>
@@ -436,82 +493,6 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {/* Races & sport events */}
-      {discoverTab === 'races' && events.length > 0 && (
-        <View style={s.sectionWrap}>
-          <View style={s.recentHeader}>
-            <Text style={s.sectionTitle}>Eventos de la comunidad</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('Events')}>
-              <Text style={s.linkText}>Ver todos</Text>
-            </TouchableOpacity>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            {...webScrollProps('x')}
-            contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
-          >
-            {events.map((event) => {
-              const isRace = (event.type || '').toUpperCase() === 'RACE';
-              const days = event.daysLeft;
-              return (
-                <TouchableOpacity
-                  key={event.id}
-                  style={s.eventCard}
-                  onPress={() => navigation.navigate('Events')}
-                  activeOpacity={0.9}
-                >
-                  {event.imageUrl ? (
-                    <Image source={{ uri: event.imageUrl }} style={s.eventImage} resizeMode="cover" />
-                  ) : null}
-                  <View style={s.eventBody}>
-                    <View style={s.eventTagRow}>
-                      <View style={[s.eventTag, { backgroundColor: theme.primary + '18' }]}>
-                        <Ionicons name={isRace ? 'flag' : 'calendar'} size={10} color={theme.primary} />
-                        <Text style={[s.eventTagText, { color: theme.primary }]}>
-                          {isRace ? 'Carrera' : 'Evento'}
-                        </Text>
-                      </View>
-                      {event.distance > 0 ? (
-                        <Text style={s.eventDistance}>
-                          {event.distance >= 1000
-                            ? `${(event.distance / 1000).toFixed(event.distance % 1000 ? 1 : 0)} km`
-                            : `${Math.round(event.distance)} m`}
-                        </Text>
-                      ) : null}
-                    </View>
-                    <Text style={s.eventName} numberOfLines={2}>{event.name}</Text>
-                    <Text style={s.eventMeta} numberOfLines={1}>
-                      {new Date(event.eventDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
-                      {event.city ? ` · ${event.city}` : ''}
-                      {event.price > 0 ? ` · ${event.price} €` : ' · Gratis'}
-                    </Text>
-                    <View style={[s.eventBadge, { backgroundColor: theme.primary + '15' }]}>
-                      <Text style={[s.eventBadgeText, { color: theme.primary }]}>
-                        {event.registeredByMe
-                          ? 'Apuntado'
-                          : typeof days === 'number' ? `En ${days} días` : 'Inscripción abierta'}
-                      </Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-      )}
-
-      {discoverTab === 'races' && events.length === 0 && (
-        <View style={s.sectionWrap}>
-          <View style={s.recentHeader}>
-            <Text style={s.sectionTitle}>Carreras y eventos</Text>
-          </View>
-          <View style={s.emptyCard}>
-            <Text style={s.emptyText}>No hay carreras cerca de ti ahora mismo.</Text>
-          </View>
-        </View>
-      )}
-
       {/* Guided classes from the catalogue */}
       {discoverTab === 'classes' && classes.length > 0 && (
         <View style={s.sectionWrap}>
@@ -611,107 +592,6 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {/* Recent Activities */}
-      {activities.length > 0 && (
-        <View style={s.recentSection}>
-          <View style={s.recentHeader}>
-            <Text style={s.sectionTitle}>Recientes</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('History')}>
-              <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '600' }}>Ver todo</Text>
-            </TouchableOpacity>
-          </View>
-          {activities.slice(0, 4).map((act, i) => {
-            const typeName = act.activityType ? (ACTIVITY_TYPE_MAP[act.activityType] || act.activityType) : 'Actividad';
-            const color = ACTIVITY_COLORS[typeName] || theme.primary;
-            const icon  = ACTIVITY_ICONS[typeName]  || 'flash';
-            return (
-              <TouchableOpacity
-                key={act.id || i}
-                style={s.recentCard}
-                onPress={() => navigation.navigate('ActivityDetail', { activity: act })}
-                activeOpacity={0.8}
-              >
-                <View style={[s.recentIcon, { backgroundColor: color + '20' }]}>
-                  <Ionicons name={icon} size={20} color={color} />
-                </View>
-                <View style={s.recentInfo}>
-                  <Text style={s.recentType}>{typeName}</Text>
-                  <Text style={s.recentDate}>{formatDateTime(act.date)}</Text>
-                </View>
-                <View style={s.recentStats}>
-                  <Text style={s.recentDist}>{formatDistance(act.distance)}</Text>
-                  <Text style={s.recentDur}>{formatDuration(act.duration)}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
-
-      {activities.length === 0 && !loading && (
-        <View style={s.emptyState}>
-          <Ionicons name="footsteps-outline" size={64} color={theme.textMuted} />
-          <Text style={s.emptyTitle}>¡Empieza tu primera actividad!</Text>
-          <Text style={s.emptySub}>Selecciona un deporte y pulsa Iniciar</Text>
-        </View>
-      )}
-
-      {/* Comunidad: the latest sessions of the people you follow */}
-      <View style={s.recentSection}>
-        <View style={s.recentHeader}>
-          <Text style={s.sectionTitle}>Tu comunidad</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Feed')}>
-            <Text style={s.linkText}>Ver el feed</Text>
-          </TouchableOpacity>
-        </View>
-
-        {communityFeed.length === 0 ? (
-          <View style={s.socialEmpty}>
-            <Ionicons name="people-outline" size={26} color={theme.textMuted} />
-            <Text style={s.socialEmptyText}>
-              Aquí verás los entrenamientos de tus seguidores y seguidos.
-            </Text>
-            <TouchableOpacity onPress={() => navigation.navigate('Feed')}>
-              <Text style={[s.socialEmptyLink, { color: theme.primary }]}>
-                Descubre atletas
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          communityFeed.map((item, index) => {
-            const typeName = item.activityType
-              ? (ACTIVITY_TYPE_MAP[item.activityType] || item.activityType)
-              : 'Actividad';
-            const color = ACTIVITY_COLORS[typeName] || theme.primary;
-            const icon = ACTIVITY_ICONS[typeName] || 'flash';
-            const author = item.user?.name || item.user?.username || 'Atleta';
-            return (
-              <TouchableOpacity
-                key={item.id || `feed-${index}`}
-                style={s.socialCard}
-                onPress={() => navigation.navigate('ActivityDetail', { activity: item })}
-                activeOpacity={0.85}
-              >
-                <View style={[s.socialAvatar, { backgroundColor: color + '22' }]}>
-                  <Text style={[s.socialAvatarText, { color }]}>
-                    {author.slice(0, 1).toUpperCase()}
-                  </Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.socialAuthor} numberOfLines={1}>{author}</Text>
-                  <Text style={s.socialMeta} numberOfLines={1}>
-                    {typeName} · {formatDistance(item.distance)} · {formatDuration(item.duration)}
-                  </Text>
-                </View>
-                <View style={[s.socialTypeIcon, { backgroundColor: color + '18' }]}>
-                  <Ionicons name={icon} size={15} color={color} />
-                </View>
-              </TouchableOpacity>
-            );
-          })
-        )}
-      </View>
       </ScrollView>
 
       <CoachSheet

@@ -90,7 +90,8 @@ export default function TrackingScreen() {
   const isIdle = status === 'idle';
   const isRunning = status === 'running';
   const isPaused = status === 'paused';
-  const region = location || { latitude: 40.4168, longitude: -3.7038 };
+  // Until the first fix the map stays put; it must not claim a city.
+  const region = location || null;
   const isMultisport = MULTISPORT_TYPES.includes(activeSport);
   const activeMeta = sportOf(activeSport);
   const music = trackVisual(currentTrack, theme);

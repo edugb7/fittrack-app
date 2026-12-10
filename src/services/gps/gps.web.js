@@ -41,6 +41,27 @@ const supported = () =>
 export const isGeolocationAvailable = () =>
   supported() && (typeof window === 'undefined' || window.isSecureContext !== false);
 
+/**
+ * Current permission without showing the browser prompt.
+ *
+ * <p>The Permissions API reports {@code prompt} where native reports
+ * {@code undetermined}; both mean "the user has not decided yet".</p>
+ *
+ * @returns {Promise<'granted'|'denied'|'undetermined'>}
+ */
+export const getLocationPermissionStatus = async () => {
+  if (!supported()) return 'denied';
+  if (typeof navigator.permissions?.query !== 'function') return 'undetermined';
+  try {
+    const status = await navigator.permissions.query({ name: 'geolocation' });
+    if (status.state === 'granted') return 'granted';
+    if (status.state === 'denied') return 'denied';
+    return 'undetermined';
+  } catch {
+    return 'undetermined';
+  }
+};
+
 export const requestLocationPermission = async () => {
   if (!supported()) return false;
   if (typeof navigator.permissions?.query !== 'function') return true;

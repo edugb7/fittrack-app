@@ -60,7 +60,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Necesitamos tu ubicación para registrar actividades y rutas"
+          "locationWhenInUsePermission": "NoRepForge usa tu ubicación para centrar el mapa, enseñarte carreras cerca de ti y registrar tus rutas"
         }
       ],
       [

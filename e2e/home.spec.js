@@ -1,14 +1,20 @@
-// E2E for the Home page: layout scrolls on small screens, the new Cardio
-// option is selectable and the sport choice reaches the Track tab.
+// E2E for the Home page: the athlete sees their own activity and their
+// community first, the start button lives in the Grabar tab, and the race
+// block is not duplicated.
 const { test, expect } = require('@playwright/test');
 
 const API = 'https://fitness-backend-ly8m.onrender.com';
 
-const events = [
+const races = [
   {
-    id: 'e1', name: '10K Retiro', type: 'RACE', sport: 'RUNNING', city: 'Madrid',
+    key: 'r1',
+    name: '10K Retiro',
+    sport: 'RUNNING',
+    city: 'Madrid',
     eventDate: new Date(Date.now() + 86_400_000 * 10).toISOString(),
-    distance: 10000, price: 15, daysLeft: 10,
+    distance: 10000,
+    status: 'OPEN',
+    registrationUrl: 'https://example.com/inscripcion',
   },
 ];
 
@@ -16,17 +22,20 @@ const templates = [
   { key: 'hiit-bodyweight', name: 'HIIT sin material', activityType: 'CARDIO', difficulty: 'INTERMEDIATE', exercises: [1, 2, 3] },
 ];
 
-async function mockBackend(page, { feed = [] } = {}) {
+async function mockBackend(page, { feed = [], mine = [] } = {}) {
   await page.route(`${API}/**`, async (route) => {
     const url = route.request().url();
-    if (url.includes('/discovery/events')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(events) });
+    if (url.includes('/discovery/races')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(races) });
     }
     if (url.includes('/workouts/templates')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(templates) });
     }
     if (url.includes('/activities/feed')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(feed) });
+    }
+    if (url.includes('/activities/me')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mine) });
     }
     return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
@@ -36,11 +45,13 @@ async function login(page, options) {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
     localStorage.setItem('refreshToken', 'test-refresh');
-    localStorage.setItem('user', JSON.stringify({ name: 'Tester' }));
+    localStorage.setItem('user', JSON.stringify({ id: 'me-1', name: 'Tester' }));
+    // The location rationale is a one-off dialog; the suite is not about it.
+    localStorage.setItem('location-permission-asked', '1');
   });
   await mockBackend(page, options);
   await page.goto('/');
-  await expect(page.getByText('¿Qué harás hoy?')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Esta semana')).toBeVisible({ timeout: 20_000 });
 }
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -82,7 +93,7 @@ test.describe('home page', () => {
     const geometry = await page.evaluate(() => {
       const tab = document.querySelector('[role="tablist"]');
       const body = [...document.querySelectorAll('div')]
-        .filter((el) => el.textContent === 'Aquí verás los entrenamientos de tus seguidores y seguidos.')[0];
+        .filter((el) => el.textContent === 'Inscribirme')[0];
       if (!tab || !body) return null;
       return {
         tabTop: Math.round(tab.getBoundingClientRect().top),
@@ -99,11 +110,11 @@ test.describe('home page', () => {
       feed: [
         {
           id: 'a1', activityType: 'RUNNING', distance: 10000, duration: 3000,
-          user: { name: 'Marta Ruiz' }, likesCount: 2, comments: [], date: new Date().toISOString(),
+          user: { id: 'u-2', name: 'Marta Ruiz' }, likesCount: 2, comments: [], date: new Date().toISOString(),
         },
         {
           id: 'a2', activityType: 'CROSSFIT', distance: 0, duration: 1800,
-          user: { name: 'Diego Sanz' }, likesCount: 0, comments: [], date: new Date().toISOString(),
+          user: { id: 'u-3', name: 'Diego Sanz' }, likesCount: 0, comments: [], date: new Date().toISOString(),
         },
       ],
     });
@@ -116,15 +127,46 @@ test.describe('home page', () => {
     await expect(page.getByText('Ver el feed')).toBeVisible();
   });
 
-  test('races and guided classes are listed', async ({ page }) => {
+  test('my activity and my community come before the training grid', async ({ page }) => {
+    await login(page, {
+      mine: [
+        {
+          id: 'own-1', activityType: 'RUNNING', distance: 5000, duration: 1500,
+          user: { id: 'me-1', name: 'Tester' }, date: new Date().toISOString(),
+        },
+      ],
+      feed: [
+        {
+          id: 'a1', activityType: 'RUNNING', distance: 10000, duration: 3000,
+          user: { id: 'u-2', name: 'Marta Ruiz' }, date: new Date().toISOString(),
+        },
+      ],
+    });
+
+    const recent = await page.getByText('Recientes').boundingBox();
+    const community = await page.getByText('Tu comunidad').boundingBox();
+    const train = await page.getByText('Entrena', { exact: true }).boundingBox();
+
+    expect(recent.y).toBeLessThan(train.y);
+    expect(community.y).toBeLessThan(train.y);
+  });
+
+  test('the start button lives in the Grabar tab, not on Home', async ({ page }) => {
     await login(page);
 
-    // Races are the default segment.
-    await expect(page.getByText('Descubrir')).toBeVisible();
-    await expect(page.getByText('Eventos de la comunidad')).toBeVisible();
-    await expect(page.getByText('10K Retiro')).toBeVisible();
+    await expect(page.getByText(/^Iniciar /)).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: /Grabar/i })).toBeVisible();
+  });
 
-    // Classes live behind their own segment now.
+  test('races and guided classes are listed once', async ({ page }) => {
+    await login(page);
+
+    await expect(page.getByText('Descubrir')).toBeVisible();
+    await expect(page.getByText('Próximas carreras')).toBeVisible();
+    await expect(page.getByText('10K Retiro')).toBeVisible();
+    // The community events block duplicated the race block and was removed.
+    await expect(page.getByText('Eventos de la comunidad')).toHaveCount(0);
+
     await page.getByText('Clases', { exact: true }).first().click();
     await expect(page.getByText('Clases dirigidas')).toBeVisible();
     await expect(page.getByText('HIIT sin material')).toBeVisible();
@@ -137,13 +179,5 @@ test.describe('home page', () => {
     for (const label of ['Cross', 'Clases guiadas', 'Entrenamientos', 'Mis marcas', 'Historial']) {
       await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
     }
-  });
-
-  test('selecting Cardio updates the start button', async ({ page }) => {
-    await login(page);
-
-    await page.getByText('Cardio', { exact: true }).first().click();
-
-    await expect(page.getByText('Iniciar Cardio')).toBeVisible();
   });
 });

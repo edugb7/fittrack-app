@@ -56,7 +56,8 @@ const injectHereStyle = () => {
 
 function centerOf(region) {
   const r = region || {};
-  return [r.latitude ?? 40.4168, r.longitude ?? -3.7038];
+  if (r.latitude == null || r.longitude == null) return null;
+  return [r.latitude, r.longitude];
 }
 
 const metresBetween = (a, b) => {
@@ -96,10 +97,11 @@ export default function Map({
 
     injectHereStyle();
 
-    const [lat, lng] = centerOf(initialRegion || region);
+    // A world view is honest about "no position yet"; Madrid was not.
+    const center = centerOf(initialRegion || region);
     const map = L.map(containerRef.current, {
-      center: [lat, lng],
-      zoom: 15,
+      center: center || [20, 0],
+      zoom: center ? 15 : 2,
       zoomControl: false,
       dragging: interactive,
       scrollWheelZoom: interactive,

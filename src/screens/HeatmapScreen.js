@@ -8,6 +8,7 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import Map from '../components/Map';
 import { useThemeStore } from '../store/useThemeStore';
 import { getMyActivities } from '../services/activityService';
+import { useCurrentLocation } from '../hooks/useCurrentLocation';
 
 export default function HeatmapScreen() {
   const theme = useThemeStore((s) => s.theme);
@@ -16,6 +17,9 @@ export default function HeatmapScreen() {
   const [routes, setRoutes] = useState([]);
   const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  // The map used to open on a hardcoded Madrid coordinate when there was no
+  // route yet, which reads as "this is where you are".
+  const { coords, status: locationStatus } = useCurrentLocation();
   const s = makeStyles(theme);
 
   useFocusEffect(useCallback(() => {
@@ -33,7 +37,7 @@ export default function HeatmapScreen() {
   }, []));
 
   const first = routes[0]?.[0];
-  const region = first || { latitude: 40.4168, longitude: -3.7038 };
+  const region = coords || first || null;
 
   return (
     <View style={s.container}>
@@ -48,9 +52,16 @@ export default function HeatmapScreen() {
         {loading ? (
           <ActivityIndicator color={theme.primary} />
         ) : (
-          <Text style={s.sub}>
-            {count > 0 ? `${count} rutas · ${count * 100}% de cobertura personal` : 'Graba actividades para ver tu mapa de calor'}
-          </Text>
+          <>
+            <Text style={s.sub}>
+              {count > 0 ? `${count} rutas · ${count * 100}% de cobertura personal` : 'Graba actividades para ver tu mapa de calor'}
+            </Text>
+            {locationStatus === 'denied' ? (
+              <Text style={[s.sub, { color: theme.warning }]}>
+                Activa la ubicación para centrar el mapa donde estás.
+              </Text>
+            ) : null}
+          </>
         )}
       </View>
     </View>

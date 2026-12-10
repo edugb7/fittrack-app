@@ -117,9 +117,11 @@ export default function RouteMapScreen({ route: navRoute }) {
     ? [drawingPoints[0], drawingPoints[drawingPoints.length - 1]]
     : [];
 
+  // No hardcoded fallback: until there is a fix the camera stays where the
+  // map opened instead of claiming the athlete is in Madrid.
   const mapRegion = location
     ? { latitude: location.latitude, longitude: location.longitude, latitudeDelta: 0.05, longitudeDelta: 0.05 }
-    : { latitude: 40.4168, longitude: -3.7038, latitudeDelta: 0.05, longitudeDelta: 0.05 };
+    : null;
 
   return (
     <View style={s.container}>
@@ -127,7 +129,7 @@ export default function RouteMapScreen({ route: navRoute }) {
       <Map
         ref={mapRef}
         style={s.map}
-        initialRegion={mapRegion}
+        region={mapRegion}
         routeCoords={mapCoords}
         markers={mapMarkers}
         onPress={handleMapPress}

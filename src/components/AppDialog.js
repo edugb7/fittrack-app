@@ -13,14 +13,31 @@ import { useThemeStore } from '../store/useThemeStore';
  */
 
 let showDialog = null;
+/**
+ * Dialogs opened before the provider mounts.
+ *
+ * <p>React runs child effects before the provider's, so a screen that asks
+ * something on mount (the location rationale, for instance) used to fall back
+ * to `Alert.alert`, which is a no-op on web and lost the message. The dialog is
+ * queued instead and shown as soon as the provider registers.</p>
+ */
+let pendingDialog = null;
 
 /** Registers the mounted provider so `utils/alert` can open it imperatively. */
 export const registerDialogHandler = (handler) => {
   showDialog = handler;
+  if (handler && pendingDialog) {
+    const config = pendingDialog;
+    pendingDialog = null;
+    handler(config);
+  }
 };
 
 export const openDialog = (config) => {
-  if (!showDialog) return false;
+  if (!showDialog) {
+    pendingDialog = config;
+    return true;
+  }
   showDialog(config);
   return true;
 };

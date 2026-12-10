@@ -24,6 +24,7 @@ import { searchUsers } from '../services/dataService';
 import { exportGpx } from '../services/extraService';
 import { formatDistance, formatDuration, formatPace, formatSpeed, formatDate, estimateCalories } from '../utils/format';
 import { Alert } from '../utils/alert';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function ActivityDetailScreen({ route, navigation }) {
   const theme  = useThemeStore((s) => s.theme);
@@ -41,8 +42,17 @@ export default function ActivityDetailScreen({ route, navigation }) {
   const [tagQuery, setTagQuery] = useState('');
   const [tagResults, setTagResults] = useState([]);
   const [taggedUsers, setTaggedUsers] = useState(initialActivity?.taggedUsers || []);
+  const [currentUser, setCurrentUser] = useState(null);
 
   const s = makeStyles(theme);
+
+  // Who is looking matters: the feed opens other athletes' activities in this
+  // same screen, and the editor (title, photos, tags) must stay theirs.
+  useEffect(() => {
+    AsyncStorage.getItem('user')
+      .then((raw) => { if (raw) setCurrentUser(JSON.parse(raw)); })
+      .catch(() => {});
+  }, []);
 
   const media = useMemo(() => activity?.media || [], [activity]);
 
@@ -64,6 +74,13 @@ export default function ActivityDetailScreen({ route, navigation }) {
   }, [tagQuery]);
 
   if (!activity) return null;
+
+  const ownerId = activity.user?.id || activity.userId || null;
+  const ownerEmail = activity.user?.email || null;
+  const isOwner = Boolean(currentUser) && (
+    (ownerId && String(ownerId) === String(currentUser.id))
+    || (!ownerId && ownerEmail && currentUser.email && ownerEmail === currentUser.email)
+  );
 
   const handlePhoto = async () => {
     if (!activity.id) {
@@ -225,7 +242,7 @@ export default function ActivityDetailScreen({ route, navigation }) {
               <Text style={[s.hkText, { color: theme.secondary }]}>Salud</Text>
             </View>
           )}
-          {activity.id ? (
+          {isOwner && activity.id ? (
             <TouchableOpacity
               style={[s.editToggle, editing && { backgroundColor: color, borderColor: color }]}
               onPress={() => setEditing((v) => !v)}
@@ -374,7 +391,7 @@ export default function ActivityDetailScreen({ route, navigation }) {
             <TouchableOpacity onPress={() => Share.share({ message: m.url })}>
               <Text style={[s.videoLink, { color: theme.primary }]}>Abrir</Text>
             </TouchableOpacity>
-            {editing ? (
+            {isOwner && editing ? (
               <TouchableOpacity onPress={() => handleRemoveMedia(m.id)}>
                 <Ionicons name="trash-outline" size={15} color={theme.error} />
               </TouchableOpacity>
@@ -382,18 +399,20 @@ export default function ActivityDetailScreen({ route, navigation }) {
           </View>
         ))}
 
-        <TouchableOpacity style={s.photoBtn} onPress={handleAddPhotos} disabled={uploading}>
-          {uploading ? (
-            <ActivityIndicator color={color} />
-          ) : (
-            <>
-              <Ionicons name={media.length ? 'add-circle-outline' : 'camera-outline'} size={18} color={color} />
-              <Text style={[s.photoBtnText, { color }]}>
-                {media.length ? 'Añadir más fotos' : 'Añadir foto'}
-              </Text>
-            </>
-          )}
-        </TouchableOpacity>
+        {isOwner ? (
+          <TouchableOpacity style={s.photoBtn} onPress={handleAddPhotos} disabled={uploading}>
+            {uploading ? (
+              <ActivityIndicator color={color} />
+            ) : (
+              <>
+                <Ionicons name={media.length ? 'add-circle-outline' : 'camera-outline'} size={18} color={color} />
+                <Text style={[s.photoBtnText, { color }]}>
+                  {media.length ? 'Añadir más fotos' : 'Añadir foto'}
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Acciones */}

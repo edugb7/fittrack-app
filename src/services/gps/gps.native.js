@@ -1,5 +1,19 @@
 import * as Location from 'expo-location';
 
+/**
+ * Current permission without showing the system prompt.
+ *
+ * @returns {Promise<'granted'|'denied'|'undetermined'>}
+ */
+export const getLocationPermissionStatus = async () => {
+  try {
+    const { status } = await Location.getForegroundPermissionsAsync();
+    return status;
+  } catch {
+    return 'undetermined';
+  }
+};
+
 export const requestLocationPermission = async () => {
   const { status } = await Location.requestForegroundPermissionsAsync();
   return status === 'granted';

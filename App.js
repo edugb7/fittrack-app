@@ -17,6 +17,7 @@ import { flushQueue } from './src/services/offlineQueue';
 import { initHealthAutoSync } from './src/services/health/sync';
 import { PlayerProvider }                 from './src/music/PlayerContext';
 import { AppDialogProvider }              from './src/components/AppDialog';
+import LocationPermissionPrompt          from './src/components/LocationPermissionPrompt';
 
 // Auth
 import WelcomeScreen    from './src/screens/WelcomeScreen';
@@ -249,6 +250,7 @@ export default function App() {
     <PlayerProvider>
       <SafeAreaProvider>
         <AppDialogProvider>
+          <LocationPermissionPrompt enabled={Boolean(userToken) && !locked} />
           <StatusBar
             barStyle={theme.isDark ? 'light-content' : 'dark-content'}
             backgroundColor={theme.background}

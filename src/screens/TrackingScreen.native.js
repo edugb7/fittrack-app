@@ -341,12 +341,12 @@ export default function TrackingScreen({ route: navRoute }) {
         showsUserLocation
         showsMyLocationButton={false}
         followsUserLocation={isRunning}
-        initialRegion={{
-          latitude:       location?.latitude  ?? 40.4168,
-          longitude:      location?.longitude ?? -3.7038,
+        initialRegion={location ? {
+          latitude:       location.latitude,
+          longitude:      location.longitude,
           latitudeDelta:  0.005,
           longitudeDelta: 0.005,
-        }}
+        } : undefined}
       >
         {/* Ruta con efecto glow: polyline ancha semi-transparente + fina encima */}
         {routeCoords.length > 1 && (
