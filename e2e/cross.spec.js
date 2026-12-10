@@ -118,6 +118,11 @@ test.use({ viewport: { width: 390, height: 844 } });
 async function openBuilder(page) {
   await page.getByRole('button', { name: /Plantillas e IA del editor/ }).click();
   await page.waitForTimeout(300);
+  // Nothing is preselected any more: choose the Cross scope and activity.
+  await page.getByText('Cross y fuerza').first().click();
+  await page.waitForTimeout(300);
+  await page.getByText('Cross', { exact: true }).first().click();
+  await page.waitForTimeout(300);
 }
 
 test.describe('cross section', () => {
@@ -125,7 +130,7 @@ test.describe('cross section', () => {
     await openCross(page);
 
     await expect(page.getByText('Fuerza, funcional y WODs con coach')).toBeVisible();
-    await expect(page.getByText('WOD del coach', { exact: true })).toBeVisible();
+    await expect(page.getByText('La clase del día + WOD')).toBeVisible();
     await expect(page.getByText('Grabar sesión de Cross')).toBeVisible();
   });
 

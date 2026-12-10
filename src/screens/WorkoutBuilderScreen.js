@@ -207,7 +207,7 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
   const [workoutName,   setName]        = useState('');
   const [exercises,     setExercises]   = useState([]);
   const [difficulty,    setDifficulty]  = useState('INTERMEDIATE');
-  const [actType,       setActType]     = useState('CROSSFIT');
+  const [actType,       setActType]     = useState(null);
   const [savedWorkouts, setSaved]       = useState([]);
   const [loading,       setLoading]     = useState(false);
 

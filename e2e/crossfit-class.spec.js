@@ -140,8 +140,9 @@ test.describe('class of the day', () => {
     await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
     await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
 
-    // The configuration appears with the first exercise, and rounds start at 0.
-    await expect(editor.getByLabel('Rondas')).toHaveValue('0');
+    // Rounds belong to a format: they show up when one is selected, at 0.
+    await editor.getByText('Tabata', { exact: true }).first().click();
+    await expect(editor.getByLabel('Rondas')).toHaveValue('8');
 
     // The minutes are typed on the programmed exercise, not on the block.
     await editor.getByLabel('Minutos de Snatch').fill('6');
@@ -194,13 +195,13 @@ test.describe('format blocks', () => {
     const editor = await openCross(page);
 
     await editor.getByText('Tabata', { exact: true }).first().click();
-    await expect(editor.getByText(/Añadiendo ejercicios a este formato/)).toBeVisible();
+    await expect(editor.getByText(/sin añadir todavía/)).toBeVisible();
 
-    await editor.getByRole('button', { name: /Añadir este formato al programado/ }).click();
+    await editor.getByRole('button', { name: /Añadir formato al calentamiento/ }).click();
 
     // It lands in the programmed block and nothing stays selected.
-    await expect(editor.getByText('Programado de este bloque (1)')).toBeVisible();
-    await expect(editor.getByText(/Añadiendo ejercicios a este formato/)).toHaveCount(0);
+    await expect(editor.getByText('Estructura de la clase (1)')).toBeVisible();
+    await expect(editor.getByText(/sin añadir todavía/)).toHaveCount(0);
   });
 });
 
@@ -239,8 +240,8 @@ test.describe('accessories and order', () => {
     await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
     await expect(editor.getByLabel('Minutos de Snatch')).toBeVisible();
 
-    // The warm-up step does not list the WOD movement.
+    // The whole class stays visible while the step changes the catalogue.
     await editor.getByText('1 · Calentamiento').click();
-    await expect(editor.getByLabel('Minutos de Snatch')).toHaveCount(0);
+    await expect(editor.getByLabel('Minutos de Snatch')).toBeVisible();
   });
 });

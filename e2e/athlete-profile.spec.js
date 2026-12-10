@@ -5,6 +5,7 @@
 // publishes. Now the result opens a profile with their public activities and
 // their statistics.
 const { test, expect } = require('@playwright/test');
+const { waitForApp } = require('./helpers');
 
 const API = 'https://fitness-backend-ly8m.onrender.com';
 
@@ -96,10 +97,12 @@ async function login(page, options) {
     localStorage.setItem('token', 'test-token');
     localStorage.setItem('refreshToken', 'test-refresh');
     localStorage.setItem('user', JSON.stringify({ name: 'Tester' }));
+    // The location rationale is a one-off dialog; the suite is not about it.
+    localStorage.setItem('location-permission-asked', '1');
   });
   const calls = await mockBackend(page, options);
   await page.goto('/');
-  await expect(page.getByText('¿Qué harás hoy?')).toBeVisible({ timeout: 20_000 });
+  await waitForApp(page);
   return calls;
 }
 
@@ -109,7 +112,8 @@ test.describe('athlete profile', () => {
   test('a search result opens the athlete profile with activities and stats', async ({ page }) => {
     await login(page);
 
-    await page.getByRole('tab', { name: /Feed/i }).click();
+    // The feed is reached from Home now (the tab was replaced by Entrenar).
+    await page.getByText('Descubre atletas').click();
     await page.getByTestId('feed-search-button').click();
 
     const input = page.getByPlaceholder('Buscar atletas por nombre o usuario');
@@ -134,7 +138,8 @@ test.describe('athlete profile', () => {
   test('following from the profile updates the button without leaving the screen', async ({ page }) => {
     const calls = await login(page);
 
-    await page.getByRole('tab', { name: /Feed/i }).click();
+    // The feed is reached from Home now (the tab was replaced by Entrenar).
+    await page.getByText('Descubre atletas').click();
     await page.getByTestId('feed-search-button').click();
 
     const input = page.getByPlaceholder('Buscar atletas por nombre o usuario');

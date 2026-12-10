@@ -439,7 +439,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         })}
       </View>
 
-      <Text style={s.sectionLabel}>Qué vas a programar</Text>
+      <Text style={s.label}>Qué vas a programar</Text>
       <View style={[s.chips, { marginBottom: 12 }]}>
         {[{ key: 'CLASS', label: 'Clase entera' }, { key: 'WOD', label: 'Solo WOD' }].map((item) => {
           const active = sessionKind === item.key;
@@ -587,10 +587,9 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
       {exercises.length > 0 || programmedBlocks.length > 0 ? (
         <>
           <Text style={s.label}>
-            Programado de este bloque ({programmedBlocks.filter((blk) => currentSection.blocks.includes(blk.block)).length
-              + exercises.filter((item) => currentSection.blocks.includes(item.phase)).length})
+            Estructura de la clase ({programmedBlocks.length + exercises.length})
           </Text>
-          {programmedBlocks.filter((blk) => currentSection.blocks.includes(blk.block)).map((blk) => (
+          {programmedBlocks.map((blk) => (
             <View key={blk.uid} style={[s.exerciseRow, { alignItems: 'center' }]}>
               <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[blk.block] || tint }]} />
               <View style={{ flex: 1 }}>
@@ -614,7 +613,6 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
             </View>
           ))}
           {[...exercises]
-            .filter((item) => currentSection.blocks.includes(item.phase))
             .sort((a, b) => BLOCKS.findIndex((block) => block.key === a.phase)
               - BLOCKS.findIndex((block) => block.key === b.phase))
             .map((item) => (
@@ -785,15 +783,29 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
       >
         <Ionicons name="add-circle" size={16} color={tint} />
         <Text style={[s.addToClassText, { color: tint }]}>
-          {draftActive ? 'Añadir este formato al programado' : 'Añadir formato al programado'}
+          {block === 'WOD'
+            ? 'Añadir formato al WOD'
+            : block === 'WARMUP'
+              ? 'Añadir formato al calentamiento'
+              : `Añadir formato a ${(BLOCK_LABEL[block] || 'la clase').toLowerCase()}`}
         </Text>
       </TouchableOpacity>
       {draftActive ? (
-        <Text style={s.hint}>
-          Añadiendo ejercicios a este formato: {draftExercises.length} dentro.
-        </Text>
+        <View style={s.draftBox}>
+          <Text style={s.draftTitle}>
+            {GENERATOR_FORMATS.find((f) => f.key === format)?.label || format} · sin añadir todavía
+          </Text>
+          {draftExercises.length === 0 ? (
+            <Text style={s.draftItem}>Elige ejercicios del catálogo para este formato.</Text>
+          ) : (
+            draftExercises.map((ex) => (
+              <Text key={ex.uid} style={s.draftItem}>· {ex.name}</Text>
+            ))
+          )}
+        </View>
       ) : null}
 
+      {draftActive ? (
       <View style={s.rowTwo}>
         <View style={s.rowField}>
           <Text style={s.label}>Rondas</Text>
@@ -818,6 +830,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
           />
         </View>
       </View>
+      ) : null}
 
       {block === 'WOD' || exercises.some((item) => item.phase === 'WOD') ? (
         <>
@@ -1051,6 +1064,12 @@ const makeStyles = (theme) => StyleSheet.create({
   },
   catalogName: { fontSize: 13, fontWeight: '700', color: theme.textPrimary },
   catalogMeta: { fontSize: 10.5, color: theme.textSecondary, marginTop: 1 },
+  draftBox: {
+    borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.surfaceBorder,
+    padding: 10, marginTop: 8, backgroundColor: theme.surface,
+  },
+  draftTitle: { fontSize: 11.5, fontWeight: '800', color: theme.textSecondary, marginBottom: 4 },
+  draftItem: { fontSize: 12, color: theme.textMuted, lineHeight: 18 },
   addToClassBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: 9, borderRadius: 10, borderWidth: 1, marginBottom: 10,

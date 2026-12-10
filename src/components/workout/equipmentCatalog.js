@@ -80,6 +80,7 @@ export const MATERIAL_OPTIONS = [
   { key: 'JUMP_ROPE', label: 'Comba', icon: 'infinite-outline' },
   { key: 'BARBELL', label: 'Barra', icon: 'barbell-outline' },
   { key: 'DUMBBELLS', label: 'Mancuernas', icon: 'barbell-outline' },
+  { key: 'WEIGHTS', label: 'Pesas', icon: 'barbell-outline' },
   { key: 'KETTLEBELL', label: 'Kettlebell', icon: 'barbell-outline' },
   { key: 'PLATES', label: 'Discos', icon: 'disc-outline' },
   { key: 'BOX', label: 'Cajón', icon: 'cube-outline' },
