@@ -41,6 +41,7 @@ test.describe('class + WOD editor', () => {
     const editor = await openCross(page, (body) => { saved = body; });
 
     // Only the WOD block, one movement and a ladder.
+    await editor.getByLabel('Nombre de la clase').fill('WOD de prueba');
     await editor.getByRole('button', { name: /WOD/ }).first().click();
     await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('kettlebell swing');
     await editor.getByRole('button', { name: 'Añadir Kettlebell swing' }).first().click();
@@ -50,7 +51,7 @@ test.describe('class + WOD editor', () => {
 
     await editor.getByRole('button', { name: /Guardar clase/ }).click();
 
-    await expect(page.getByText('Clase guardada')).toBeVisible();
+    await expect(page.getByText('Clase guardada', { exact: true })).toBeVisible();
     expect(saved?.repScheme).toBe('21-15-9');
     expect(saved?.exercises?.[0]?.name).toBe('Kettlebell swing');
     expect(saved?.exercises?.[0]?.phase).toBe('WOD');

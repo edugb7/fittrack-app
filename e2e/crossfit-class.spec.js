@@ -235,8 +235,8 @@ test.describe('structure order and times', () => {
     await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('remo suave');
     await editor.getByRole('button', { name: 'Añadir Remo suave', exact: true }).click();
 
-    const warm = await editor.getByText(/Remo suave · Calentamiento/).boundingBox();
-    const wod = await editor.getByText(/Snatch · WOD/).boundingBox();
+    const warm = await editor.getByLabel('Minutos de Remo suave').boundingBox();
+    const wod = await editor.getByLabel('Minutos de Snatch').boundingBox();
 
     expect(warm.y).toBeLessThan(wod.y);
   });
@@ -253,9 +253,8 @@ test.describe('structure order and times', () => {
     await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
     await editor.getByLabel('Minutos de Snatch').fill('12');
 
-    await expect(editor.getByText('Calentamiento', { exact: true })).toBeVisible();
-    await expect(editor.getByText('8 min')).toBeVisible();
-    await expect(editor.getByText('12 min')).toBeVisible();
+    await expect(editor.getByText('8 min', { exact: true })).toBeVisible();
+    await expect(editor.getByText('12 min', { exact: true })).toBeVisible();
   });
 });
 

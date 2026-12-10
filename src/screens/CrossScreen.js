@@ -188,6 +188,7 @@ export default function CrossScreen() {
   const [repScheme, setRepScheme] = useState('');
   const [wod, setWod] = useState(null);
   const [saved, setSaved] = useState([]);
+  const [savedPick, setSavedPick] = useState(null);
 
   // ── Interval clock ─────────────────────────────────────────────────────
   const timer = useTabataTimer(INTERVAL_PRESETS[0].config);
@@ -672,7 +673,8 @@ export default function CrossScreen() {
               <TouchableOpacity
                 key={w.id}
                 style={s.savedRow}
-                onPress={() => navigation.navigate('GuidedClass', { workoutId: w.id, workoutName: w.name })}
+                onPress={() => setSavedPick(w)}
+                accessibilityRole="button"
               >
                 <Ionicons name="barbell-outline" size={16} color={ACCENT} />
                 <Text style={s.savedName} numberOfLines={1}>{w.name}</Text>
@@ -996,6 +998,29 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   className: { fontSize: 13.5, fontWeight: '800', color: theme.textPrimary },
   classMeta: { fontSize: 11, color: theme.textMuted, marginTop: 1 },
 
+  sheetBackdrop: {
+    flex: 1, backgroundColor: 'rgba(4,8,14,0.78)',
+    justifyContent: 'center', alignItems: 'center', padding: 24,
+  },
+  sheetCard: {
+    width: '100%', maxWidth: 420, borderRadius: 18, padding: 18,
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  sheetTitle: { fontSize: 16, fontWeight: '900', color: theme.textPrimary },
+  sheetSub: { fontSize: 12, color: theme.textSecondary, marginTop: 4, marginBottom: 14 },
+  sheetPrimary: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    paddingVertical: 13, borderRadius: 13,
+  },
+  sheetPrimaryText: { fontSize: 14, fontWeight: '900', color: '#08101A' },
+  sheetSecondary: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginTop: 8, paddingVertical: 12, borderRadius: 13,
+    backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  sheetSecondaryText: { fontSize: 13, fontWeight: '800', color: theme.textPrimary },
+  sheetCancel: { alignItems: 'center', paddingVertical: 12, marginTop: 4 },
+  sheetCancelText: { fontSize: 12.5, fontWeight: '700', color: theme.textSecondary },
   savedRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9,
     borderBottomWidth: 1, borderBottomColor: theme.surfaceBorder,
