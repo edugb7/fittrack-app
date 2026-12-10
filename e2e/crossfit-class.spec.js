@@ -146,7 +146,7 @@ test.describe('class of the day', () => {
 
     // The minutes are typed on the programmed exercise, not on the block.
     await editor.getByLabel('Minutos de Snatch').fill('6');
-    await expect(editor.getByText(/Total programado: 6 min/)).toBeVisible();
+    await expect(editor.getByText('6 min').first()).toBeVisible();
   });
 
   test('an exercise missing from the catalogue can be typed in', async ({ page }) => {
@@ -210,12 +210,50 @@ test.describe('accessory destination', () => {
     const editor = await openCross(page);
 
     await editor.getByText('Solo WOD').click();
-    await editor.getByText('Accesorios', { exact: true }).click();
+    await editor.getByRole('button', { name: 'Accesorios' }).click();
 
     await page.getByLabel('Nombre del accesorio').fill('Práctica de pino');
     await page.getByRole('button', { name: /Añadir accesorio/ }).last().click();
 
     await expect(editor.getByText(/Práctica de pino/).first()).toBeVisible();
+  });
+});
+
+test.describe('structure order and times', () => {
+  test('warm-up always sits above the WOD in the structure', async ({ page }) => {
+    const editor = await openCross(page);
+
+    // Add the WOD movement first.
+    await editor.getByText('3 · WOD').click();
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
+    await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+
+    // Then a warm-up one.
+    await editor.getByText('1 · Calentamiento').click();
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('remo suave');
+    await editor.getByRole('button', { name: 'Añadir Remo suave', exact: true }).click();
+
+    const warm = await editor.getByText(/Remo suave · Calentamiento/).boundingBox();
+    const wod = await editor.getByText(/Snatch · WOD/).boundingBox();
+
+    expect(warm.y).toBeLessThan(wod.y);
+  });
+
+  test('the minutes are added up per block', async ({ page }) => {
+    const editor = await openCross(page);
+
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('remo suave');
+    await editor.getByRole('button', { name: 'Añadir Remo suave', exact: true }).click();
+    await editor.getByLabel('Minutos de Remo suave').fill('8');
+
+    await editor.getByText('3 · WOD').click();
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
+    await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+    await editor.getByLabel('Minutos de Snatch').fill('12');
+
+    await expect(editor.getByText('Calentamiento', { exact: true })).toBeVisible();
+    await expect(editor.getByText('8 min')).toBeVisible();
+    await expect(editor.getByText('12 min')).toBeVisible();
   });
 });
 

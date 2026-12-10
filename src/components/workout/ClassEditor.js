@@ -299,6 +299,23 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   };
 
   /** Total programmed time: the sum of the blocks the athlete configured. */
+  const blockIndex = (key) => BLOCKS.findIndex((block) => block.key === key);
+
+  /** Format blocks and loose exercises in training order, never mixed. */
+  const structure = [
+    ...programmedBlocks.map((blk) => ({ kind: 'block', block: blk.block, data: blk })),
+    ...exercises.map((ex) => ({ kind: 'exercise', block: ex.phase, data: ex })),
+  ].sort((a, b) => blockIndex(a.block) - blockIndex(b.block));
+
+  /** Minutes programmed in one group of blocks. */
+  const minutesFor = (keys) => structure
+    .filter((entry) => keys.includes(entry.block))
+    .reduce((sum, entry) => sum + (
+      entry.kind === 'block'
+        ? Number(entry.data.timeCap) || 0
+        : Number(entry.data.minutes) || 0
+    ), 0);
+
   /** Total programmed time: the minutes the athlete set on each exercise. */
   const blockSeconds = () => exercises
     .filter((item) => Number(item.minutes) > 0)
@@ -727,59 +744,77 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
           <Text style={s.label}>
             Estructura de la clase ({programmedBlocks.length + exercises.length})
           </Text>
-          {programmedBlocks.map((blk) => (
-            <View key={blk.uid} style={[s.blockCard, { borderColor: (BLOCK_COLOR[blk.block] || tint) + '55' }]}>
-              <View style={s.blockCardHead}>
-                <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[blk.block] || tint }]} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.exerciseName}>
-                    {GENERATOR_FORMATS.find((f) => f.key === blk.format)?.label || blk.format}
-                    <Text style={s.exerciseBlock}> · {BLOCK_LABEL[blk.block] || 'WOD'}</Text>
-                  </Text>
-                  <Text style={s.exerciseBlock}>
-                    {[blk.rounds ? `${blk.rounds} rondas` : null, blk.timeCap ? `${blk.timeCap} min` : null, blk.repScheme || null]
-                      .filter(Boolean).join(' · ') || 'Sin ajustes'}
-                  </Text>
+          {structure.map((entry) => {
+            if (entry.kind === 'block') {
+              const blk = entry.data;
+              return (
+                <View key={blk.uid} style={[s.blockCard, { borderColor: (BLOCK_COLOR[blk.block] || tint) + '55' }]}>
+                  <View style={s.blockCardHead}>
+                    <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[blk.block] || tint }]} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.exerciseName}>
+                        {GENERATOR_FORMATS.find((f) => f.key === blk.format)?.label || blk.format}
+                        <Text style={s.exerciseBlock}> · {BLOCK_LABEL[blk.block] || 'WOD'}</Text>
+                      </Text>
+                      <Text style={s.exerciseBlock}>
+                        {[blk.rounds ? `${blk.rounds} rondas` : null, blk.timeCap ? `${blk.timeCap} min` : null, blk.repScheme || null]
+                          .filter(Boolean).join(' · ') || 'Sin ajustes'}
+                      </Text>
+                    </View>
+                    <TouchableOpacity onPress={() => removeFormatBlock(blk.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${blk.format}`}>
+                      <Ionicons name="trash-outline" size={16} color={theme.error} />
+                    </TouchableOpacity>
+                  </View>
+
+                  {(blk.exercises || []).map((ex) => (
+                    <View key={ex.uid} style={{ marginTop: 8 }}>
+                      <Text style={s.exerciseName}>{ex.name}</Text>
+                      {exerciseFields(ex, (patch) => patchBlockExercise(blk.uid, ex.uid, patch))}
+                    </View>
+                  ))}
                 </View>
-                <TouchableOpacity onPress={() => removeFormatBlock(blk.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${blk.format}`}>
+              );
+            }
+
+            const item = entry.data;
+            return (
+              <View key={item.uid} style={s.exerciseRow}>
+                <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[item.phase] || ACCENT }]} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.exerciseName} numberOfLines={1}>
+                    {item.name}
+                    <Text style={s.exerciseBlock}> · {BLOCK_LABEL[item.phase] || item.phase}</Text>
+                  </Text>
+                  {exerciseFields(item, (patch) => patchExercise(item.uid, patch))}
+                </View>
+                <TouchableOpacity onPress={() => removeExercise(item.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${item.name}`}>
                   <Ionicons name="trash-outline" size={16} color={theme.error} />
                 </TouchableOpacity>
               </View>
-
-              {(blk.exercises || []).map((ex) => (
-                <View key={ex.uid} style={{ marginTop: 8 }}>
-                  <Text style={s.exerciseName}>{ex.name}</Text>
-                  {exerciseFields(ex, (patch) => patchBlockExercise(blk.uid, ex.uid, patch))}
-                </View>
-              ))}
-            </View>
-          ))}
-          {[...exercises]
-            .sort((a, b) => BLOCKS.findIndex((block) => block.key === a.phase)
-              - BLOCKS.findIndex((block) => block.key === b.phase))
-            .map((item) => (
-            <View key={item.uid} style={s.exerciseRow}>
-              <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[item.phase] || ACCENT }]} />
-              <View style={{ flex: 1 }}>
-                <Text style={s.exerciseName} numberOfLines={1}>
-                  {item.name}
-                  <Text style={s.exerciseBlock}> · {BLOCK_LABEL[item.phase] || item.phase}</Text>
-                </Text>
-                {exerciseFields(item, (patch) => patchExercise(item.uid, patch))}
-              </View>
-              <TouchableOpacity onPress={() => removeExercise(item.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${item.name}`}>
-                <Ionicons name="trash-outline" size={16} color={theme.error} />
-              </TouchableOpacity>
-            </View>
-          ))}
+            );
+          })}
         </>
       ) : null}
 
-      <Text style={s.hint}>
-        {blockSeconds() > 0
-          ? `Total programado: ${Math.round(blockSeconds() / 60)} min · el WOD mantiene su time cap de ${timeCap || 0} min.`
-          : 'Añade minutos a los ejercicios para ver el tiempo total programado.'}
-      </Text>
+      <View style={s.timeSummary}>
+        {[
+          { label: 'Calentamiento', minutes: minutesFor(['WARMUP']) },
+          { label: 'Fuerza/Técnica', minutes: minutesFor(['STRENGTH', 'SKILL', 'GYMNASTICS']) },
+          { label: 'WOD', minutes: minutesFor(['WOD']) },
+          { label: 'Accesorios', minutes: minutesFor(['ACCESSORY']) },
+        ].map((row) => (
+          <View key={row.label} style={s.timeSummaryRow}>
+            <Text style={s.timeSummaryLabel}>{row.label}</Text>
+            <Text style={[s.timeSummaryValue, row.minutes > 0 && { color: tint }]}>{row.minutes} min</Text>
+          </View>
+        ))}
+        <View style={s.timeSummaryRow}>
+          <Text style={[s.timeSummaryLabel, { fontWeight: '900' }]}>Total</Text>
+          <Text style={[s.timeSummaryValue, { fontWeight: '900' }]}>
+            {minutesFor(['WARMUP', 'STRENGTH', 'SKILL', 'GYMNASTICS', 'WOD', 'ACCESSORY'])} min
+          </Text>
+        </View>
+      </View>
 
       <Text style={s.sectionLabel}>{isWod ? 'Configuración del WOD' : `Configuración de ${BLOCK_LABEL[block] || 'la clase'}`}</Text>
       <Text style={s.subLabel}>Formato, tiempo y material del bloque</Text>
@@ -1125,6 +1160,13 @@ const makeStyles = (theme) => StyleSheet.create({
     backgroundColor: theme.surface,
   },
   blockCardHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  timeSummary: {
+    borderRadius: 12, borderWidth: 1, borderColor: theme.surfaceBorder,
+    backgroundColor: theme.surfaceElevated, padding: 12, marginTop: 12, gap: 6,
+  },
+  timeSummaryRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  timeSummaryLabel: { fontSize: 12, color: theme.textSecondary, fontWeight: '700' },
+  timeSummaryValue: { fontSize: 12, color: theme.textPrimary, fontWeight: '800' },
   draftBox: {
     borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.surfaceBorder,
     padding: 10, marginTop: 8, backgroundColor: theme.surface,
