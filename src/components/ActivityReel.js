@@ -1,14 +1,20 @@
 import React, { useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Dimensions, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { ACTIVITY_COLORS, ACTIVITY_ICONS, ACTIVITY_TYPE_MAP } from '../theme/colors';
 import { webScrollProps } from '../theme/webTheme';
 import { formatDateTime, formatDistance, formatDuration } from '../utils/format';
 
-/** Height of one reel card: tall enough for a photo, short enough to peek. */
-export const REEL_HEIGHT = 226;
+/**
+ * One card, sized so the next one peeks: that peek is what tells the athlete
+ * the strip scrolls. A full-width card looked like a page of its own.
+ */
 const GAP = 12;
+const SCREEN_W = Dimensions.get('window').width;
+export const REEL_HEIGHT = 204;
+const CARD_W = Math.min(Math.round(SCREEN_W * 0.72), 290);
+const STEP = CARD_W + GAP;
 
 const typeOf = (item) => {
   const raw = item?.activityType;
@@ -41,8 +47,8 @@ export default function ActivityReel({
   const s = makeStyles(theme);
 
   const onScroll = (event) => {
-    const y = event.nativeEvent.contentOffset.y;
-    const next = Math.round(y / (REEL_HEIGHT + GAP));
+    const x = event.nativeEvent.contentOffset.x;
+    const next = Math.round(x / STEP);
     if (next !== index) setIndex(Math.max(0, Math.min(items.length - 1, next)));
   };
 
@@ -61,16 +67,16 @@ export default function ActivityReel({
         <>
           <ScrollView
             ref={scrollRef}
-            style={{ height: REEL_HEIGHT }}
-            contentContainerStyle={{ gap: GAP }}
-            showsVerticalScrollIndicator={false}
-            snapToInterval={REEL_HEIGHT + GAP}
+            horizontal
+            contentContainerStyle={{ gap: GAP, paddingHorizontal: 20 }}
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={STEP}
             decelerationRate="fast"
             disableIntervalMomentum
             onScroll={onScroll}
             scrollEventThrottle={16}
-            {...webScrollProps('y')}
-            dataSet={{ ftSnap: 'y' }}
+            {...webScrollProps('x')}
+            dataSet={{ ftSnap: 'x' }}
           >
             {items.map((item, i) => {
               const typeName = typeOf(item);
@@ -82,7 +88,7 @@ export default function ActivityReel({
               return (
                 <TouchableOpacity
                   key={item.id || `reel-${i}`}
-                  style={[s.card, { height: REEL_HEIGHT, borderColor: color + '44' }]}
+                  style={[s.card, { width: CARD_W, height: REEL_HEIGHT, borderColor: color + '44' }]}
                   onPress={() => onOpen?.(item)}
                   activeOpacity={0.9}
                   accessibilityRole="button"
@@ -165,7 +171,7 @@ const makeStyles = (theme) => StyleSheet.create({
     borderRadius: 20, overflow: 'hidden', borderWidth: 1,
     backgroundColor: theme.surface, justifyContent: 'space-between',
   },
-  ghostIcon: { position: 'absolute', right: -18, bottom: -22, transform: [{ rotate: '-12deg' }] },
+  ghostIcon: { position: 'absolute', right: -22, bottom: -24, transform: [{ rotate: '-12deg' }] },
   shadeTop: {
     position: 'absolute', top: 0, left: 0, right: 0, height: 72,
     backgroundColor: 'rgba(4, 8, 14, 0.35)',
@@ -189,7 +195,7 @@ const makeStyles = (theme) => StyleSheet.create({
   authorName: { fontSize: 12, fontWeight: '800', color: '#fff' },
 
   cardFooter: { padding: 14, gap: 2 },
-  big: { fontSize: 30, fontWeight: '900', color: '#fff', letterSpacing: -0.5 },
+  big: { fontSize: 26, fontWeight: '900', color: '#fff', letterSpacing: -0.5 },
   meta: { fontSize: 12, color: 'rgba(255,255,255,0.82)', fontWeight: '600' },
   cardTitle: { fontSize: 12, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
   counter: {

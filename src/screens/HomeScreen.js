@@ -20,6 +20,10 @@ import { openExternal } from '../utils/links';
 
 const { width } = Dimensions.get('window');
 
+/** PaceForge is the plan engine; this app is where the plan is followed. */
+const PACEFORGE_URL = 'https://paceforge-web.onrender.com';
+const PACE_COLOR = '#FF6B35';
+
 /** How a race sport is shown on the card. */
 const SPORT_LABEL = {
   RUNNING: 'Carrera',
@@ -304,6 +308,46 @@ export default function HomeScreen() {
           </View>
         )}
       />
+
+      {/* Bridge to PaceForge: it is the plan engine, not a second app. */}
+      <View style={s.paceCard}>
+        <View style={s.paceTop}>
+          <View style={s.paceIcon}>
+            <Ionicons name="layers-outline" size={20} color={PACE_COLOR} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.paceKicker}>PLANES DE ENTRENAMIENTO</Text>
+            <Text style={s.paceTitle}>Crea tu plan con PaceForge</Text>
+          </View>
+        </View>
+
+        <Text style={s.paceText}>
+          PaceForge es nuestro motor de periodización: eliges carrera, fecha y nivel, y genera
+          el plan semana a semana. Descárgalo y tráelo aquí para seguirlo junto a tus entrenos.
+        </Text>
+
+        <View style={s.paceActions}>
+          <TouchableOpacity
+            style={[s.paceBtn, { backgroundColor: PACE_COLOR }]}
+            onPress={() => openExternal(PACEFORGE_URL, {
+              failureMessage: 'No se pudo abrir PaceForge. Comprueba tu conexión.',
+            })}
+            accessibilityRole="button"
+          >
+            <Text style={s.paceBtnText}>Crear mi plan</Text>
+            <Ionicons name="open-outline" size={14} color="#08101A" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={s.paceGhost}
+            onPress={() => navigation.navigate('WorkoutImport')}
+            accessibilityRole="button"
+          >
+            <Ionicons name="download-outline" size={15} color={PACE_COLOR} />
+            <Text style={[s.paceGhostText, { color: PACE_COLOR }]}>Importar mi plan</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
 
       {/* Entrena: one grid instead of five full-width cards */}
       <Text style={[s.sectionTitle, s.sectionPad, { marginTop: 22 }]}>Entrena</Text>
@@ -699,6 +743,30 @@ const makeStyles = (theme) => StyleSheet.create({
   socialAvatarText: { fontSize: 15, fontWeight: '900' },
   socialAuthor: { fontSize: 13, fontWeight: '800', color: theme.textPrimary },
   socialMeta: { fontSize: 11, color: theme.textSecondary, marginTop: 2 },
+  paceCard: {
+    marginHorizontal: 20, marginBottom: 22, padding: 16, borderRadius: 18,
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: PACE_COLOR + '55',
+  },
+  paceTop: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  paceIcon: {
+    width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: PACE_COLOR + '22',
+  },
+  paceKicker: { fontSize: 9.5, fontWeight: '900', letterSpacing: 1, color: PACE_COLOR },
+  paceTitle: { fontSize: 15.5, fontWeight: '800', color: theme.textPrimary, marginTop: 1 },
+  paceText: { fontSize: 12, lineHeight: 18, color: theme.textSecondary, marginTop: 10 },
+  paceActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  paceBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 11, borderRadius: 12,
+  },
+  paceBtnText: { fontSize: 13, fontWeight: '900', color: '#08101A' },
+  paceGhost: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: PACE_COLOR + '66',
+  },
+  paceGhostText: { fontSize: 12.5, fontWeight: '800' },
+
   socialTypeIcon: {
     width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
   },

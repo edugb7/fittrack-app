@@ -204,6 +204,18 @@ test.describe('home page', () => {
     await expect(page.getByText('HIIT sin material')).toBeVisible();
   });
 
+  test('the home points at PaceForge as the plan engine', async ({ page }) => {
+    await login(page);
+
+    await expect(page.getByText('Crea tu plan con PaceForge')).toBeVisible();
+    await expect(page.getByText(/motor de periodización/)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Crear mi plan/ })).toBeVisible();
+
+    // The plan comes back through the importer, not through a dead end.
+    await page.getByRole('button', { name: /Importar mi plan/ }).click();
+    await expect(page.getByText('Importar entrenamiento')).toBeVisible();
+  });
+
   test('the train grid exposes every entry point', async ({ page }) => {
     await login(page);
 

@@ -496,7 +496,9 @@ export default function CrossScreen() {
             />
           </View>
 
-          <View style={s.clockActions}>
+          {/* One action per row: three text buttons side by side collided on
+              a 390 px screen. */}
+          <View style={s.clockPrimary}>
             {timer.running ? (
               <TouchableOpacity style={[s.clockBtn, s.clockBtnGhost]} onPress={timer.pause}>
                 <Ionicons name="pause" size={20} color={theme.textPrimary} />
@@ -508,6 +510,8 @@ export default function CrossScreen() {
                 <Text style={[s.clockBtnText, { color: '#fff' }]}>Iniciar</Text>
               </TouchableOpacity>
             )}
+          </View>
+          <View style={s.clockSecondary}>
             <TouchableOpacity style={[s.clockBtn, s.clockBtnGhost]} onPress={timer.reset}>
               <Ionicons name="refresh" size={18} color={theme.textSecondary} />
               <Text style={[s.clockBtnText, { color: theme.textSecondary }]}>Reiniciar</Text>
@@ -542,6 +546,14 @@ export default function CrossScreen() {
           <Text style={s.hint}>
             {INTERVAL_PRESETS.find((p) => p.key === protocol)?.hint}
           </Text>
+
+          <TouchableOpacity
+            style={[s.clockBtn, s.clockBtnGhost, { marginTop: 12 }]}
+            onPress={() => navigation.navigate('CrossfitTimer')}
+          >
+            <Ionicons name="stopwatch-outline" size={18} color={ACCENT} />
+            <Text style={[s.clockBtnText, { color: ACCENT }]}>Cronómetro completo</Text>
+          </TouchableOpacity>
         </View>
 
         {/* ── Coach WOD generator ─────────────────────────────────────── */}
@@ -1139,6 +1151,8 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: 14, paddingHorizontal: 8, borderRadius: 13,
   },
+  clockPrimary: { flexDirection: 'row', marginTop: 18, alignSelf: 'stretch' },
+  clockSecondary: { flexDirection: 'row', gap: 10, marginTop: 10, alignSelf: 'stretch' },
   clockBtnGhost: { backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.surfaceBorder },
   clockBtnText: { fontSize: 12.5, fontWeight: '800' },
 
