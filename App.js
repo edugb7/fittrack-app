@@ -94,7 +94,7 @@ function MainTabs({ setUserToken }) {
             Home:    focused ? 'home'            : 'home-outline',
             Track:   focused ? 'radio-button-on' : 'radio-button-off',
             Cross:   focused ? 'barbell'         : 'barbell-outline',
-            Feed:    focused ? 'people'          : 'people-outline',
+            Training: focused ? 'fitness'        : 'fitness-outline',
             Social:  focused ? 'sparkles'        : 'sparkles-outline',
             Profile: focused ? 'person'          : 'person-outline',
           };
@@ -105,7 +105,11 @@ function MainTabs({ setUserToken }) {
       <Tab.Screen name="Home"    component={HomeScreen}      options={{ tabBarLabel: 'Inicio' }} />
       <Tab.Screen name="Track"   component={TrackingScreen}  options={{ tabBarLabel: 'Grabar' }} />
       <Tab.Screen name="Cross"   component={CrossScreen}     options={{ tabBarLabel: 'Cross' }} />
-      <Tab.Screen name="Feed"    component={FeedScreen}      options={{ tabBarLabel: 'Feed' }} />
+      {/* Entrenamientos takes the slot the community feed used to occupy: the
+          feed is read on Home, and this is a screen the athlete opens daily. */}
+      <Tab.Screen name="Training" options={{ tabBarLabel: 'Entrenar' }}>
+        {(props) => <WorkoutBuilderScreen {...props} asTab />}
+      </Tab.Screen>
       <Tab.Screen name="Social"  component={SocialHubScreen} options={{ tabBarLabel: 'Social' }} />
       <Tab.Screen name="Profile" options={{ tabBarLabel: 'Perfil' }}>
         {(props) => <ProfileScreen {...props} setUserToken={setUserToken} />}
@@ -281,6 +285,7 @@ export default function App() {
                 </Stack.Screen>
                 <Stack.Screen name="ActivityDetail"  component={ActivityDetailScreen} />
                 <Stack.Screen name="ActivityFeed"    component={ActivityFeedScreen} />
+                <Stack.Screen name="Feed"            component={FeedScreen} />
                 <Stack.Screen name="CrossfitTimer"   component={CrossfitTimerScreen} />
                 <Stack.Screen name="WorkoutBuilder"  component={WorkoutBuilderScreen} />
                 <Stack.Screen name="RouteMap"        component={RouteMapScreen} />

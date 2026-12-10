@@ -116,15 +116,21 @@ test.describe('class of the day', () => {
     await expect(page.getByTestId('class-editor').getByRole('button', { name: '8-6-4' })).toBeVisible();
   });
 
-  test('each block has its own time and the total adds up', async ({ page }) => {
+  test('the time of each block and each exercise is editable', async ({ page }) => {
     const editor = await openCross(page);
 
-    await expect(editor.getByText('Tiempo por bloque (min)')).toBeVisible();
+    // The block time sits next to the block the athlete is adding to.
     await editor.getByLabel('Minutos de Calentamiento').fill('8');
-    await editor.getByLabel('Minutos de Fuerza').fill('12');
+    // 8 + 15 + 10 + 10 + 5 + 20 = 68
+    await expect(editor.getByText(/Total programado: 68 min/)).toBeVisible();
 
-    // 8 + 12 + 10 + 10 + 5 + 20 = 65
-    await expect(editor.getByText(/Total programado: 65 min/)).toBeVisible();
+    // A programmed exercise carries its own minutes, taken from its block.
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
+    await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+    await expect(editor.getByLabel('Minutos de Snatch')).toHaveValue('8');
+
+    await editor.getByLabel('Minutos de Snatch').fill('6');
+    await expect(editor.getByText(/Total programado: 6 min/)).toBeVisible();
   });
 
   test('an exercise missing from the catalogue can be typed in', async ({ page }) => {

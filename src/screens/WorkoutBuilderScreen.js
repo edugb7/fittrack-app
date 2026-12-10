@@ -15,7 +15,7 @@ import * as DocumentPicker    from 'expo-document-picker';
 import { useSafeAreaInsets }  from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useThemeStore }      from '../store/useThemeStore';
-import { createWorkout, importWorkout, getMyWorkouts, deleteWorkout,
+import { createWorkout, importWorkout, getMyWorkouts, deleteWorkout, updateWorkout,
   getWorkoutTemplates, cloneWorkoutTemplate }
   from '../services/dataService';
 import { getCrossfitBenchmarks, getGeneratorEquipment, getGeneratorMuscles, generateWorkout,
@@ -25,6 +25,9 @@ import { ACTIVITIES_LIST }    from '../theme/colors';
 import { Alert } from '../utils/alert';
 import { MAX_LENGTHS } from '../utils/validation';
 import PhaseEditor, { phasesToExercises, exerciseToPhase } from '../components/workout/PhaseEditor';
+import {
+  BLOCKS, BLOCK_COLOR, BLOCK_LABEL, byBlock, search as searchCatalog,
+} from '../components/workout/exerciseCatalog';
 import {
   buildGeneratePayload, GENERATOR_FORMATS, GENERATOR_DURATIONS,
 } from '../components/workout/generatorConfig';
@@ -48,36 +51,31 @@ const WOD_HINT = {
   HYPERTROPHY: 'Series de 8-15 reps con máquinas o pesos, descansos cortos y foco en un músculo.',
 };
 
-const EXERCISE_LIBRARY = [
-  { name: 'Sentadilla',        muscle: 'Piernas',   icon: 'body-outline' },
-  { name: 'Press de banca',    muscle: 'Pecho',     icon: 'barbell-outline' },
-  { name: 'Dominadas',         muscle: 'Espalda',   icon: 'fitness-outline' },
-  { name: 'Peso muerto',       muscle: 'Espalda',   icon: 'barbell-outline' },
-  { name: 'Press militar',     muscle: 'Hombros',   icon: 'barbell-outline' },
-  { name: 'Burpees',           muscle: 'Full body', icon: 'flash-outline' },
-  { name: 'Flexiones',         muscle: 'Pecho',     icon: 'fitness-outline' },
-  { name: 'Abdominales',       muscle: 'Core',      icon: 'medal-outline' },
-  { name: 'Fondos',            muscle: 'Tríceps',   icon: 'body-outline' },
-  { name: 'Zancadas',          muscle: 'Piernas',   icon: 'walk-outline' },
-  { name: 'Mountain Climbers', muscle: 'Core',      icon: 'trending-up-outline' },
-  { name: 'Box jumps',         muscle: 'Piernas',   icon: 'arrow-up-outline' },
-  { name: 'Kettlebell swing',  muscle: 'Full body', icon: 'barbell-outline' },
-  { name: 'Pull-ups',          muscle: 'Espalda',   icon: 'arrow-up-circle-outline' },
-  // Gimnasio: máquinas y poleas
-  { name: 'Press pecho máquina',   muscle: 'Pecho',   icon: 'barbell-outline' },
-  { name: 'Pec deck',              muscle: 'Pecho',   icon: 'fitness-outline' },
-  { name: 'Jalón al pecho',        muscle: 'Espalda', icon: 'arrow-down-circle-outline' },
-  { name: 'Remo en máquina',       muscle: 'Espalda', icon: 'barbell-outline' },
-  { name: 'Remo en polea baja',    muscle: 'Espalda', icon: 'git-branch-outline' },
-  { name: 'Press hombro máquina',  muscle: 'Hombros', icon: 'barbell-outline' },
-  { name: 'Face pull en polea',    muscle: 'Hombros', icon: 'git-branch-outline' },
-  { name: 'Prensa de piernas',     muscle: 'Piernas', icon: 'body-outline' },
-  { name: 'Extensión cuádriceps',  muscle: 'Piernas', icon: 'body-outline' },
-  { name: 'Curl femoral',          muscle: 'Piernas', icon: 'body-outline' },
-  { name: 'Hip thrust',            muscle: 'Glúteos', icon: 'body-outline' },
-  { name: 'Curl bíceps polea',     muscle: 'Brazos',  icon: 'barbell-outline' },
-  { name: 'Extensión tríceps polea', muscle: 'Brazos', icon: 'barbell-outline' },
+/**
+ * Guesses the block a movement belongs to from its name.
+ *
+ * <p>The AI generator writes a session as one flat list, including its own
+ * warm-up and cool-down. Sorting those into blocks by hand after every
+ * generation is busywork, so the obvious cases are recognised here. Anything
+ * unrecognised stays in the WOD, which is the safe default.</p>
+ */
+const PHASE_HINTS = [
+  { phase: 'WARMUP',   re: /calentamiento|warm[\s-]?up|activaci[oó]n|movilidad articular|salto de comba|trote|remo suave|bike suave/i },
+  { phase: 'MOBILITY', re: /movilidad|estiramiento|stretch|foam roll|cat[\s-]?cow|pigeon|apertura|dislocaci/i },
+  { phase: 'STRENGTH', re: /^(snatch|clean|jerk|deadlift|squat|press|bench|thruster|hip thrust|peso muerto|sentadilla|press banca)/i },
+  { phase: 'SKILL',    re: /t[eé]cnica|skill|drill|snatch balance|handstand|muscle[\s-]?up/i },
+  { phase: 'GYMNASTICS', re: /pull[\s-]?up|toes[\s-]?to[\s-]?bar|chest[\s-]?to[\s-]?bar|ring|pistol|dip|hollow|l[\s-]?sit|rope climb/i },
 ];
+
+const inferPhase = (name) => {
+  const value = String(name || '');
+  for (const rule of PHASE_HINTS) {
+    if (rule.re.test(value)) return rule.phase;
+  }
+  return 'WOD';
+};
+
+
 
 const DIFFICULTIES = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'];
 const DIFF_LABELS  = { BEGINNER: 'Principiante', INTERMEDIATE: 'Intermedio', ADVANCED: 'Avanzado' };
@@ -135,7 +133,7 @@ const formatMinutes = (seconds) => {  if (!seconds) return '—';
 // ── Campo numérico aislado (memo + estado local) ─────────────────────────────
 
 const ExerciseField = memo(function ExerciseField({
-  initialValue, label, onCommit, theme,
+  initialValue, label, onCommit, theme, decimal = false, suffix,
 }) {
   const [val, setVal] = useState(String(initialValue ?? ''));
   // The parent can replace the value from elsewhere (a generated WOD, a template,
@@ -159,8 +157,11 @@ const ExerciseField = memo(function ExerciseField({
         value={val}
         onChangeText={setVal}
         onBlur={() => onCommit(val)}
-        keyboardType="number-pad"
+        // `decimal-pad` is the only keyboard that offers a separator, and a
+        // plate load of 22,5 kg is not an edge case.
+        keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
         returnKeyType="done"
+        placeholder={suffix || ''}
         placeholderTextColor={theme.textMuted}
       />
     </View>
@@ -186,7 +187,7 @@ const fieldStyles = (theme) => StyleSheet.create({
 
 // ── Pantalla principal ───────────────────────────────────────────────────────
 
-export default function WorkoutBuilderScreen() {
+export default function WorkoutBuilderScreen({ asTab = false } = {}) {
   const theme      = useThemeStore((s) => s.theme);
   const insets     = useSafeAreaInsets();
   const navigation = useNavigation();
@@ -223,6 +224,26 @@ export default function WorkoutBuilderScreen() {
   const [phases,        setPhases]        = useState([]);
   const [hybridRace,    setHybridRace]    = useState(null);
 
+  /**
+   * Id of the workout being edited, or null when creating a new one.
+   *
+   * <p>Saved workouts had no edit action at all: the only thing you could do
+   * with a session was delete it. With this id the same form saves in place.</p>
+   */
+  const [editingId,     setEditingId]     = useState(null);
+
+  /**
+   * `CLASS` programs the whole session (warm-up, strength, skill, WOD);
+   * `WOD` programs only the metcon.
+   *
+   * <p>They are the same form: the difference is which blocks are offered and
+   * how the saved session is presented, so switching does not lose work.</p>
+   */
+  const [sessionType,   setSessionType]   = useState('CLASS');
+  /** Block the next exercise from the library is added to. */
+  const [activeBlock,   setActiveBlock]   = useState('WOD');
+  const [catalogQuery,  setCatalogQuery]  = useState('');
+
   const [templates,      setTemplates]      = useState([]);
   const [templateFilter, setTemplateFilter] = useState(
     route.params?.scope === 'cross' ? 'CROSSFIT' : null,
@@ -241,6 +262,7 @@ export default function WorkoutBuilderScreen() {
   const [genMinutes,     setGenMinutes]     = useState(20);
   const [customMinutes,  setCustomMinutes]  = useState('');
   const [genGoal,        setGenGoal]        = useState('');
+  const [genSessionType, setGenSessionType] = useState('CLASS');
   const [generating,     setGenerating]     = useState(false);
   const [generated,      setGenerated]      = useState(null);
   const [savingGenerated, setSavingGenerated] = useState(false);
@@ -285,15 +307,20 @@ export default function WorkoutBuilderScreen() {
         // A stable id: index-based keys made React remount every row below a
         // removed exercise, and the typed numbers vanished with it.
         uid: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        sets: 3,
-        reps: 12,
-        durationSeconds: null,
-        restSeconds: 60,
+        // Keep the catalogue's own starting point: a snatch is 5×3 and a wall
+        // ball 3×20, so forcing every movement to 3×12 was actively wrong.
+        sets: ex.sets ?? 3,
+        reps: ex.reps ?? (ex.timed ? null : 10),
+        durationSeconds: ex.durationSeconds ?? null,
+        restSeconds: ex.restSeconds ?? 60,
         weight: null,
+        // Which block of the session this movement belongs to. "Solo WOD" has
+        // a single block, so everything lands there whatever is selected.
+        phase: ex.phase || (sessionType === 'WOD' ? 'WOD' : activeBlock),
         orderIndex: prev.length,
       },
     ]);
-  }, []);
+  }, [sessionType, activeBlock]);
 
   const removeExercise = useCallback((i) => {
     setExercises((prev) => prev
@@ -305,7 +332,11 @@ export default function WorkoutBuilderScreen() {
     // An empty field means "not set", not zero: forcing 0 made it impossible to
     // clear a value without typing over it.
     const trimmed = String(rawVal ?? '').trim();
-    const parsed = trimmed === '' ? null : parseInt(trimmed, 10);
+    // Weight is the one field that is routinely fractional: 22,5 kg is a real
+    // plate load, and parseInt would silently turn it into 22.
+    const parsed = trimmed === ''
+      ? null
+      : field === 'weight' ? parseFloat(trimmed.replace(',', '.')) : parseInt(trimmed, 10);
     setExercises((prev) => {
       const copy = [...prev];
       copy[i] = { ...copy[i], [field]: Number.isNaN(parsed) ? null : parsed };
@@ -431,6 +462,9 @@ export default function WorkoutBuilderScreen() {
         difficulty,
         targetMuscles: resolvedTargetMuscles(),
         goal: genGoal,
+        // The AI produces the same two shapes as the manual builder: a whole
+        // class or just the metcon.
+        sessionType: genSessionType,
       }));
       setGenerated(data);
     } catch (e) {
@@ -496,8 +530,18 @@ export default function WorkoutBuilderScreen() {
       durationSeconds: e.durationSeconds ?? null,
       restSeconds: e.restSeconds ?? 0,
       weight: e.weight ?? null,
+      // The generator already writes a warm-up and a cool-down; reading the
+      // block out of the name puts each movement where the athlete expects it
+      // instead of dumping a whole class into the WOD list.
+      phase: e.phase || inferPhase(e.name),
       orderIndex: i,
     })));
+    setSessionType(
+      (g.exercises || []).some((e) => inferPhase(e.name) !== 'WOD') ? 'CLASS' : 'WOD',
+    );
+    setActiveBlock('WOD');
+    // Editing a generated session must not overwrite a different saved one.
+    setEditingId(null);
     setSegments([]);
     setPhases([]);
     setLoadedTemplate(null);
@@ -566,6 +610,67 @@ export default function WorkoutBuilderScreen() {
     }
   };
 
+  /**
+   * Loads a saved workout back into the form.
+   *
+   * <p>Before this existed the only action on a saved session was delete, which
+   * is what "no deja editarlos casi nada" actually meant: there was nothing to
+   * tap.</p>
+   */
+  const startEdit = useCallback((item) => {
+    setEditingId(item.id);
+    setName(item.name || '');
+    setDifficulty(item.difficulty || 'INTERMEDIATE');
+    setActType(item.activityType || 'CROSSFIT');
+    setWodType(item.wodType || 'FOR_TIME');
+    setRounds(item.rounds ? String(item.rounds) : '');
+    setTimeCapMin(item.timeCapSeconds ? String(Math.round(item.timeCapSeconds / 60)) : '');
+    setRepScheme(item.repScheme || '');
+    setCoachNotes(item.coachNotes || '');
+    setEquipment(item.equipment || '');
+    setSegments(item.segments || []);
+    setPhases([]);
+    setHybridRace(null);
+    setLoadedTemplate(null);
+
+    // Map the stored exercises back into the editable shape. `phase` may be
+    // null on sessions saved before blocks existed; those are treated as WOD so
+    // the list still renders in one coherent group.
+    const loaded = (item.exercises || []).map((e, i) => ({
+      uid: e.id || `edit-${i}-${e.name}`,
+      name: e.name,
+      muscle: e.muscleGroup || '',
+      description: e.description || '',
+      cue: e.cue || '',
+      sets: e.sets ?? null,
+      reps: e.reps ?? null,
+      durationSeconds: e.durationSeconds ?? null,
+      restSeconds: e.restSeconds ?? null,
+      weight: e.weight ?? null,
+      phase: e.phase || 'WOD',
+      orderIndex: e.orderIndex ?? i,
+    }));
+    setExercises(loaded);
+    setSessionType(loaded.some((e) => e.phase && e.phase !== 'WOD') ? 'CLASS' : 'WOD');
+    setActiveBlock(loaded[0]?.phase || 'WOD');
+    setTab('build');
+  }, []);
+
+  const cancelEdit = useCallback(() => {
+    setEditingId(null);
+    setName('');
+    setExercises([]);
+    setRepScheme('');
+    setCoachNotes('');
+    setEquipment('');
+    setRounds('');
+    setTimeCapMin('');
+    setSegments([]);
+    setPhases([]);
+    setHybridRace(null);
+    setLoadedTemplate(null);
+  }, []);
+
   const handleSave = async () => {
     const name = workoutName.trim();
     if (!name)                  return Alert.alert('Falta el nombre', 'Dale un nombre al entrenamiento');
@@ -591,7 +696,7 @@ export default function WorkoutBuilderScreen() {
 
     setLoading(true);
     try {
-      await createWorkout({
+      const payload = {
         name,
         difficulty,
         activityType: actType,
@@ -615,18 +720,33 @@ export default function WorkoutBuilderScreen() {
         equipment: equipment.trim() || null,
         exercises: (phases.length > 0 ? phasesToExercises(phases) : exercises).map((e, i) => ({
           name:            e.name,
-          sets:            e.sets,
-          reps:            e.reps,
+          sets:            e.sets ?? null,
+          reps:            e.reps ?? null,
           durationSeconds: e.durationSeconds || null,
-          restSeconds:     e.restSeconds,
-          weight:          e.weight || null,
-          muscleGroup:     e.muscle?.toUpperCase(),
+          restSeconds:     e.restSeconds ?? null,
+          // The load is the whole point of a strength block: it was dropped on
+          // the floor before, so a 5×3 snatch saved without its kilos.
+          weight:          e.weight ?? null,
+          muscleGroup:     e.muscle ? e.muscle.toUpperCase() : null,
           description:     e.description || null,
           cue:             e.cue || null,
+          // Which block of the session this belongs to. A movement added
+          // before blocks existed has no phase and is treated as part of the WOD.
+          phase:           e.phase || 'WOD',
           orderIndex:      i,
         })),
-      });
-      Alert.alert('✅ Guardado', `"${name}" guardado correctamente`);
+      };
+
+      if (editingId) {
+        await updateWorkout(editingId, payload);
+      } else {
+        await createWorkout(payload);
+      }
+
+      Alert.alert(
+        editingId ? '✅ Actualizado' : '✅ Guardado',
+        `"${name}" ${editingId ? 'actualizado' : 'guardado'} correctamente`,
+      );
       setName('');
       setExercises([]);
       setRepScheme('');
@@ -638,6 +758,7 @@ export default function WorkoutBuilderScreen() {
       setPhases([]);
       setHybridRace(null);
       setLoadedTemplate(null);
+      setEditingId(null);
       loadWorkouts();
       setTab('saved');
     } catch (e) {
@@ -676,8 +797,23 @@ export default function WorkoutBuilderScreen() {
     ]);
   };
 
-  const canSave = workoutName.trim().length > 0
-    && (exercises.length > 0 || segments.length > 0 || phases.length > 0);
+  /**
+   * Why the save button is disabled, or null when the form is valid.
+   *
+   * <p>The old version rendered a hint that only knew about the exercise list,
+   * so a session built from phases said "add an exercise" while the button was
+   * actually enabled — and a session with a name but no content said nothing
+   * useful. One function, one message, always matching the button.</p>
+   */
+  const saveBlockedReason = useMemo(() => {
+    if (!workoutName.trim()) return 'Ponle un nombre al entrenamiento';
+    if (exercises.length === 0 && phases.length === 0 && segments.length === 0) {
+      return 'Añade al menos un bloque o ejercicio';
+    }
+    return null;
+  }, [workoutName, exercises.length, phases.length, segments.length]);
+
+  const canSave = saveBlockedReason === null;
 
   const addSegment = useCallback((backendType) => {
     const meta = ACTIVITIES_LIST.find((a) => a.backendType === backendType);
@@ -713,9 +849,13 @@ export default function WorkoutBuilderScreen() {
       <View style={{ flex: 1 }}>
         {/* Header */}
         <View style={s.header}>
-          <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()}>
-            <Ionicons name="arrow-back" size={22} color={theme.textPrimary} />
-          </TouchableOpacity>
+          {asTab ? (
+            <View style={s.backBtn} />
+          ) : (
+            <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()}>
+              <Ionicons name="arrow-back" size={22} color={theme.textPrimary} />
+            </TouchableOpacity>
+          )}
           <Text style={s.title}>{isCrossScope ? 'Cross' : 'Entrenamientos'}</Text>
           <TouchableOpacity style={s.importBtn} onPress={handleImport}>
             <Ionicons name="download-outline" size={16} color={theme.primary} />
@@ -754,12 +894,13 @@ export default function WorkoutBuilderScreen() {
         {/* Tabs */}
         <View style={s.tabs}>
           {[
+            { k: 'build',     l: 'Crear',      icon: 'create-outline' },
             { k: 'templates', l: 'Plantillas', icon: 'albums-outline' },
             { k: 'ai',        l: 'IA',         icon: 'sparkles-outline' },
-            { k: 'build',     l: 'Crear',      icon: 'create-outline' },
-            { k: 'saved',     l: `Míos (${savedWorkouts.length})`, icon: 'bookmark-outline' },
+            { k: 'saved',     l: `Guardados (${savedWorkouts.length})`, icon: 'bookmark-outline' },
           ].map((t) => (
             <TouchableOpacity key={t.k}
+              testID={`builder-tab-${t.k}`}
               style={[s.tab, tab === t.k && s.tabActive]}
               onPress={() => setTab(t.k)}>
               <Ionicons
@@ -1243,66 +1384,189 @@ export default function WorkoutBuilderScreen() {
                 </View>
               )}
 
-              {/* Ejercicios añadidos */}
-              {exercises.length > 0 && (
+              {/* ── Tipo de sesión ──────────────────────────────────── */}
+              {actType === 'CROSSFIT' && (
                 <>
-                  <Text style={s.fieldLabel}>Ejercicios ({exercises.length})</Text>
-                  {exercises.map((ex, i) => (
-                    <View key={ex.uid || `ex-${i}`} style={s.exCard}>
-                      <View style={s.exHeader}>
-                        <View style={s.exTitleRow}>
-                          <View style={[s.exNum, { backgroundColor: theme.primary }]}>
-                            <Text style={s.exNumText}>{i + 1}</Text>
-                          </View>
-                          <Text style={s.exName}>{ex.name}</Text>
-                          <Text style={s.exMuscle}>{ex.muscle}</Text>
-                        </View>
+                  <Text style={s.fieldLabel}>Qué vas a programar</Text>
+                  <View style={s.sessionTypeRow}>
+                    {[
+                      { key: 'CLASS', label: 'Clase completa', hint: 'Calentamiento + fuerza + WOD' },
+                      { key: 'WOD',   label: 'Solo WOD',       hint: 'Solo el trabajo metabólico' },
+                    ].map((opt) => {
+                      const active = sessionType === opt.key;
+                      return (
                         <TouchableOpacity
-                          testID={`remove-exercise-${i}`}
-                          onPress={() => removeExercise(i)}
+                          key={opt.key}
+                          testID={`session-type-${opt.key}`}
+                          style={[s.sessionTypeBtn, active && {
+                            backgroundColor: theme.primary + '18',
+                            borderColor: theme.primary,
+                          }]}
+                          onPress={() => {
+                            setSessionType(opt.key);
+                            // Switching to "solo WOD" would otherwise leave the
+                            // selected block pointing at a block that is hidden.
+                            setActiveBlock('WOD');
+                            if (opt.key === 'WOD') {
+                              setExercises((prev) => prev.map((e) => ({ ...e, phase: 'WOD' })));
+                            }
+                          }}
+                          activeOpacity={0.85}
                         >
-                          <Ionicons name="trash-outline" size={17} color={theme.error} />
+                          <Text style={[s.sessionTypeLabel, active && { color: theme.primary }]}>
+                            {opt.label}
+                          </Text>
+                          <Text style={s.sessionTypeHint}>{opt.hint}</Text>
                         </TouchableOpacity>
-                      </View>
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
-                        <ExerciseField theme={theme} initialValue={ex.sets}
-                          label="Series" onCommit={(v) => updateEx(i, 'sets', v)} />
-                        <ExerciseField theme={theme} initialValue={ex.reps}
-                          label="Reps"   onCommit={(v) => updateEx(i, 'reps', v)} />
-                        <ExerciseField theme={theme} initialValue={ex.durationSeconds}
-                          label="Seg"    onCommit={(v) => updateEx(i, 'durationSeconds', v)} />
-                        <ExerciseField theme={theme} initialValue={ex.restSeconds}
-                          label="Desc(s)" onCommit={(v) => updateEx(i, 'restSeconds', v)} />
-                      </View>
-                      {Number(ex.durationSeconds) > 0 ? (
-                        <Text style={[s.exHint, { color: theme.accentAlt }]}>
-                          <Ionicons name="notifications-outline" size={11} color={theme.accentAlt} />
-                          {' '}Bloque de tiempo: la app avisará a los {Math.max(1, Math.round(Number(ex.durationSeconds) / 60))} min
-                          {ex.sets > 1 ? ` en cada una de las ${ex.sets} series` : ''}
-                        </Text>
-                      ) : null}
-                    </View>
-                  ))}
+                      );
+                    })}
+                  </View>
                 </>
               )}
 
-              {/* Biblioteca */}
-              <Text style={s.fieldLabel}>Añadir ejercicios</Text>
-              {EXERCISE_LIBRARY.map((ex) => (
-                <TouchableOpacity key={ex.name} style={s.libItem}
+              {/* ── Bloques con sus ejercicios ──────────────────────── */}
+              {(sessionType === 'CLASS' && actType === 'CROSSFIT' ? BLOCKS : BLOCKS.filter((b) => b.key === 'WOD'))
+                .map((block) => {
+                  const items = exercises
+                    .map((e, index) => ({ ex: e, index }))
+                    .filter(({ ex }) => (ex.phase || 'WOD') === block.key);
+                  if (items.length === 0) return null;
+                  return (
+                    <View key={block.key} style={s.blockGroup}>
+                      <View style={s.blockHeader}>
+                        <View style={[s.blockDot, { backgroundColor: block.color }]} />
+                        <Ionicons name={block.icon} size={14} color={block.color} />
+                        <Text style={[s.blockTitle, { color: block.color }]}>{block.label}</Text>
+                        <Text style={s.blockCount}>{items.length}</Text>
+                      </View>
+                      {items.map(({ ex, index }) => (
+                        <View key={ex.uid || `ex-${index}`} style={s.exCard}>
+                          <View style={s.exHeader}>
+                            <View style={s.exTitleRow}>
+                              <Text style={s.exName}>{ex.name}</Text>
+                              <Text style={s.exMuscle}>{ex.muscle}</Text>
+                            </View>
+                            <TouchableOpacity
+                              testID={`remove-exercise-${index}`}
+                              onPress={() => removeExercise(index)}
+                            >
+                              <Ionicons name="trash-outline" size={17} color={theme.error} />
+                            </TouchableOpacity>
+                          </View>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <ExerciseField theme={theme} initialValue={ex.sets}
+                              label="Series" onCommit={(v) => updateEx(index, 'sets', v)} />
+                            <ExerciseField theme={theme} initialValue={ex.reps}
+                              label="Reps"   onCommit={(v) => updateEx(index, 'reps', v)} />
+                            <ExerciseField theme={theme} initialValue={ex.durationSeconds}
+                              label="Seg"    onCommit={(v) => updateEx(index, 'durationSeconds', v)} />
+                            <ExerciseField theme={theme} initialValue={ex.restSeconds}
+                              label="Desc(s)" onCommit={(v) => updateEx(index, 'restSeconds', v)} />
+                            <ExerciseField theme={theme} initialValue={ex.weight}
+                              label="kg" decimal
+                              onCommit={(v) => updateEx(index, 'weight', v)} />
+                          </View>
+                          {Number(ex.weight) > 0 ? (
+                            <Text style={[s.exHint, { color: theme.success }]}>
+                              <Ionicons name="barbell-outline" size={11} color={theme.success} />
+                              {' '}Carga: {ex.weight} kg
+                              {ex.sets && ex.reps ? ` · volumen ${Math.round(ex.sets * ex.reps * ex.weight)} kg` : ''}
+                            </Text>
+                          ) : null}
+                          {Number(ex.durationSeconds) > 0 ? (
+                            <Text style={[s.exHint, { color: theme.accentAlt }]}>
+                              <Ionicons name="notifications-outline" size={11} color={theme.accentAlt} />
+                              {' '}Bloque de tiempo: la app avisará a los {Math.max(1, Math.round(Number(ex.durationSeconds) / 60))} min
+                              {ex.sets > 1 ? ` en cada una de las ${ex.sets} series` : ''}
+                            </Text>
+                          ) : null}
+                        </View>
+                      ))}
+                    </View>
+                  );
+                })}
+
+              {exercises.length > 0 && (
+                <Text style={[s.hintText, { textAlign: 'left', marginTop: 4 }]}>
+                  {exercises.length} ejercicio{exercises.length === 1 ? '' : 's'} en total
+                </Text>
+              )}
+
+              {/* ── Añadir desde el catálogo ────────────────────────── */}
+              <Text style={s.fieldLabel}>
+                {actType === 'CROSSFIT' && sessionType === 'CLASS'
+                  ? `Añadir a ${BLOCK_LABEL[activeBlock] || 'WOD'}`
+                  : 'Añadir ejercicios'}
+              </Text>
+
+              {actType === 'CROSSFIT' && sessionType === 'CLASS' && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                  style={s.hScroll} contentContainerStyle={{ gap: 7, paddingRight: 8 }}>
+                  {BLOCKS.map((block) => {
+                    const active = activeBlock === block.key;
+                    return (
+                      <TouchableOpacity
+                        key={block.key}
+                        testID={`block-${block.key}`}
+                        style={[s.blockChip, active && {
+                          backgroundColor: block.color + '22',
+                          borderColor: block.color,
+                        }]}
+                        onPress={() => setActiveBlock(block.key)}
+                      >
+                        <Ionicons name={block.icon} size={12}
+                          color={active ? block.color : theme.textMuted} />
+                        <Text style={[s.blockChipText, active && { color: block.color }]}>
+                          {block.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              )}
+
+              <View style={[s.catalogSearch, { borderColor: theme.surfaceBorder, backgroundColor: theme.surface }]}>
+                <Ionicons name="search" size={15} color={theme.textMuted} />
+                <TextInput
+                  style={[s.catalogSearchInput, { color: theme.textPrimary }]}
+                  value={catalogQuery}
+                  onChangeText={setCatalogQuery}
+                  placeholder="Buscar ejercicio (snatch, toes to bar…)"
+                  placeholderTextColor={theme.textMuted}
+                  autoCorrect={false}
+                />
+                {catalogQuery ? (
+                  <TouchableOpacity onPress={() => setCatalogQuery('')}>
+                    <Ionicons name="close-circle" size={15} color={theme.textMuted} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              {(catalogQuery.trim().length >= 2
+                ? searchCatalog(catalogQuery)
+                : byBlock(actType === 'CROSSFIT' && sessionType === 'CLASS' ? activeBlock : 'WOD')
+              ).map((ex) => (
+                <TouchableOpacity key={`${ex.group}-${ex.name}`} style={s.libItem}
                   onPress={() => addExercise(ex)} activeOpacity={0.8}>
-                  <View style={[s.libIcon, { backgroundColor: theme.primary + '20' }]}>
-                    <Ionicons name={ex.icon} size={18} color={theme.primary} />
+                  <View style={[s.libIcon, {
+                    backgroundColor: (BLOCK_COLOR[ex.group] || theme.primary) + '20',
+                  }]}>
+                    <Ionicons name={ex.icon} size={18} color={BLOCK_COLOR[ex.group] || theme.primary} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.libName}>{ex.name}</Text>
-                    <Text style={s.libMuscle}>{ex.muscle}</Text>
+                    <Text style={s.libMuscle}>
+                      {ex.muscle}
+                      {ex.weight ? ' · con carga' : ''}
+                      {ex.timed ? ' · por tiempo' : ''}
+                    </Text>
                   </View>
                   <View style={s.addBtn}>
                     <Ionicons name="add" size={18} color={theme.primary} />
                   </View>
                 </TouchableOpacity>
               ))}
+
             </ScrollView>
 
             {/* ── FOOTER FIJO CON BOTÓN GUARDAR (siempre visible) ── */}
@@ -1315,15 +1579,21 @@ export default function WorkoutBuilderScreen() {
               >
                 <Ionicons name="checkmark-circle" size={22} color="#fff" />
                 <Text style={s.saveBtnText}>
-                  {loading ? 'Guardando...' : 'Guardar entrenamiento'}
+                  {loading
+                    ? 'Guardando...'
+                    : editingId ? 'Guardar cambios' : 'Guardar entrenamiento'}
                 </Text>
               </TouchableOpacity>
-              {!canSave && (
-                <Text style={s.hintText}>
-                  {!workoutName.trim() ? 'Añade un nombre ' : ''}
-                  {exercises.length === 0 ? 'y al menos un ejercicio' : ''}
-                </Text>
-              )}
+              {saveBlockedReason ? (
+                <Text style={s.hintText}>{saveBlockedReason}</Text>
+              ) : null}
+              {editingId ? (
+                <TouchableOpacity onPress={cancelEdit} style={s.cancelEdit}>
+                  <Text style={[s.cancelEditText, { color: theme.textMuted }]}>
+                    Cancelar edición
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </>
         ) : tab === 'ai' ? (
@@ -1342,6 +1612,34 @@ export default function WorkoutBuilderScreen() {
                   Dime qué quieres entrenar hoy, qué material tienes y el formato, y creo la sesión por ti.
                 </Text>
               </View>
+            </View>
+
+            {/* Deporte */}
+            <Text style={s.fieldLabel}>Qué quieres que genere</Text>
+            <View style={s.sessionTypeRow}>
+              {[
+                { key: 'CLASS', label: 'Clase completa', hint: 'Calentamiento + fuerza + WOD' },
+                { key: 'WOD',   label: 'Solo WOD',       hint: 'Solo el trabajo metabólico' },
+              ].map((opt) => {
+                const active = genSessionType === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={`gen-type-${opt.key}`}
+                    testID={`gen-session-type-${opt.key}`}
+                    style={[s.sessionTypeBtn, active && {
+                      backgroundColor: theme.primary + '18',
+                      borderColor: theme.primary,
+                    }]}
+                    onPress={() => setGenSessionType(opt.key)}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={[s.sessionTypeLabel, active && { color: theme.primary }]}>
+                      {opt.label}
+                    </Text>
+                    <Text style={s.sessionTypeHint}>{opt.hint}</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             {/* Deporte */}
@@ -1654,6 +1952,13 @@ export default function WorkoutBuilderScreen() {
                       </Text>
                     </View>
                   </View>
+                  <TouchableOpacity
+                    testID={`edit-workout-${item.id}`}
+                    onPress={() => startEdit(item)}
+                    style={{ padding: 4 }}
+                  >
+                    <Ionicons name="create-outline" size={18} color={theme.primary} />
+                  </TouchableOpacity>
                   <TouchableOpacity onPress={() => handleDelete(item.id, item.name)} style={{ padding: 4 }}>
                     <Ionicons name="trash-outline" size={17} color={theme.error} />
                   </TouchableOpacity>
@@ -2006,6 +2311,37 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   exName:     { fontSize: 14, fontWeight: '700', color: theme.textPrimary, flex: 1 },
   exMuscle:   { fontSize: 11, color: theme.textMuted },
   exHint:     { fontSize: 10, fontWeight: '700' },
+
+  // ── Session type: class or WOD only ─────────────────────────────────────
+  sessionTypeRow:   { flexDirection: 'row', gap: 8 },
+  sessionTypeBtn: {
+    flex: 1, padding: 12, borderRadius: 12, borderWidth: 1,
+    borderColor: theme.surfaceBorder, backgroundColor: theme.surface, gap: 3,
+  },
+  sessionTypeLabel: { fontSize: 13, fontWeight: '800', color: theme.textSecondary },
+  sessionTypeHint:  { fontSize: 10, color: theme.textMuted, lineHeight: 14 },
+
+  // ── Blocks ──────────────────────────────────────────────────────────────
+  blockGroup:  { gap: 8, marginBottom: 6 },
+  blockHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  blockDot:    { width: 7, height: 7, borderRadius: 4 },
+  blockTitle:  { fontSize: 12, fontWeight: '900', letterSpacing: 0.4, textTransform: 'uppercase' },
+  blockCount:  { fontSize: 11, fontWeight: '800', color: theme.textMuted },
+  blockChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 11, paddingVertical: 8, borderRadius: 999,
+    borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surfaceElevated,
+  },
+  blockChipText: { fontSize: 11.5, fontWeight: '700', color: theme.textSecondary },
+
+  catalogSearch: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12,
+    borderWidth: 1, paddingHorizontal: 12, paddingVertical: 9, marginTop: 8,
+  },
+  catalogSearchInput: { flex: 1, fontSize: 13, padding: 0 },
+
+  cancelEdit:     { alignItems: 'center', paddingVertical: 4 },
+  cancelEditText: { fontSize: 12, fontWeight: '700' },
 
   libItem:    { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: theme.surfaceBorder },
   libIcon:    { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },

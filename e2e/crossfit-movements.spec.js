@@ -1,5 +1,5 @@
-// The WOD of the coach uses the same editor as the class: blocks, machines,
-// material, saved WODs, rep schemes and a time per block.
+// One editor for class and WOD: a WOD-only session is just the WOD block, and
+// the clock, the blocks and the saved list live in the same tab.
 const { test, expect } = require('@playwright/test');
 
 const API = 'https://fitness-backend-ly8m.onrender.com';
@@ -25,44 +25,42 @@ async function openCross(page, onSave) {
   await page.goto('/');
   await expect(page.getByText('Esta semana')).toBeVisible({ timeout: 20_000 });
   await page.getByRole('tab', { name: /Cross/ }).click();
+  return page.getByTestId('class-editor');
 }
 
-test.describe('WOD editor', () => {
-  test('the WOD has the same editor as the class', async ({ page }) => {
+test.describe('class + WOD editor', () => {
+  test('there is no separate WOD section any more', async ({ page }) => {
     await openCross(page);
 
-    const wod = page.getByTestId('wod-editor');
-    await expect(wod).toBeVisible();
-    await expect(wod.getByPlaceholder('Nombre del WOD')).toBeVisible();
-    await expect(wod.getByText('Tiempo por bloque (min)')).toBeVisible();
-    await expect(wod.getByText('Qué vas a programar')).toBeVisible();
-    await expect(wod.getByRole('button', { name: /Máquinas/ })).toBeVisible();
-    await expect(wod.getByRole('button', { name: /Material/ }).first()).toBeVisible();
+    await expect(page.getByText('La clase del día + WOD')).toBeVisible();
+    await expect(page.getByText('WOD del coach')).toHaveCount(0);
   });
 
-  test('a movement and a ladder are saved with the WOD', async ({ page }) => {
+  test('a WOD-only session is saved from the same editor', async ({ page }) => {
     let saved = null;
-    await openCross(page, (body) => { saved = body; });
+    const editor = await openCross(page, (body) => { saved = body; });
 
-    const wod = page.getByTestId('wod-editor');
-    await wod.getByRole('button', { name: /Material/ }).first().click();
-    await wod.getByRole('button', { name: 'Añadir Kettlebell swing' }).click();
+    // Only the WOD block, one movement and a ladder.
+    await editor.getByRole('button', { name: /WOD/ }).first().click();
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('kettlebell swing');
+    await editor.getByRole('button', { name: 'Añadir Kettlebell swing' }).first().click();
 
-    await wod.getByRole('textbox', { name: 'Esquema personalizado' }).fill('21-15-9');
-    await wod.getByRole('button', { name: 'Añadir esquema personalizado' }).click();
+    await editor.getByRole('textbox', { name: 'Esquema personalizado' }).fill('21-15-9');
+    await editor.getByRole('button', { name: 'Añadir esquema personalizado' }).click();
 
-    await wod.getByRole('button', { name: /Guardar WOD/ }).click();
+    await editor.getByRole('button', { name: /Guardar clase/ }).click();
 
-    await expect(page.getByText('WOD guardado')).toBeVisible();
+    await expect(page.getByText('Clase guardada')).toBeVisible();
     expect(saved?.repScheme).toBe('21-15-9');
     expect(saved?.exercises?.[0]?.name).toBe('Kettlebell swing');
+    expect(saved?.exercises?.[0]?.phase).toBe('WOD');
   });
 
   test('the clock is the first block on the Cross tab', async ({ page }) => {
     await openCross(page);
 
     const clock = await page.getByText('Cronómetro', { exact: true }).first().boundingBox();
-    const classDay = await page.getByText('La clase del día').boundingBox();
+    const classDay = await page.getByText('La clase del día + WOD').boundingBox();
 
     expect(clock.y).toBeLessThan(classDay.y);
   });

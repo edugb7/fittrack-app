@@ -30,7 +30,7 @@ const DIFFICULTIES = [
   { key: 'ADVANCED', label: 'Avanzado' },
 ];
 
-const emptyExercise = (name, block, muscle) => ({
+const emptyExercise = (name, block, muscle, minutes = 0) => ({
   uid: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
   name,
   phase: block,
@@ -39,6 +39,7 @@ const emptyExercise = (name, block, muscle) => ({
   reps: 10,
   weight: null,
   restSeconds: 60,
+  minutes: Number(minutes) || 0,
 });
 
 /**
@@ -143,13 +144,14 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
       return;
     }
     const phase = catalogSource === 'BLOCKS' && block !== 'ALL' ? block : 'WOD';
-    setExercises((prev) => [...prev, emptyExercise(item.name, phase, item.muscle)]);
+    setExercises((prev) => [...prev, emptyExercise(item.name, phase, item.muscle, blockTimes[phase])]);
   };
 
   const addCustom = () => {
     const value = query.trim();
     if (!value) return;
-    setExercises((prev) => [...prev, emptyExercise(value, block === 'ALL' ? 'WOD' : block, 'Cuerpo completo')]);
+    const phase = block === 'ALL' ? 'WOD' : block;
+    setExercises((prev) => [...prev, emptyExercise(value, phase, 'Cuerpo completo', blockTimes[phase])]);
     setQuery('');
   };
 
@@ -199,8 +201,14 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   };
 
   /** Total programmed time: the sum of the blocks the athlete configured. */
-  const blockSeconds = () => Object.values(blockTimes)
-    .reduce((sum, minutes) => sum + (Number(minutes) || 0) * 60, 0);
+  const blockSeconds = () => {
+    const withTime = exercises.filter((item) => Number(item.minutes) > 0);
+    if (withTime.length) {
+      return withTime.reduce((sum, item) => sum + Number(item.minutes) * 60, 0);
+    }
+    return Object.values(blockTimes)
+      .reduce((sum, minutes) => sum + (Number(minutes) || 0) * 60, 0);
+  };
 
   const save = async () => {
     if (!exercises.length) {
@@ -227,6 +235,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
           reps: item.reps,
           weight: item.weight,
           restSeconds: item.restSeconds,
+          durationSeconds: item.minutes ? Number(item.minutes) * 60 : null,
           muscleGroup: item.muscleGroup,
           phase: item.phase,
           orderIndex: index,
@@ -343,27 +352,6 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         </View>
       </View>
 
-      <Text style={s.label}>Tiempo por bloque (min)</Text>
-      <View style={s.blockTimes}>
-        {BLOCKS.map((item) => (
-          <View key={item.key} style={s.blockTimeField}>
-            <Text style={[s.miniLabel, { color: BLOCK_COLOR[item.key] || theme.textMuted }]} numberOfLines={1}>
-              {item.label}
-            </Text>
-            <TextInput
-              style={s.miniInput}
-              value={blockTimes[item.key] ?? ''}
-              onChangeText={(v) => setBlockTimes((prev) => ({ ...prev, [item.key]: v.replace(/[^0-9]/g, '') }))}
-              keyboardType="number-pad"
-              accessibilityLabel={`Minutos de ${item.label}`}
-            />
-          </View>
-        ))}
-      </View>
-      <Text style={s.hint}>
-        Total programado: {Math.round(blockSeconds() / 60)} min · el WOD mantiene su time cap de {timeCap || 0} min.
-      </Text>
-
       <Text style={s.label}>Esquema de reps</Text>
       <RepSchemePicker value={repScheme} onChange={setRepScheme} theme={theme} accent={tint} />
 
@@ -432,7 +420,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
       {catalogSource === 'BLOCKS' ? (
         <>
           <Text style={s.label}>Añadir a</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14, maxHeight: 44 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10, maxHeight: 44 }}>
             <View style={s.chips}>
               {availableBlocks.map((item) => {
                 const active = block === item.key;
@@ -451,6 +439,20 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
               })}
             </View>
           </ScrollView>
+          {block !== 'ALL' ? (
+            <View style={s.blockTimeRow}>
+              <Text style={[s.miniLabel, { flex: 1, color: BLOCK_COLOR[block] || theme.textMuted }]}>
+                Tiempo de {BLOCK_LABEL[block]} (min)
+              </Text>
+              <TextInput
+                style={[s.miniInput, { width: 64 }]}
+                value={blockTimes[block] ?? ''}
+                onChangeText={(v) => setBlockTimes((prev) => ({ ...prev, [block]: v.replace(/[^0-9]/g, '') }))}
+                keyboardType="number-pad"
+                accessibilityLabel={`Minutos de ${BLOCK_LABEL[block]}`}
+              />
+            </View>
+          ) : null}
         </>
       ) : null}
 
@@ -538,6 +540,18 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
                     />
                   </View>
                   <View style={s.miniField}>
+                    <Text style={s.miniLabel}>Min</Text>
+                    <TextInput
+                      style={s.miniInput}
+                      value={item.minutes ? String(item.minutes) : ''}
+                      onChangeText={(v) => patchExercise(item.uid, { minutes: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                      keyboardType="number-pad"
+                      placeholder="—"
+                      placeholderTextColor={theme.textMuted}
+                      accessibilityLabel={`Minutos de ${item.name}`}
+                    />
+                  </View>
+                  <View style={s.miniField}>
                     <Text style={s.miniLabel}>Desc.</Text>
                     <TextInput
                       style={s.miniInput}
@@ -556,6 +570,10 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
           ))}
         </>
       ) : null}
+
+      <Text style={s.hint}>
+        Total programado: {Math.round(blockSeconds() / 60)} min · el WOD mantiene su time cap de {timeCap || 0} min.
+      </Text>
 
       <TouchableOpacity
         style={s.generateBtn}
@@ -621,8 +639,12 @@ const makeStyles = (theme) => StyleSheet.create({
   chipText: { fontSize: 11.5, fontWeight: '700', color: theme.textSecondary },
   hint: { fontSize: 11, color: theme.textSecondary, marginTop: 6 },
 
-  blockTimes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  blockTimeField: { width: '31%' },
+  blockTimeRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10,
+    backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.surfaceBorder,
+    marginBottom: 12,
+  },
   materialHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 },
   materialToggle: { fontSize: 11.5, fontWeight: '800' },
   rowTwo: { flexDirection: 'row', gap: 10, marginTop: 4 },

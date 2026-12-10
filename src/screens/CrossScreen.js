@@ -520,10 +520,10 @@ export default function CrossScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* ── The class of the day: full manual configuration ─────────── */}
+        {/* ── Class + WOD: one editor, WOD-only sessions included ─────── */}
         <View style={s.sectionHeader}>
           <View style={s.sectionAccent} />
-          <Text style={s.sectionTitle}>La clase del día</Text>
+          <Text style={s.sectionTitle}>La clase del día + WOD</Text>
         </View>
         <ClassEditor
           theme={theme}
@@ -590,22 +590,6 @@ export default function CrossScreen() {
             </View>
           </>
         ) : null}
-
-        {/* ── Coach WOD: same editor as the class, in WOD mode ─────────── */}
-        <View style={s.sectionHeader}>
-          <View style={s.sectionAccent} />
-          <Text style={s.sectionTitle}>WOD del coach</Text>
-        </View>
-        <ClassEditor
-          variant="WOD"
-          testID="wod-editor"
-          theme={theme}
-          accent={ACCENT}
-          onStart={(created) => navigation.navigate('GuidedClass', {
-            workoutId: created.id,
-            workoutName: created.name,
-          })}
-        />
 
         {/* ── Guided Cross classes ─────────────────────────────────────── */}
         {classes.length > 0 ? (
