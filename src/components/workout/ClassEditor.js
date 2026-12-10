@@ -30,7 +30,7 @@ const DIFFICULTIES = [
   { key: 'ADVANCED', label: 'Avanzado' },
 ];
 
-const emptyExercise = (name, block, muscle, minutes = 0) => ({
+const emptyExercise = (name, block, muscle) => ({
   uid: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
   name,
   phase: block,
@@ -39,7 +39,7 @@ const emptyExercise = (name, block, muscle, minutes = 0) => ({
   reps: 10,
   weight: null,
   restSeconds: 60,
-  minutes: Number(minutes) || 0,
+  minutes: 0,
 });
 
 /**
@@ -62,14 +62,10 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   const [difficulty, setDifficulty] = useState('INTERMEDIATE');
 
   const [format, setFormat] = useState('FOR_TIME');
-  const [rounds, setRounds] = useState('5');
+  const [rounds, setRounds] = useState('0');
   const [timeCap, setTimeCap] = useState('20');
   const [repScheme, setRepScheme] = useState('');
   const [notes, setNotes] = useState('');
-  // Every block has its own clock: 10' warm-up, 15' strength, 20' WOD…
-  const [blockTimes, setBlockTimes] = useState({
-    WARMUP: '10', STRENGTH: '15', SKILL: '10', GYMNASTICS: '10', MOBILITY: '5', WOD: '20',
-  });
 
   const [block, setBlock] = useState(isWod ? 'WOD' : 'WARMUP');
   const [catalogSource, setCatalogSource] = useState('BLOCKS');
@@ -182,14 +178,14 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
       return;
     }
     const phase = catalogSource === 'BLOCKS' && block !== 'ALL' ? block : 'WOD';
-    setExercises((prev) => [...prev, emptyExercise(item.name, phase, item.muscle, blockTimes[phase])]);
+    setExercises((prev) => [...prev, emptyExercise(item.name, phase, item.muscle)]);
   };
 
   const addCustom = () => {
     const value = query.trim();
     if (!value) return;
     const phase = block === 'ALL' ? 'WOD' : block;
-    setExercises((prev) => [...prev, emptyExercise(value, phase, 'Cuerpo completo', blockTimes[phase])]);
+    setExercises((prev) => [...prev, emptyExercise(value, phase, 'Cuerpo completo')]);
     setQuery('');
   };
 
@@ -239,14 +235,10 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   };
 
   /** Total programmed time: the sum of the blocks the athlete configured. */
-  const blockSeconds = () => {
-    const withTime = exercises.filter((item) => Number(item.minutes) > 0);
-    if (withTime.length) {
-      return withTime.reduce((sum, item) => sum + Number(item.minutes) * 60, 0);
-    }
-    return Object.values(blockTimes)
-      .reduce((sum, minutes) => sum + (Number(minutes) || 0) * 60, 0);
-  };
+  /** Total programmed time: the minutes the athlete set on each exercise. */
+  const blockSeconds = () => exercises
+    .filter((item) => Number(item.minutes) > 0)
+    .reduce((sum, item) => sum + Number(item.minutes) * 60, 0);
 
   const save = async () => {
     if (!exercises.length) {
@@ -518,20 +510,6 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
               })}
             </View>
           </ScrollView>
-          {block !== 'ALL' ? (
-            <View style={s.blockTimeRow}>
-              <Text style={[s.miniLabel, { flex: 1, color: BLOCK_COLOR[block] || theme.textMuted }]}>
-                Tiempo de {BLOCK_LABEL[block]} (min)
-              </Text>
-              <TextInput
-                style={[s.miniInput, { width: 64 }]}
-                value={blockTimes[block] ?? ''}
-                onChangeText={(v) => setBlockTimes((prev) => ({ ...prev, [block]: v.replace(/[^0-9]/g, '') }))}
-                keyboardType="number-pad"
-                accessibilityLabel={`Minutos de ${BLOCK_LABEL[block]}`}
-              />
-            </View>
-          ) : null}
         </>
       ) : null}
 
@@ -671,7 +649,9 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
       ) : null}
 
       <Text style={s.hint}>
-        Total programado: {Math.round(blockSeconds() / 60)} min · el WOD mantiene su time cap de {timeCap || 0} min.
+        {blockSeconds() > 0
+          ? `Total programado: ${Math.round(blockSeconds() / 60)} min · el WOD mantiene su time cap de ${timeCap || 0} min.`
+          : 'Añade minutos a los ejercicios para ver el tiempo total programado.'}
       </Text>
 
       <TouchableOpacity
@@ -738,12 +718,6 @@ const makeStyles = (theme) => StyleSheet.create({
   chipText: { fontSize: 11.5, fontWeight: '700', color: theme.textSecondary },
   hint: { fontSize: 11, color: theme.textSecondary, marginTop: 6 },
 
-  blockTimeRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10,
-    backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.surfaceBorder,
-    marginBottom: 12,
-  },
   customMaterialRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   customMaterialInput: {
     flex: 1, borderWidth: 1, borderColor: theme.surfaceBorder, borderRadius: 10,

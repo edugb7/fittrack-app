@@ -26,12 +26,13 @@ import { Alert } from '../utils/alert';
 import { MAX_LENGTHS } from '../utils/validation';
 import PhaseEditor, { phasesToExercises, exerciseToPhase } from '../components/workout/PhaseEditor';
 import {
-  BLOCKS, BLOCK_COLOR, BLOCK_LABEL, byBlock, search as searchCatalog,
+  BLOCKS, BLOCK_COLOR, BLOCK_LABEL, EXERCISES, byBlock, search as searchCatalog,
 } from '../components/workout/exerciseCatalog';
 import {
   buildGeneratePayload, GENERATOR_FORMATS, GENERATOR_DURATIONS,
 } from '../components/workout/generatorConfig';
 import RepSchemePicker from '../components/workout/RepSchemePicker';
+import { sportSessions } from '../components/workout/sportCatalog';
 
 const WOD_TYPES = [
   { key: 'FOR_TIME',     label: 'For Time',   icon: 'stopwatch-outline' },
@@ -850,7 +851,9 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
         {/* Header */}
         <View style={s.header}>
           {asTab ? (
-            <View style={s.backBtn} />
+            <View style={s.backBtn}>
+              <Ionicons name="fitness" size={22} color={theme.primary} />
+            </View>
           ) : (
             <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()}>
               <Ionicons name="arrow-back" size={22} color={theme.textPrimary} />
@@ -1495,14 +1498,14 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
               {/* ── Añadir desde el catálogo ────────────────────────── */}
               <Text style={s.fieldLabel}>
                 {actType === 'CROSSFIT' && sessionType === 'CLASS'
-                  ? `Añadir a ${BLOCK_LABEL[activeBlock] || 'WOD'}`
+                  ? `Añadir a ${activeBlock === 'ALL' ? 'cualquier bloque' : (BLOCK_LABEL[activeBlock] || 'WOD')}`
                   : 'Añadir ejercicios'}
               </Text>
 
               {actType === 'CROSSFIT' && sessionType === 'CLASS' && (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}
                   style={s.hScroll} contentContainerStyle={{ gap: 7, paddingRight: 8 }}>
-                  {BLOCKS.map((block) => {
+                  {[{ key: 'ALL', label: 'Todos', icon: 'apps-outline', color: theme.primary }, ...BLOCKS].map((block) => {
                     const active = activeBlock === block.key;
                     return (
                       <TouchableOpacity
@@ -1531,7 +1534,9 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
                   style={[s.catalogSearchInput, { color: theme.textPrimary }]}
                   value={catalogQuery}
                   onChangeText={setCatalogQuery}
-                  placeholder="Buscar ejercicio (snatch, toes to bar…)"
+                  placeholder={actType === 'CROSSFIT'
+                    ? 'Buscar ejercicio (snatch, toes to bar…)'
+                    : 'Buscar sesión (series, tempo, saludo al sol…)'}
                   placeholderTextColor={theme.textMuted}
                   autoCorrect={false}
                 />
@@ -1542,9 +1547,13 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
                 ) : null}
               </View>
 
-              {(catalogQuery.trim().length >= 2
-                ? searchCatalog(catalogQuery)
-                : byBlock(actType === 'CROSSFIT' && sessionType === 'CLASS' ? activeBlock : 'WOD')
+              {(actType !== 'CROSSFIT'
+                ? sportSessions(actType, catalogQuery)
+                : catalogQuery.trim().length >= 2
+                  ? searchCatalog(catalogQuery)
+                  : activeBlock === 'ALL'
+                    ? EXERCISES
+                    : byBlock(sessionType === 'CLASS' ? activeBlock : 'WOD')
               ).map((ex) => (
                 <TouchableOpacity key={`${ex.group}-${ex.name}`} style={s.libItem}
                   onPress={() => addExercise(ex)} activeOpacity={0.8}>
