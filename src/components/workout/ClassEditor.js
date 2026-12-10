@@ -116,6 +116,7 @@ export default function ClassEditor({ theme, onStart, onSaved, variant = 'CLASS'
   const [savedWods, setSavedWods] = useState([]);
   // Format blocks (Tabata, EMOM…) programmed with the class, in order.
   const [programmedBlocks, setProgrammedBlocks] = useState([]);
+  const [blockTotals, setBlockTotals] = useState({});
 
   const s = makeStyles(theme);
 
@@ -299,19 +300,31 @@ export default function ClassEditor({ theme, onStart, onSaved, variant = 'CLASS'
       }));
       setName(data?.name || 'Clase generada');
       setAiPreview(data || null);
-      setRepScheme(data?.repScheme || '');
-      setNotes(data?.coachNotes || '');
-      setExercises((data?.exercises || []).map((ex, index) => ({
-        uid: `ai-${index}-${Math.random().toString(36).slice(2, 6)}`,
-        name: ex.name,
-        metric: ex.durationSeconds && !ex.reps ? 'time' : 'load',
-        phase: ex.phase || 'WOD',
-        muscleGroup: ex.muscleGroup || 'Cuerpo completo',
-        sets: ex.sets ?? 3,
-        reps: ex.reps ?? 10,
-        weight: ex.weight ?? null,
-        restSeconds: ex.restSeconds ?? 60,
-      })));
+      if (!repScheme && data?.repScheme) setRepScheme(data.repScheme);
+      if (!notes && data?.coachNotes) setNotes(data.coachNotes);
+
+      // The athlete's structure is never thrown away: the AI fills the gaps
+      // with movements that are not already programmed.
+      setExercises((prev) => {
+        const known = new Set([
+          ...prev.map((item) => item.name.toLowerCase()),
+          ...programmedBlocks.flatMap((blk) => (blk.exercises || []).map((ex) => ex.name.toLowerCase())),
+        ]);
+        const extra = (data?.exercises || [])
+          .filter((ex) => ex?.name && !known.has(String(ex.name).toLowerCase()))
+          .map((ex, index) => ({
+            uid: `ai-${index}-${Math.random().toString(36).slice(2, 6)}`,
+            name: ex.name,
+            metric: ex.durationSeconds && !ex.reps ? 'time' : 'load',
+            phase: ex.phase || 'WOD',
+            muscleGroup: ex.muscleGroup || 'Cuerpo completo',
+            sets: ex.sets ?? 3,
+            reps: ex.reps ?? 10,
+            weight: ex.weight ?? null,
+            restSeconds: ex.restSeconds ?? 60,
+          }));
+        return [...prev, ...extra];
+      });
     } catch (e) {
       Alert.alert('No se pudo generar', e?.response?.data?.message || 'Inténtalo de nuevo.');
     } finally {
@@ -329,13 +342,17 @@ export default function ClassEditor({ theme, onStart, onSaved, variant = 'CLASS'
   ].sort((a, b) => blockIndex(a.block) - blockIndex(b.block));
 
   /** Minutes programmed in one group of blocks. */
-  const minutesFor = (keys) => structure
-    .filter((entry) => keys.includes(entry.block))
-    .reduce((sum, entry) => sum + (
-      entry.kind === 'block'
-        ? Number(entry.data.timeCap) || 0
-        : Number(entry.data.minutes) || 0
-    ), 0);
+  const minutesFor = (keys) => keys.reduce((sum, key) => {
+    const manual = Number(blockTotals[key]);
+    if (manual > 0) return sum + manual;
+    return sum + structure
+      .filter((entry) => entry.block === key)
+      .reduce((acc, entry) => acc + (
+        entry.kind === 'block'
+          ? Number(entry.data.timeCap) || 0
+          : Number(entry.data.minutes) || 0
+      ), 0);
+  }, 0);
 
   /** Total programmed time: the minutes the athlete set on each exercise. */
   const blockSeconds = () => exercises
@@ -1141,9 +1158,26 @@ export default function ClassEditor({ theme, onStart, onSaved, variant = 'CLASS'
             return (
               <View
                 key={group.key}
-                style={[s.structureGroup, { borderColor: color + '66', backgroundColor: color + '12' }]}
+                style={[s.structureGroup, { borderColor: color + '66' }]}
               >
-                <Text style={[s.structureGroupTitle, { color }]}>{group.label}</Text>
+                <View style={s.structureGroupHead}>
+                  <Text style={[s.structureGroupTitle, { color }]}>{group.label}</Text>
+                  <View style={s.structureGroupTime}>
+                    <TextInput
+                      style={[s.miniInput, { width: 46 }]}
+                      value={String(blockTotals[group.key] ?? '')}
+                      onChangeText={(v) => setBlockTotals((prev) => ({
+                        ...prev,
+                        [group.key]: v.replace(/[^0-9]/g, ''),
+                      }))}
+                      keyboardType="number-pad"
+                      placeholder="0"
+                      placeholderTextColor={theme.textMuted}
+                      accessibilityLabel={`Tiempo de ${group.label}`}
+                    />
+                    <Text style={[s.miniLabel, { color: theme.textMuted }]}>min</Text>
+                  </View>
+                </View>
 
                 {entries.map((entry, index) => (
                   <View key={entry.data.uid} style={index > 0 ? [s.structureItem, { borderTopColor: color + '33' }] : undefined}>
@@ -1417,6 +1451,8 @@ const makeStyles = (theme) => StyleSheet.create({
   structureGroup: {
     borderRadius: 16, borderWidth: 1, padding: 12, marginBottom: 12,
   },
+  structureGroupHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  structureGroupTime: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   structureGroupTitle: {
     fontSize: 11.5, fontWeight: '900', textTransform: 'uppercase',
     letterSpacing: 0.8, marginBottom: 8,

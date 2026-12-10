@@ -107,7 +107,7 @@ function MainTabs({ setUserToken }) {
       <Tab.Screen name="Cross"   component={CrossScreen}     options={{ tabBarLabel: 'Cross' }} />
       {/* Entrenamientos takes the slot the community feed used to occupy: the
           feed is read on Home, and this is a screen the athlete opens daily. */}
-      <Tab.Screen name="Training" options={{ tabBarLabel: 'Entrenar' }}>
+      <Tab.Screen name="Training" options={{ tabBarLabel: 'Entrenamientos' }}>
         {(props) => <WorkoutBuilderScreen {...props} asTab />}
       </Tab.Screen>
       <Tab.Screen name="Social"  component={SocialHubScreen} options={{ tabBarLabel: 'Social' }} />

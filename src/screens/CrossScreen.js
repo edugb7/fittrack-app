@@ -773,6 +773,44 @@ export default function CrossScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal visible={Boolean(savedPick)} transparent animationType="fade" onRequestClose={() => setSavedPick(null)}>
+        <View style={s.sheetBackdrop}>
+          <View style={s.sheetCard}>
+            <Text style={s.sheetTitle} numberOfLines={2}>{savedPick?.name}</Text>
+            <Text style={s.sheetSub}>¿Qué quieres hacer con esta clase?</Text>
+
+            <TouchableOpacity
+              style={[s.sheetPrimary, { backgroundColor: ACCENT }]}
+              onPress={() => {
+                const target = savedPick;
+                setSavedPick(null);
+                navigation.navigate('GuidedClass', { workoutId: target.id, workoutName: target.name });
+              }}
+              accessibilityRole="button"
+            >
+              <Ionicons name="play" size={17} color="#08101A" />
+              <Text style={s.sheetPrimaryText}>Empezarla</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={s.sheetSecondary}
+              onPress={() => {
+                setSavedPick(null);
+                navigation.navigate('WorkoutBuilder', { scope: 'cross', initialTab: 'saved' });
+              }}
+              accessibilityRole="button"
+            >
+              <Ionicons name="create-outline" size={17} color={theme.textPrimary} />
+              <Text style={s.sheetSecondaryText}>Editar la clase</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={s.sheetCancel} onPress={() => setSavedPick(null)} accessibilityRole="button">
+              <Text style={s.sheetCancelText}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
