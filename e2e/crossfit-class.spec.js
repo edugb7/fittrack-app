@@ -102,6 +102,23 @@ test.describe('class of the day', () => {
     await expect(page.getByLabel('Series de Toes-to-bar')).toBeVisible();
   });
 
+  test('a custom rep scheme can be added and remembered', async ({ page }) => {
+    await openCross(page);
+
+    const editor = page.getByTestId('class-editor');
+    await editor.getByRole('textbox', { name: 'Esquema personalizado' }).fill('8-6-4');
+    await editor.getByRole('button', { name: 'Añadir esquema personalizado' }).click();
+
+    const chip = editor.getByRole('button', { name: '8-6-4' });
+    await expect(chip).toBeVisible();
+
+    // Remembered for the next session.
+    await page.reload();
+    await expect(page.getByText('Esta semana')).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('tab', { name: /Cross/ }).click();
+    await expect(page.getByTestId('class-editor').getByRole('button', { name: '8-6-4' })).toBeVisible();
+  });
+
   test('an exercise missing from the catalogue can be typed in', async ({ page }) => {
     await openCross(page);
 

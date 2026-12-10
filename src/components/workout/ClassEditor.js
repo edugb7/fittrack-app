@@ -235,7 +235,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
   };
 
   return (
-    <View style={s.card}>
+    <View style={s.card} testID="class-editor">
       <TextInput
         style={s.nameInput}
         placeholder={isWod ? 'Nombre del WOD' : 'Nombre de la clase'}
@@ -426,7 +426,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
 
       <TextInput
         style={s.searchInput}
-        placeholder="Buscar ejercicio (snatch, toes to bar…)"
+        placeholder="Buscar en el catálogo (snatch, toes to bar…)"
         placeholderTextColor={theme.textMuted}
         value={query}
         onChangeText={setQuery}
