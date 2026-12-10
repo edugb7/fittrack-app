@@ -28,6 +28,7 @@ import PhaseEditor, { phasesToExercises, exerciseToPhase } from '../components/w
 import {
   buildGeneratePayload, GENERATOR_FORMATS, GENERATOR_DURATIONS,
 } from '../components/workout/generatorConfig';
+import RepSchemePicker from '../components/workout/RepSchemePicker';
 
 const WOD_TYPES = [
   { key: 'FOR_TIME',     label: 'For Time',   icon: 'stopwatch-outline' },
@@ -1167,6 +1168,7 @@ export default function WorkoutBuilderScreen() {
                     placeholder="21-15-9 o 5 rounds de 10"
                     placeholderTextColor={theme.textMuted}
                   />
+                  <RepSchemePicker value={repScheme} onChange={setRepScheme} theme={theme} />
 
                   <Text style={s.wodInputLabel}>Material</Text>
                   <TextInput
