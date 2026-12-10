@@ -11,7 +11,9 @@ import {
 } from 'react-native';
 import { Ionicons }          from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, setApiToken, describeApiError, warmUpApi }  from '../services/api';
+import {
+  api, setApiToken, describeApiError, warmUpApi, setBackendWakingHandler,
+} from '../services/api';
 import { saveToken, saveUser, saveRefreshToken } from '../services/secureStorage';
 import { useThemeStore }     from '../store/useThemeStore';
 import TextField             from '../components/TextField';
@@ -24,11 +26,17 @@ export default function LoginScreen({ navigation, setUserToken }) {
   const [email,    setEmail]    = useState('');
   const [password, setPassword] = useState('');
   const [loading,  setLoading]  = useState(false);
+  const [waking,   setWaking]   = useState(false);
   const [showPass, setShowPass] = useState(false);
   const s = makeStyles(theme);
 
-  // Wake the sleeping free-tier backend while the user types.
-  useEffect(() => { warmUpApi(); }, []);
+  // Wake the sleeping free-tier backend while the user types, and say so:
+  // a 45 s spinner with no explanation looks like a broken app.
+  useEffect(() => {
+    setBackendWakingHandler(setWaking);
+    warmUpApi();
+    return () => setBackendWakingHandler(null);
+  }, []);
 
   const handleLogin = async () => {
     if (!email.trim() || !password)
@@ -142,6 +150,12 @@ export default function LoginScreen({ navigation, setUserToken }) {
             }
           </TouchableOpacity>
 
+          {waking ? (
+            <Text style={[s.wakingText, { color: theme.textSecondary }]}>
+              Despertando el servidor… la primera vez puede tardar un par de minutos.
+            </Text>
+          ) : null}
+
           <TouchableOpacity
             style={s.switchBtn}
             onPress={() => navigation.navigate('Register')}
@@ -161,6 +175,7 @@ export default function LoginScreen({ navigation, setUserToken }) {
 
 const makeStyles = (theme) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
+  wakingText: { fontSize: 12, textAlign: 'center', marginTop: 10, lineHeight: 17 },
   backBtn: {
     marginLeft: 20, width: 40, height: 40, borderRadius: 12,
     backgroundColor: theme.surface, justifyContent: 'center', alignItems: 'center',

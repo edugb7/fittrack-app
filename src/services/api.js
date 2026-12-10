@@ -143,6 +143,15 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const { response, config } = error || {};
+
+    // Cold start: wake the instance and retry once before reporting a failure.
+    if (config && !config._wakeRetried && isColdStartFailure(error) && isSafeToRetry(config)) {
+      config._wakeRetried = true;
+      const awake = await ensureBackendAwake();
+      if (awake) return api(config);
+      return Promise.reject(error);
+    }
+
     const isExpired = response?.status === 401;
     const isAuthCall = typeof config?.url === 'string' && config.url.includes('/auth/');
 
@@ -188,6 +197,68 @@ export const handleLogout = async (onDone) => {
   if (onDone) onDone();
 };
 
+/* ------------------------------------------------------- cold starts */
+
+/**
+ * The free plan spins down when idle and the first request then waits ~50 s
+ * (measured: 44 s). A single request can time out while the instance is still
+ * booting, so instead of failing the athlete we poll the health endpoint until
+ * the service answers and retry the original request.
+ */
+let waking = null;
+let wakingHandler = null;
+
+/** Lets a screen show "despertando el servidor" while the poll runs. */
+export const setBackendWakingHandler = (fn) => {
+  wakingHandler = fn;
+  // The wake usually starts on the Welcome screen, before this listener
+  // exists; tell the newcomer that it is already in flight.
+  if (fn && waking) {
+    try { fn(true); } catch {
+      // A broken listener must not break the retry.
+    }
+  }
+};
+
+const notifyWaking = (value) => {
+  try { wakingHandler?.(value); } catch {
+    // A broken listener must not break the retry.
+  }
+};
+
+/**
+ * Resolves once the backend answers, or after the budget is spent.
+ *
+ * @returns {Promise<boolean>} whether the service is awake
+ */
+export const ensureBackendAwake = ({ budgetMs = 150000, intervalMs = 3000 } = {}) => {
+  if (waking) return waking;
+
+  waking = (async () => {
+    const deadline = Date.now() + budgetMs;
+    notifyWaking(true);
+    try {
+      while (Date.now() < deadline) {
+        try {
+          // 20 s per probe: during boot Render queues the request instead of
+          // failing it, and it answers as soon as the port opens.
+          const res = await axios.get(`${BASE_URL}/actuator/health`, { timeout: 20000 });
+          if (res.status === 200) return true;
+        } catch {
+          // Still booting.
+        }
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      }
+      return false;
+    } finally {
+      notifyWaking(false);
+      waking = null;
+    }
+  })();
+
+  return waking;
+};
+
 /**
  * Wakes the hosted backend.
  *
@@ -196,12 +267,28 @@ export const handleLogout = async (onDone) => {
  * user is still typing, so the login POST usually lands on a warm instance.
  * Failures are irrelevant: it is a best-effort ping.
  */
-export const warmUpApi = async () => {
-  try {
-    await axios.get(`${BASE_URL}/actuator/health`, { timeout: 90000 });
-  } catch {
-    // Ignored on purpose.
-  }
+export const warmUpApi = () => ensureBackendAwake();
+
+/** A failure that means "the instance was not ready", not "the data is wrong". */
+const isColdStartFailure = (error) => {
+  if (!error) return false;
+  if (!error.response) return true; // timeout, DNS, connection refused
+  return [502, 503, 504].includes(error.response.status);
+};
+
+/**
+ * Only requests that are safe to repeat are retried.
+ *
+ * A login or a password reset can be sent twice without side effects; creating
+ * an activity cannot, so a cold start there fails with the honest message
+ * instead of risking a duplicate.
+ */
+const isSafeToRetry = (config) => {
+  const method = String(config?.method || 'get').toLowerCase();
+  if (method === 'get' || method === 'head') return true;
+  const url = String(config?.url || '');
+  return ['/auth/login', '/auth/register', '/auth/forgot-password', '/auth/refresh']
+    .some((path) => url.includes(path));
 };
 
 /**
