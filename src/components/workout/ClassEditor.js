@@ -91,7 +91,9 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   const [repScheme, setRepScheme] = useState('');
   const [notes, setNotes] = useState('');
 
+  const [sessionKind, setSessionKind] = useState(isWod ? 'WOD' : 'CLASS');
   const [block, setBlock] = useState(isWod ? 'WOD' : 'WARMUP');
+  const [section, setSection] = useState(isWod ? 'WOD' : 'WARMUP');
   const [catalogSource, setCatalogSource] = useState('BLOCKS');
   const [query, setQuery] = useState('');
   const [exercises, setExercises] = useState([]);
@@ -185,6 +187,28 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   }, [sessionType]);
 
   const formatHint = GENERATOR_FORMATS.find((item) => item.key === format)?.hint || '';
+
+  /**
+   * A class is written in three steps: warm-up, the strength/skill/gymnastics
+   * work and the WOD. The editor follows that order instead of a flat block
+   * selector, and a WOD-only session skips straight to the last step.
+   */
+  const SECTIONS = sessionKind === 'WOD'
+    ? [{ key: 'WOD', label: 'WOD', blocks: ['WOD'] }]
+    : [
+      { key: 'WARMUP', label: '1 · Calentamiento', blocks: ['WARMUP'] },
+      { key: 'MIDDLE', label: '2 · Fuerza / Técnica / Gimnasia', blocks: ['STRENGTH', 'SKILL', 'GYMNASTICS'] },
+      { key: 'WOD', label: '3 · WOD', blocks: ['WOD'] },
+      { key: 'ACCESSORY', label: '4 · Accesorios', blocks: ['ACCESSORY'] },
+    ];
+  const currentSection = SECTIONS.find((item) => item.key === section) || SECTIONS[0];
+
+  const goToSection = (key) => {
+    setSection(key);
+    const target = SECTIONS.find((item) => item.key === key);
+    if (target && !target.blocks.includes(block)) setBlock(target.blocks[0]);
+    if (key === 'ACCESSORY') setAccessoryOpen(true);
+  };
 
   const addExercise = (item) => {
     if (draftActive) {
@@ -416,6 +440,44 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
       </View>
 
       <Text style={s.sectionLabel}>Qué vas a programar</Text>
+      <View style={[s.chips, { marginBottom: 12 }]}>
+        {[{ key: 'CLASS', label: 'Clase entera' }, { key: 'WOD', label: 'Solo WOD' }].map((item) => {
+          const active = sessionKind === item.key;
+          return (
+            <TouchableOpacity
+              key={item.key}
+              style={[s.chip, active && { backgroundColor: tint + '22', borderColor: tint }]}
+              onPress={() => {
+                setSessionKind(item.key);
+                if (item.key === 'WOD') { setSection('WOD'); setBlock('WOD'); }
+                else { setSection('WARMUP'); setBlock('WARMUP'); }
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text style={[s.chipText, active && { color: tint }]}>{item.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <Text style={s.label}>Bloque</Text>
+      <View style={[s.chips, { marginBottom: 10 }]}>
+        {SECTIONS.map((item) => {
+          const active = section === item.key;
+          return (
+            <TouchableOpacity
+              key={item.key}
+              style={[s.chip, active && { backgroundColor: tint + '22', borderColor: tint }]}
+              onPress={() => goToSection(item.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text style={[s.chipText, active && { color: tint }]}>{item.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
       <Text style={s.label}>Tipo</Text>
       <View style={[s.chips, { marginBottom: 12 }]}>
         {[...CATALOG_SOURCES, ...(savedWods.length ? [{ key: 'SAVED', label: 'WODs guardados', icon: 'bookmark-outline' }] : [])]
@@ -437,49 +499,31 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         })}
       </View>
 
+      {section === 'MIDDLE' ? (
+        <>
+          <Text style={s.label}>Trabajo</Text>
+          <View style={[s.chips, { marginBottom: 10 }]}>
+            {availableBlocks.filter((item) => ['STRENGTH', 'SKILL', 'GYMNASTICS'].includes(item.key)).map((item) => {
+              const active = block === item.key;
+              return (
+                <TouchableOpacity
+                  key={item.key}
+                  style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
+                  onPress={() => setBlock(item.key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Ionicons name={item.icon} size={12} color={active ? ACCENT : theme.textMuted} />
+                  <Text style={[s.chipText, active && { color: ACCENT }]}>{item.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
+
       {catalogSource === 'BLOCKS' ? (
         <>
-          <Text style={s.label}>Añadir a</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10, maxHeight: 44 }}>
-            <View style={s.chips}>
-              {availableBlocks.map((item) => {
-                const active = block === item.key;
-                return (
-                  <TouchableOpacity
-                    key={item.key}
-                    style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
-                    onPress={() => {
-                      setBlock(item.key);
-                      if (item.key === 'ACCESSORY') setAccessoryOpen(true);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                  >
-                    <Ionicons name={item.icon} size={12} color={active ? ACCENT : theme.textMuted} />
-                    <Text style={[s.chipText, active && { color: ACCENT }]}>{item.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </ScrollView>
-
-          <TouchableOpacity
-            style={[s.addToClassBtn, { borderColor: tint }]}
-            onPress={addFormatBlock}
-            accessibilityRole="button"
-          >
-            <Ionicons name="add-circle" size={16} color={tint} />
-            <Text style={[s.addToClassText, { color: tint }]}>Añadir formato a la clase</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[s.addToClassBtn, { borderColor: tint }]}
-            onPress={() => setAccessoryOpen(true)}
-            accessibilityRole="button"
-          >
-            <Ionicons name="construct-outline" size={16} color={tint} />
-            <Text style={[s.addToClassText, { color: tint }]}>Añadir accesorio personalizado</Text>
-          </TouchableOpacity>
         </>
       ) : null}
 
@@ -542,8 +586,11 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
 
       {exercises.length > 0 || programmedBlocks.length > 0 ? (
         <>
-          <Text style={s.label}>Programado total ({programmedBlocks.length + exercises.length})</Text>
-          {programmedBlocks.map((blk) => (
+          <Text style={s.label}>
+            Programado de este bloque ({programmedBlocks.filter((blk) => currentSection.blocks.includes(blk.block)).length
+              + exercises.filter((item) => currentSection.blocks.includes(item.phase)).length})
+          </Text>
+          {programmedBlocks.filter((blk) => currentSection.blocks.includes(blk.block)).map((blk) => (
             <View key={blk.uid} style={[s.exerciseRow, { alignItems: 'center' }]}>
               <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[blk.block] || tint }]} />
               <View style={{ flex: 1 }}>
@@ -567,6 +614,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
             </View>
           ))}
           {[...exercises]
+            .filter((item) => currentSection.blocks.includes(item.phase))
             .sort((a, b) => BLOCKS.findIndex((block) => block.key === a.phase)
               - BLOCKS.findIndex((block) => block.key === b.phase))
             .map((item) => (
