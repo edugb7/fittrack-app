@@ -9,7 +9,7 @@ import {
 } from './exerciseCatalog';
 import RepSchemePicker from './RepSchemePicker';
 import {
-  CATALOG_SOURCES, HYROX_MOVEMENTS, MACHINE_MOVEMENTS, MATERIAL_MOVEMENTS,
+  CATALOG_SOURCES, HYROX_MOVEMENTS, MACHINE_MOVEMENTS, MATERIAL_MOVEMENTS, MATERIAL_OPTIONS,
 } from './equipmentCatalog';
 import { buildGeneratePayload, GENERATOR_FORMATS } from './generatorConfig';
 import { createWorkout, getMyWorkouts } from '../../services/dataService';
@@ -77,6 +77,8 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   const [exercises, setExercises] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [materialsOpen, setMaterialsOpen] = useState(false);
+  const [customMaterials, setCustomMaterials] = useState([]);
+  const [newMaterial, setNewMaterial] = useState('');
   const [materialOptions, setMaterialOptions] = useState([]);
 
   const [saving, setSaving] = useState(false);
@@ -84,6 +86,27 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   const [savedWods, setSavedWods] = useState([]);
 
   const s = makeStyles(theme);
+
+  /** Server list + the full local list + whatever the athlete typed. */
+  const allMaterials = useMemo(() => {
+    const byKey = new Map();
+    [...MATERIAL_OPTIONS, ...materialOptions, ...customMaterials].forEach((option) => {
+      const key = String(option.key || option.label).toUpperCase();
+      if (!byKey.has(key)) byKey.set(key, { ...option, key });
+    });
+    return [...byKey.values()];
+  }, [materialOptions, customMaterials]);
+
+  const addCustomMaterial = () => {
+    const label = newMaterial.trim();
+    if (!label) return;
+    const key = `CUSTOM_${label.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
+    setCustomMaterials((prev) => (prev.some((item) => item.key === key)
+      ? prev
+      : [...prev, { key, label, icon: 'barbell-outline' }]));
+    setMaterials((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    setNewMaterial('');
+  };
 
   useEffect(() => {
     getGeneratorEquipment()
@@ -107,16 +130,26 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         }));
     }
     if (query.trim().length >= 2) {
+      const text = query.trim().toLowerCase();
       const extra = [
         ...MACHINE_MOVEMENTS, ...MATERIAL_MOVEMENTS, ...HYROX_MOVEMENTS,
-      ].filter((movement) => movement.name.toLowerCase().includes(query.trim().toLowerCase()));
-      return [...extra, ...searchCatalog(query)];
+      ].filter((movement) => movement.name.toLowerCase().includes(text));
+      // Material is searchable too: "gomas" or "comba" must lead somewhere.
+      const materialHits = allMaterials
+        .filter((option) => String(option.label || '').toLowerCase().includes(text))
+        .map((option) => ({
+          name: option.label,
+          muscle: 'Material',
+          icon: option.icon,
+          materialKey: option.key,
+        }));
+      return [...materialHits, ...extra, ...searchCatalog(query)];
     }
     if (catalogSource === 'MACHINES') return MACHINE_MOVEMENTS;
     if (catalogSource === 'MATERIAL') return MATERIAL_MOVEMENTS;
     if (catalogSource === 'HYROX') return HYROX_MOVEMENTS;
     return block === 'ALL' ? EXERCISES : byBlock(block);
-  }, [query, block, catalogSource, savedWods]);
+  }, [query, block, catalogSource, savedWods, allMaterials]);
 
   // HYROX stations are the point of a HYROX session: show them by default.
   useEffect(() => {
@@ -127,6 +160,11 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   const formatHint = GENERATOR_FORMATS.find((item) => item.key === format)?.hint || '';
 
   const addExercise = (item) => {
+    if (item.materialKey) {
+      setMaterials((prev) => (prev.includes(item.materialKey) ? prev : [...prev, item.materialKey]));
+      setQuery('');
+      return;
+    }
     if (item.workout) {
       // Reusing a saved WOD: its exercises keep their block, sets, reps and load.
       const added = (item.workout.exercises || []).map((ex, index) => ({
@@ -365,7 +403,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
       </View>
       {materialsOpen ? (
       <View style={s.chips}>
-        {materialOptions.map((option) => {
+        {allMaterials.map((option) => {
           const active = materials.includes(option.key);
           return (
             <TouchableOpacity
@@ -380,8 +418,49 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
             </TouchableOpacity>
           );
         })}
-        {materialOptions.length === 0 ? <Text style={s.hint}>Cargando material…</Text> : null}
       </View>
+      ) : null}
+
+      <View style={s.customMaterialRow}>
+        <TextInput
+          style={s.customMaterialInput}
+          value={newMaterial}
+          onChangeText={setNewMaterial}
+          placeholder="Otro material (gomas, comba, saco…)"
+          placeholderTextColor={theme.textMuted}
+          accessibilityLabel="Material personalizado"
+          onSubmitEditing={addCustomMaterial}
+          returnKeyType="done"
+        />
+        <TouchableOpacity
+          style={[s.customAdd, { backgroundColor: tint }]}
+          onPress={addCustomMaterial}
+          accessibilityRole="button"
+          accessibilityLabel="Añadir material personalizado"
+        >
+          <Ionicons name="add" size={18} color="#08101A" />
+        </TouchableOpacity>
+      </View>
+
+      {materials.length > 0 ? (
+        <View style={s.materialSelected}>
+          {materials.map((key) => {
+            const option = allMaterials.find((item) => item.key === key);
+            return (
+              <TouchableOpacity
+                key={key}
+                style={[s.materialChip, { borderColor: tint + '66' }]}
+                onPress={() => toggleMaterial(key)}
+                accessibilityRole="button"
+                accessibilityLabel={`Quitar ${option?.label || key}`}
+              >
+                <Ionicons name={option?.icon || 'barbell-outline'} size={11} color={tint} />
+                <Text style={[s.materialChipText, { color: theme.textPrimary }]}>{option?.label || key}</Text>
+                <Ionicons name="close" size={11} color={theme.textMuted} />
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       ) : null}
 
       <Text style={s.label}>Notas del coach</Text>
@@ -477,16 +556,36 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
             <Ionicons name={item.icon || 'fitness-outline'} size={15} color={ACCENT} />
             <View style={{ flex: 1 }}>
               <Text style={s.catalogName}>{item.name}</Text>
-              <Text style={s.catalogMeta}>{item.muscle}</Text>
+              <Text style={s.catalogMeta}>{item.materialKey ? 'Material de la clase' : item.muscle}</Text>
             </View>
             <Ionicons name="add-circle-outline" size={17} color={theme.textMuted} />
           </TouchableOpacity>
         ))}
         {query.trim().length > 0 && catalog.length === 0 ? (
-          <TouchableOpacity style={s.customRow} onPress={addCustom} accessibilityRole="button">
-            <Ionicons name="add-circle" size={17} color={ACCENT} />
-            <Text style={[s.customText, { color: ACCENT }]}>Añadir «{query.trim()}» como ejercicio libre</Text>
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity style={s.customRow} onPress={addCustom} accessibilityRole="button">
+              <Ionicons name="add-circle" size={17} color={tint} />
+              <Text style={[s.customText, { color: tint }]}>Añadir «{query.trim()}» como ejercicio libre</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={s.customRow}
+              onPress={() => {
+                setNewMaterial(query.trim());
+                setMaterials((prev) => {
+                  const key = `CUSTOM_${query.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
+                  setCustomMaterials((list) => (list.some((item) => item.key === key)
+                    ? list
+                    : [...list, { key, label: query.trim(), icon: 'barbell-outline' }]));
+                  return prev.includes(key) ? prev : [...prev, key];
+                });
+                setQuery('');
+              }}
+              accessibilityRole="button"
+            >
+              <Ionicons name="barbell-outline" size={17} color={tint} />
+              <Text style={[s.customText, { color: tint }]}>Añadir «{query.trim()}» como material</Text>
+            </TouchableOpacity>
+          </>
         ) : null}
         {catalog.length > 8 ? (
           <Text style={s.hint}>Afina la búsqueda para ver más ejercicios.</Text>
@@ -645,6 +744,19 @@ const makeStyles = (theme) => StyleSheet.create({
     backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.surfaceBorder,
     marginBottom: 12,
   },
+  customMaterialRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  customMaterialInput: {
+    flex: 1, borderWidth: 1, borderColor: theme.surfaceBorder, borderRadius: 10,
+    paddingHorizontal: 10, paddingVertical: 8, fontSize: 12.5,
+    color: theme.textPrimary, backgroundColor: theme.surfaceElevated,
+  },
+  materialSelected: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  materialChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 9, paddingVertical: 5, borderRadius: 16, borderWidth: 1,
+    backgroundColor: theme.surface,
+  },
+  materialChipText: { fontSize: 11, fontWeight: '700' },
   materialHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 },
   materialToggle: { fontSize: 11.5, fontWeight: '800' },
   rowTwo: { flexDirection: 'row', gap: 10, marginTop: 4 },

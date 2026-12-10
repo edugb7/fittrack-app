@@ -68,6 +68,40 @@ export const HYROX_MOVEMENTS = [
   item('Assault bike 20 cal', 'Piernas', 'bicycle-outline', { unit: 'cal' }),
 ];
 
+/**
+ * Material of a CrossFit box, complete on the client.
+ *
+ * <p>The backend list is a subset and can lag behind, so "gomas" or "comba"
+ * were impossible to select. These options are merged with the server ones
+ * (deduplicated by key) and the athlete can still add their own.</p>
+ */
+export const MATERIAL_OPTIONS = [
+  { key: 'BANDS', label: 'Gomas', icon: 'git-branch-outline' },
+  { key: 'JUMP_ROPE', label: 'Comba', icon: 'infinite-outline' },
+  { key: 'BARBELL', label: 'Barra', icon: 'barbell-outline' },
+  { key: 'DUMBBELLS', label: 'Mancuernas', icon: 'barbell-outline' },
+  { key: 'KETTLEBELL', label: 'Kettlebell', icon: 'barbell-outline' },
+  { key: 'PLATES', label: 'Discos', icon: 'disc-outline' },
+  { key: 'BOX', label: 'Cajón', icon: 'cube-outline' },
+  { key: 'MED_BALL', label: 'Balón medicinal', icon: 'basketball-outline' },
+  { key: 'WALL_BALL', label: 'Wall ball', icon: 'basketball-outline' },
+  { key: 'RINGS', label: 'Anillas', icon: 'ellipse-outline' },
+  { key: 'PULLUP_BAR', label: 'Barra de dominadas', icon: 'barbell-outline' },
+  { key: 'GHD', label: 'GHD', icon: 'body-outline' },
+  { key: 'SLED', label: 'Trineo', icon: 'trending-up-outline' },
+  { key: 'SANDBAG', label: 'Sandbag', icon: 'barbell-outline' },
+  { key: 'BENCH', label: 'Banco', icon: 'remove-outline' },
+  { key: 'ABMAT', label: 'Abmat', icon: 'body-outline' },
+  { key: 'PARALLETTES', label: 'Paralelas', icon: 'body-outline' },
+  { key: 'ROWER', label: 'Remo', icon: 'boat-outline' },
+  { key: 'SKI_ERG', label: 'Ski erg', icon: 'snow-outline' },
+  { key: 'BIKE_ERG', label: 'Bici / assault bike', icon: 'bicycle-outline' },
+  { key: 'TREADMILL', label: 'Cinta', icon: 'walk-outline' },
+  { key: 'ROPE', label: 'Cuerda de trepar', icon: 'git-branch-outline' },
+  { key: 'WALL', label: 'Pared', icon: 'square-outline' },
+  { key: 'VEST', label: 'Chaleco lastrado', icon: 'shirt-outline' },
+];
+
 export const CATALOG_SOURCES = [
   { key: 'BLOCKS', label: 'Bloques', icon: 'layers-outline' },
   { key: 'MACHINES', label: 'Máquinas', icon: 'boat-outline' },

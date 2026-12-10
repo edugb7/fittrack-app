@@ -142,3 +142,27 @@ test.describe('class of the day', () => {
     await expect(editor.getByLabel('Series de Zancada con barra')).toBeVisible();
   });
 });
+
+test.describe('material', () => {
+  test('gomas and comba are in the list and searchable', async ({ page }) => {
+    const editor = await openCross(page);
+
+    // The material list is collapsed by default.
+    await editor.getByRole('button', { name: 'Elegir' }).click();
+    await expect(editor.getByRole('button', { name: /Gomas/ })).toBeVisible();
+    await expect(editor.getByRole('button', { name: /Comba/ })).toBeVisible();
+
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('gomas');
+    await editor.getByRole('button', { name: 'Añadir Gomas' }).click();
+    await expect(editor.getByRole('button', { name: 'Quitar Gomas' })).toBeVisible();
+  });
+
+  test('material that is not in any list can be typed in', async ({ page }) => {
+    const editor = await openCross(page);
+
+    await editor.getByRole('textbox', { name: 'Material personalizado' }).fill('Saco de arena');
+    await editor.getByRole('button', { name: 'Añadir material personalizado' }).click();
+
+    await expect(editor.getByRole('button', { name: 'Quitar Saco de arena' })).toBeVisible();
+  });
+});
