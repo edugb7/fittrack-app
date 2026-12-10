@@ -22,7 +22,8 @@ export const REP_SCHEMES = [
 
 const STORAGE_KEY = 'rep-schemes-custom';
 
-export default function RepSchemePicker({ value, onChange, theme }) {
+export default function RepSchemePicker({ value, onChange, theme, accent }) {
+  const tint = accent || theme.primary;
   const [custom, setCustom] = useState('');
   const [saved, setSaved] = useState([]);
   const s = makeStyles(theme);
@@ -55,12 +56,12 @@ export default function RepSchemePicker({ value, onChange, theme }) {
     return (
       <TouchableOpacity
         key={key}
-        style={[s.chip, active && { backgroundColor: theme.primary + '22', borderColor: theme.primary }]}
+        style={[s.chip, active && { backgroundColor: tint + '22', borderColor: tint }]}
         onPress={() => onChange(active ? '' : key)}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
       >
-        <Text style={[s.chipText, active && { color: theme.primary }]}>{label || key}</Text>
+        <Text style={[s.chipText, active && { color: tint }]}>{label || key}</Text>
       </TouchableOpacity>
     );
   };
@@ -85,7 +86,7 @@ export default function RepSchemePicker({ value, onChange, theme }) {
           returnKeyType="done"
         />
         <TouchableOpacity
-          style={[s.addBtn, { backgroundColor: theme.primary }]}
+          style={[s.addBtn, { backgroundColor: tint }]}
           onPress={addCustom}
           accessibilityRole="button"
           accessibilityLabel="Añadir esquema personalizado"

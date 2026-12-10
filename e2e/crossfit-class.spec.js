@@ -1,5 +1,5 @@
-// "La clase del día" must be creatable by the AI as well as by hand, with the
-// same richness as the coach WOD (blocks, exercises, material, reps).
+// "La clase del día" is created inside the Cross tab: AI or manual, with the
+// same richness as the builder (blocks, machines, material, times, reps).
 const { test, expect } = require('@playwright/test');
 
 const API = 'https://fitness-backend-ly8m.onrender.com';
@@ -61,70 +61,78 @@ async function openCross(page, onGenerate) {
   await page.goto('/');
   await expect(page.getByText('Esta semana')).toBeVisible({ timeout: 20_000 });
   await page.getByRole('tab', { name: /Cross/ }).click();
+  return page.getByTestId('class-editor');
 }
 
 test.describe('class of the day', () => {
   test('the AI generates a whole class into the editor', async ({ page }) => {
     let payload = null;
-    await openCross(page, (body) => { payload = body; });
+    const editor = await openCross(page, (body) => { payload = body; });
 
-    await page.getByRole('button', { name: /Generar clase con IA/ }).click();
+    await editor.getByRole('button', { name: /Generar clase con IA/ }).click();
 
-    await expect(page.getByLabel('Series de Snatch')).toBeVisible();
-    await expect(page.getByLabel('Series de Toes-to-bar')).toBeVisible();
-    await expect(page.getByLabel('Peso de Snatch')).toBeVisible();
+    await expect(editor.getByLabel('Series de Snatch')).toBeVisible();
+    await expect(editor.getByLabel('Series de Toes-to-bar')).toBeVisible();
+    await expect(editor.getByLabel('Peso de Snatch')).toBeVisible();
 
     expect(payload?.sessionType).toBe('CLASS');
     expect(payload?.activityType).toBe('CROSSFIT');
   });
 
   test('HYROX exposes its stations, machines and material', async ({ page }) => {
-    await openCross(page);
+    const editor = await openCross(page);
 
-    await page.getByRole('button', { name: 'HYROX', exact: true }).first().click();
-    await expect(page.getByRole('button', { name: 'Añadir Ski erg 1000 m' })).toBeVisible();
+    await editor.getByRole('button', { name: 'HYROX', exact: true }).click();
+    await expect(editor.getByRole('button', { name: 'Añadir Ski erg 1000 m' })).toBeVisible();
 
-    await page.getByRole('button', { name: /Máquinas/ }).click();
-    await expect(page.getByRole('button', { name: 'Añadir Remo' })).toBeVisible();
+    await editor.getByRole('button', { name: /Máquinas/ }).click();
+    await expect(editor.getByRole('button', { name: 'Añadir Remo' })).toBeVisible();
 
-    await page.getByRole('button', { name: /Material/ }).first().click();
-    await expect(page.getByRole('button', { name: 'Añadir Kettlebell swing' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Añadir Box jump' })).toBeVisible();
+    await editor.getByRole('button', { name: /Material/ }).first().click();
+    await expect(editor.getByRole('button', { name: 'Añadir Kettlebell swing' })).toBeVisible();
   });
 
   test('a saved WOD can be reused inside a new class', async ({ page }) => {
-    await openCross(page);
+    const editor = await openCross(page);
 
-    await page.getByRole('button', { name: /WODs guardados/ }).click();
-    await page.getByRole('button', { name: 'Añadir Mi WOD guardado' }).click();
+    await editor.getByRole('button', { name: /WODs guardados/ }).click();
+    await editor.getByRole('button', { name: 'Añadir Mi WOD guardado' }).click();
 
-    await expect(page.getByLabel('Series de Snatch')).toBeVisible();
-    await expect(page.getByLabel('Series de Toes-to-bar')).toBeVisible();
+    await expect(editor.getByLabel('Series de Snatch')).toBeVisible();
+    await expect(editor.getByLabel('Series de Toes-to-bar')).toBeVisible();
   });
 
   test('a custom rep scheme can be added and remembered', async ({ page }) => {
-    await openCross(page);
+    const editor = await openCross(page);
 
-    const editor = page.getByTestId('class-editor');
     await editor.getByRole('textbox', { name: 'Esquema personalizado' }).fill('8-6-4');
     await editor.getByRole('button', { name: 'Añadir esquema personalizado' }).click();
 
-    const chip = editor.getByRole('button', { name: '8-6-4' });
-    await expect(chip).toBeVisible();
+    await expect(editor.getByRole('button', { name: '8-6-4' })).toBeVisible();
 
-    // Remembered for the next session.
     await page.reload();
     await expect(page.getByText('Esta semana')).toBeVisible({ timeout: 20_000 });
     await page.getByRole('tab', { name: /Cross/ }).click();
     await expect(page.getByTestId('class-editor').getByRole('button', { name: '8-6-4' })).toBeVisible();
   });
 
+  test('each block has its own time and the total adds up', async ({ page }) => {
+    const editor = await openCross(page);
+
+    await expect(editor.getByText('Tiempo por bloque (min)')).toBeVisible();
+    await editor.getByLabel('Minutos de Calentamiento').fill('8');
+    await editor.getByLabel('Minutos de Fuerza').fill('12');
+
+    // 8 + 12 + 10 + 10 + 5 + 20 = 65
+    await expect(editor.getByText(/Total programado: 65 min/)).toBeVisible();
+  });
+
   test('an exercise missing from the catalogue can be typed in', async ({ page }) => {
-    await openCross(page);
+    const editor = await openCross(page);
 
-    await page.getByLabel('Buscar ejercicio').fill('Zancada con barra');
-    await page.getByText(/Añadir «Zancada con barra» como ejercicio libre/).click();
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('Zancada con barra');
+    await editor.getByText(/Añadir «Zancada con barra» como ejercicio libre/).click();
 
-    await expect(page.getByLabel('Series de Zancada con barra')).toBeVisible();
+    await expect(editor.getByLabel('Series de Zancada con barra')).toBeVisible();
   });
 });

@@ -1,28 +1,12 @@
-// The coach WOD generator must honour the movements and the rep scheme the
-// athlete picks, not just the muscles and the material.
+// The WOD of the coach uses the same editor as the class: blocks, machines,
+// material, saved WODs, rep schemes and a time per block.
 const { test, expect } = require('@playwright/test');
 
 const API = 'https://fitness-backend-ly8m.onrender.com';
 
-const generated = {
-  name: 'WOD generado',
-  description: 'Sesión generada',
-  activityType: 'CROSSFIT',
-  difficulty: 'INTERMEDIATE',
-  estimatedDuration: 1200,
-  wodType: 'AMRAP',
-  rounds: 5,
-  repScheme: null,
-  coachNotes: 'Notas',
-  equipment: '',
-  exercises: [
-    { name: 'Burpee', sets: 5, reps: 10, phase: 'WARMUP', muscleGroup: 'Cuerpo completo' },
-  ],
-};
-
 test.use({ viewport: { width: 390, height: 844 } });
 
-async function openCross(page) {
+async function openCross(page, onSave) {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
     localStorage.setItem('refreshToken', 'test-refresh');
@@ -30,16 +14,11 @@ async function openCross(page) {
     localStorage.setItem('location-permission-asked', '1');
   });
   await page.route(`${API}/**`, async (route) => {
-    const url = route.request().url();
-    if (url.includes('/ai/generate-workout')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(generated) });
-    }
-    if (url.includes('/ai/muscles')) {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([{ key: 'FULL_BODY', label: 'Cuerpo completo', icon: 'body-outline' }]),
-      });
+    const request = route.request();
+    const url = request.url();
+    if (url.includes('/workouts') && request.method() === 'POST') {
+      onSave?.(JSON.parse(request.postData() || '{}'));
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'w-1' }) });
     }
     return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
@@ -48,53 +27,35 @@ async function openCross(page) {
   await page.getByRole('tab', { name: /Cross/ }).click();
 }
 
-test.describe('coach WOD movements', () => {
-  test('the chosen movement and ladder reach the generated WOD', async ({ page }) => {
+test.describe('WOD editor', () => {
+  test('the WOD has the same editor as the class', async ({ page }) => {
     await openCross(page);
 
-    await page.getByText('Gimnasia', { exact: true }).last().click();
-    await page.getByText('Toes-to-bar', { exact: true }).last().click();
-    await page.getByText('21-15-9', { exact: true }).last().click();
-
-    await expect(page.getByText(/1 movimiento en el metcon: Toes-to-bar/)).toBeVisible();
-
-    await page.getByText('Generar WOD').click();
-
-    await expect(page.getByText('WOD generado')).toBeVisible();
-    await expect(page.getByText('21-15-9').last()).toBeVisible();
-    await expect(page.getByText('Toes-to-bar').last()).toBeVisible();
+    const wod = page.getByTestId('wod-editor');
+    await expect(wod).toBeVisible();
+    await expect(wod.getByPlaceholder('Nombre del WOD')).toBeVisible();
+    await expect(wod.getByText('Tiempo por bloque (min)')).toBeVisible();
+    await expect(wod.getByText('Qué vas a programar')).toBeVisible();
+    await expect(wod.getByRole('button', { name: /Máquinas/ })).toBeVisible();
+    await expect(wod.getByRole('button', { name: /Material/ }).first()).toBeVisible();
   });
 
-  test('a movement can be removed before generating', async ({ page }) => {
-    await openCross(page);
+  test('a movement and a ladder are saved with the WOD', async ({ page }) => {
+    let saved = null;
+    await openCross(page, (body) => { saved = body; });
 
-    await page.getByText('Snatch', { exact: true }).click();
-    await expect(page.getByText(/1 movimiento en el metcon/)).toBeVisible();
+    const wod = page.getByTestId('wod-editor');
+    await wod.getByRole('button', { name: /Material/ }).first().click();
+    await wod.getByRole('button', { name: 'Añadir Kettlebell swing' }).click();
 
-    await page.getByText('Snatch', { exact: true }).click();
-    await expect(page.getByText(/Sin movimientos: el coach elige/)).toBeVisible();
-  });
+    await wod.getByRole('textbox', { name: 'Esquema personalizado' }).fill('21-15-9');
+    await wod.getByRole('button', { name: 'Añadir esquema personalizado' }).click();
 
-  test('the class of the day is configured inside the Cross tab', async ({ page }) => {
-    await openCross(page);
+    await wod.getByRole('button', { name: /Guardar WOD/ }).click();
 
-    // The editor is on the screen, not behind a button to another tab.
-    await expect(page.getByText('La clase del día')).toBeVisible();
-    await expect(page.getByPlaceholder('Nombre de la clase')).toBeVisible();
-
-    await page.getByLabel('Buscar ejercicio').fill('snatch');
-    await page.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
-
-    await expect(page.getByLabel('Series de Snatch')).toBeVisible();
-    await expect(page.getByLabel('Reps de Snatch')).toBeVisible();
-    await expect(page.getByLabel('Peso de Snatch')).toBeVisible();
-
-    // Saved classes and the AI importer live below the coach WOD.
-    await expect(page.getByText('Mis WODs y clases guardadas')).toBeVisible();
-    await page.getByRole('button', { name: /Importar con IA/ }).click();
-    await expect(page.getByText('Importar entrenamiento')).toBeVisible();
-    await page.getByText('Documento', { exact: true }).click();
-    await expect(page.getByText('Elegir documento')).toBeVisible();
+    await expect(page.getByText('WOD guardado')).toBeVisible();
+    expect(saved?.repScheme).toBe('21-15-9');
+    expect(saved?.exercises?.[0]?.name).toBe('Kettlebell swing');
   });
 
   test('the clock is the first block on the Cross tab', async ({ page }) => {

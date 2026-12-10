@@ -50,7 +50,8 @@ const emptyExercise = (name, block, muscle) => ({
  * organised by block, plus AI generation and a free-text exercise for anything
  * the catalogue does not have.</p>
  */
-export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
+export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent, testID }) {
+  const tint = accent || ACCENT;
   const isWod = variant === 'WOD';
   const availableBlocks = isWod
     ? BLOCKS.filter((item) => ['STRENGTH', 'SKILL', 'GYMNASTICS', 'WOD'].includes(item.key))
@@ -64,6 +65,10 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
   const [timeCap, setTimeCap] = useState('20');
   const [repScheme, setRepScheme] = useState('');
   const [notes, setNotes] = useState('');
+  // Every block has its own clock: 10' warm-up, 15' strength, 20' WOD…
+  const [blockTimes, setBlockTimes] = useState({
+    WARMUP: '10', STRENGTH: '15', SKILL: '10', GYMNASTICS: '10', MOBILITY: '5', WOD: '20',
+  });
 
   const [block, setBlock] = useState(isWod ? 'WOD' : 'WARMUP');
   const [catalogSource, setCatalogSource] = useState('BLOCKS');
@@ -193,6 +198,10 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
     }
   };
 
+  /** Total programmed time: the sum of the blocks the athlete configured. */
+  const blockSeconds = () => Object.values(blockTimes)
+    .reduce((sum, minutes) => sum + (Number(minutes) || 0) * 60, 0);
+
   const save = async () => {
     if (!exercises.length) {
       Alert.alert('Clase vacía', 'Añade al menos un ejercicio.');
@@ -205,7 +214,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
         description: notes.trim() || null,
         activityType: sessionType,
         difficulty,
-        estimatedDuration: (Number(timeCap) || 20) * 60,
+        estimatedDuration: (blockSeconds() || (Number(timeCap) || 20) * 60),
         wodType: format,
         rounds: Number(rounds) || null,
         timeCapSeconds: (Number(timeCap) || 0) * 60 || null,
@@ -235,7 +244,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
   };
 
   return (
-    <View style={s.card} testID="class-editor">
+    <View style={s.card} testID={testID || (isWod ? 'wod-editor' : 'class-editor')}>
       <TextInput
         style={s.nameInput}
         placeholder={isWod ? 'Nombre del WOD' : 'Nombre de la clase'}
@@ -334,8 +343,29 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
         </View>
       </View>
 
+      <Text style={s.label}>Tiempo por bloque (min)</Text>
+      <View style={s.blockTimes}>
+        {BLOCKS.map((item) => (
+          <View key={item.key} style={s.blockTimeField}>
+            <Text style={[s.miniLabel, { color: BLOCK_COLOR[item.key] || theme.textMuted }]} numberOfLines={1}>
+              {item.label}
+            </Text>
+            <TextInput
+              style={s.miniInput}
+              value={blockTimes[item.key] ?? ''}
+              onChangeText={(v) => setBlockTimes((prev) => ({ ...prev, [item.key]: v.replace(/[^0-9]/g, '') }))}
+              keyboardType="number-pad"
+              accessibilityLabel={`Minutos de ${item.label}`}
+            />
+          </View>
+        ))}
+      </View>
+      <Text style={s.hint}>
+        Total programado: {Math.round(blockSeconds() / 60)} min · el WOD mantiene su time cap de {timeCap || 0} min.
+      </Text>
+
       <Text style={s.label}>Esquema de reps</Text>
-      <RepSchemePicker value={repScheme} onChange={setRepScheme} theme={theme} />
+      <RepSchemePicker value={repScheme} onChange={setRepScheme} theme={theme} accent={tint} />
 
       <View style={s.materialHead}>
         <Text style={[s.label, { marginTop: 0 }]}>Material de la clase</Text>
@@ -379,7 +409,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
 
       <Text style={s.sectionLabel}>Qué vas a programar</Text>
       <Text style={s.label}>Tipo</Text>
-      <View style={s.chips}>
+      <View style={[s.chips, { marginBottom: 12 }]}>
         {[...CATALOG_SOURCES, ...(savedWods.length ? [{ key: 'SAVED', label: 'WODs guardados', icon: 'bookmark-outline' }] : [])]
           .filter((source) => source.key !== 'HYROX' || sessionType === 'HYROX')
           .map((source) => {
@@ -402,7 +432,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
       {catalogSource === 'BLOCKS' ? (
         <>
           <Text style={s.label}>Añadir a</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14, maxHeight: 44 }}>
             <View style={s.chips}>
               {availableBlocks.map((item) => {
                 const active = block === item.key;
@@ -425,7 +455,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
       ) : null}
 
       <TextInput
-        style={s.searchInput}
+        style={[s.searchInput, { marginTop: 4 }]}
         placeholder="Buscar en el catálogo (snatch, toes to bar…)"
         placeholderTextColor={theme.textMuted}
         value={query}
@@ -591,6 +621,8 @@ const makeStyles = (theme) => StyleSheet.create({
   chipText: { fontSize: 11.5, fontWeight: '700', color: theme.textSecondary },
   hint: { fontSize: 11, color: theme.textSecondary, marginTop: 6 },
 
+  blockTimes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  blockTimeField: { width: '31%' },
   materialHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 },
   materialToggle: { fontSize: 11.5, fontWeight: '800' },
   rowTwo: { flexDirection: 'row', gap: 10, marginTop: 4 },
