@@ -117,12 +117,14 @@ test.use({ viewport: { width: 390, height: 844 } });
 /** Opens the builder from the Cross tab: the class configuration is inline now. */
 async function openBuilder(page) {
   await page.getByRole('button', { name: /Plantillas e IA del editor/ }).click();
+  await page.waitForTimeout(400);
+  // The editor opens on the templates tab and is already scoped to Cross; the
+  // activity still has to be picked on the build tab because nothing is
+  // preselected any more.
+  await page.getByTestId('builder-tab-build').click();
   await page.waitForTimeout(300);
-  // Nothing is preselected any more: choose the Cross scope and activity.
-  await page.getByText('Cross y fuerza').first().click();
-  await page.waitForTimeout(300);
-  await page.getByText('Cross', { exact: true }).first().click();
-  await page.waitForTimeout(300);
+  await page.getByText('Cross', { exact: true }).last().click();
+  await page.waitForTimeout(400);
 }
 
 test.describe('cross section', () => {
@@ -155,9 +157,10 @@ test.describe('cross section', () => {
 
   test('the coach generates a Tabata WOD for Cross', async ({ page }) => {
     await openCross(page);
+    await openBuilder(page);
+    await page.getByTestId('builder-tab-ai').click();
 
-    await page.getByText('Tabata', { exact: true }).first().click();
-    await page.getByText('Generar WOD').click();
+    await page.getByText('Generar entrenamiento').last().click();
 
     await expect(page.getByText('Tabata 2 bloques')).toBeVisible({ timeout: 15_000 });
     // The movement appears both in the scheme line and as its own row.
@@ -246,32 +249,32 @@ test.describe('cross section', () => {
     await openBuilder(page);
 
     await expect(page.getByText('Cross y fuerza').first()).toBeVisible();
-    await expect(page.getByText('Plantillas').first()).toBeVisible();
+    await expect(page.getByTestId('builder-tab-templates')).toBeVisible();
   });
 
   test('a custom workout can add and remove exercises', async ({ page }) => {
     await openCross(page);
     await openBuilder(page);
-    await page.getByText('Crear', { exact: true }).first().click();
+    await page.getByTestId('builder-tab-build').click();
 
     // The catalogue opens on the WOD block, so both of these are one tap away.
     await page.getByPlaceholder('Buscar ejercicio (snatch, toes to bar…)')
       .scrollIntoViewIfNeeded();
     await page.getByText('Burpee', { exact: true }).first().click();
     await page.getByText('Wall ball', { exact: true }).first().click();
-    await expect(page.getByText('2 ejercicios en total')).toBeVisible();
+    await expect(page.getByText('2 ejercicios programados')).toBeVisible();
 
     // Removing the first leaves exactly one, and it is still Wall ball:
     // index-based keys used to wipe the row that took its place.
     await page.getByTestId('remove-exercise-0').click();
-    await expect(page.getByText('1 ejercicio en total')).toBeVisible();
+    await expect(page.getByText('1 ejercicio programado')).toBeVisible();
     await expect(page.getByText('Wall ball', { exact: true }).first()).toBeVisible();
   });
 
   test('the catalogue has barbell lifts and gymnastics, not just gym machines', async ({ page }) => {
     await openCross(page);
     await openBuilder(page);
-    await page.getByText('Crear', { exact: true }).first().click();
+    await page.getByTestId('builder-tab-build').click();
 
     const searchBox = page.getByPlaceholder('Buscar ejercicio (snatch, toes to bar…)');
     await searchBox.scrollIntoViewIfNeeded();
@@ -296,7 +299,7 @@ test.describe('cross section', () => {
   test('a full class is split into blocks and only a WOD stays in one', async ({ page }) => {
     await openCross(page);
     await openBuilder(page);
-    await page.getByText('Crear', { exact: true }).first().click();
+    await page.getByTestId('builder-tab-build').click();
 
     // Class mode offers the block selector.
     await expect(page.getByTestId('block-WARMUP')).toBeVisible();
@@ -304,8 +307,8 @@ test.describe('cross section', () => {
     await page.getByTestId('block-WARMUP').click();
     await page.getByPlaceholder('Buscar ejercicio (snatch, toes to bar…)')
       .scrollIntoViewIfNeeded();
-    await page.getByText('Carrera suave', { exact: true }).first().click();
-    await expect(page.getByText('Calentamiento', { exact: true }).first()).toBeVisible();
+    await page.getByText('Carrera suave', { exact: true }).last().click();
+    await expect(page.getByText('1 ejercicio programado')).toBeVisible();
 
     // Switching to WOD-only hides the blocks and keeps a single list.
     await page.getByTestId('session-type-WOD').click();
@@ -375,26 +378,29 @@ test.describe('cross section', () => {
     expect(b.x).toBeGreaterThan(a.x + a.width - 2);
   });
 
-  test('the coach offers muscle splits, muscles and equipment', async ({ page }) => {
+  test('the coach offers muscles and material', async ({ page }) => {
     await openCross(page);
+    await openBuilder(page);
+    await page.getByTestId('builder-tab-ai').click();
 
-    // Splits: the combinations a lifter actually programmes.
-    await expect(page.getByText('Espalda + bíceps')).toBeVisible();
-    await expect(page.getByText('Glúteos + bíceps')).toBeVisible();
-    await expect(page.getByText('Pecho + tríceps')).toBeVisible();
-
-    // Individual muscles, including biceps and triceps separately.
+    // Muscles, one by one, with select-all and clear-all.
+    await expect(page.getByText('¿Qué quieres entrenar hoy?')).toBeVisible();
     await expect(page.getByText('Bíceps', { exact: true })).toBeVisible();
     await expect(page.getByText('Tríceps', { exact: true })).toBeVisible();
+    await expect(page.getByText('Todos', { exact: true })).toBeVisible();
+    await expect(page.getByText('Ninguno', { exact: true }).filter({ visible: true }).first())
+      .toBeVisible();
 
-    // Equipment is grouped, machines first.
-    await expect(page.getByText('Material', { exact: true })).toBeVisible();
-    await expect(page.getByText('Máquinas', { exact: true })).toBeVisible();
-    await expect(page.getByText('Sin material')).toBeVisible();
+    // Material comes from the backend catalogue and keeps the gym basics.
+    await expect(page.getByText('Material disponible')).toBeVisible();
+    await expect(page.getByText('Mancuernas', { exact: true })).toBeVisible();
+    await expect(page.getByText('Gomas', { exact: true })).toBeVisible();
   });
 
-  test('a split plus equipment is sent to the coach', async ({ page }) => {
+  test('muscles plus material are sent to the coach', async ({ page }) => {
     await openCross(page);
+    await openBuilder(page);
+    await page.getByTestId('builder-tab-ai').click();
 
     let payload = null;
     await page.route(`${API}/**`, async (route) => {
@@ -424,18 +430,19 @@ test.describe('cross section', () => {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
     });
 
-    await page.getByText('Espalda + bíceps').click();
-    await page.getByText('Peso libre', { exact: true }).click();
+    await page.getByText('Bíceps', { exact: true }).click();
     await page.getByText('Mancuernas', { exact: true }).click();
-    await page.getByText('Generar WOD').click();
+    await page.getByText('Generar entrenamiento').last().click();
 
     await expect(page.getByText('Espalda + bíceps').last()).toBeVisible({ timeout: 15_000 });
-    expect(payload?.targetMuscles).toEqual(['BACK', 'BICEPS']);
+    expect(payload?.targetMuscles).toEqual(['BICEPS']);
     expect(payload?.equipment).toEqual(['DUMBBELLS']);
   });
 
-  test('splits add up instead of replacing each other', async ({ page }) => {
+  test('muscles add up instead of replacing each other', async ({ page }) => {
     await openCross(page);
+    await openBuilder(page);
+    await page.getByTestId('builder-tab-ai').click();
 
     let payload = null;
     await page.route(`${API}/**`, async (route) => {
@@ -451,28 +458,36 @@ test.describe('cross section', () => {
     });
 
     // Two different focuses, both must survive into the request.
-    await page.getByText('Espalda + bíceps').click();
-    await page.getByText('Hombros + core').click();
-    await page.getByText('Generar WOD').click();
+    await page.getByText('Bíceps', { exact: true }).click();
+    await page.getByText('Tríceps', { exact: true }).click();
+    await page.getByText('Generar entrenamiento').last().click();
 
     await expect.poll(() => payload?.targetMuscles ?? []).toEqual(
-      expect.arrayContaining(['BACK', 'BICEPS', 'SHOULDERS', 'CORE']),
+      expect.arrayContaining(['BICEPS', 'TRICEPS']),
     );
   });
 
   test('muscles can be selected and cleared all at once', async ({ page }) => {
     await openCross(page);
+    await openBuilder(page);
+    await page.getByTestId('builder-tab-ai').click();
 
-    await page.getByText('Todos', { exact: true }).first().click();
-    // Every muscle of the catalog is now on, so the hint lists the focus.
-    await expect(page.getByText(/Sesión de .*espalda/)).toBeVisible();
+    await page.getByText('Todos', { exact: true }).click();
+    await expect(
+      page.getByText('Todos los grupos seleccionados: sesión de cuerpo completo.'),
+    ).toBeVisible();
 
-    await page.getByText('Ninguno', { exact: true }).click();
-    await expect(page.getByText('Sin enfoque: el coach reparte el trabajo por todo el cuerpo.')).toBeVisible();
+    await page.getByText('Ninguno', { exact: true }).filter({ visible: true }).first()
+      .click();
+    await expect(
+      page.getByText('Todo el cuerpo: la IA repartirá el trabajo entre varios grupos musculares.'),
+    ).toBeVisible();
   });
 
   test('the result shows the programmed scheme and the coach briefing', async ({ page }) => {
     await openCross(page);
+    await openBuilder(page);
+    await page.getByTestId('builder-tab-ai').click();
 
     await page.route(`${API}/**`, async (route) => {
       if (route.request().url().includes('/ai/generate-workout')) {
@@ -503,7 +518,7 @@ test.describe('cross section', () => {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
     });
 
-    await page.getByText('Generar WOD').click();
+    await page.getByText('Generar entrenamiento').last().click();
 
     await expect(page.getByText("Escalera 20'")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('21-15-9 por movimiento')).toBeVisible();
@@ -513,10 +528,12 @@ test.describe('cross section', () => {
     await expect(page.getByText(/te falta material/)).toBeVisible();
   });
 
-  test('starting a generated WOD saves it and opens the guided class', async ({ page }) => {
+  test('a generated session can be saved straight from the result', async ({ page }) => {
     await openCross(page);
+    await openBuilder(page);
+    await page.getByTestId('builder-tab-ai').click();
 
-    const calls = { saved: 0, guided: 0 };
+    const calls = { saved: 0 };
     const generated = {
       name: 'Espalda + bíceps',
       description: 'Sesión de Cross',
@@ -554,54 +571,25 @@ test.describe('cross section', () => {
           body: JSON.stringify(generated),
         });
       }
-      if (url.includes('/workouts/w-1/guided')) {
-        calls.guided += 1;
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            name: 'Espalda + bíceps',
-            activityType: 'CROSSFIT',
-            levelLabel: 'Intermedio',
-            totalSeconds: 2400,
-            steps: [
-              { title: 'Jalón al pecho', phase: 'MAIN', estimatedSeconds: 300, sets: 4, reps: 12 },
-              { title: 'Curl de bíceps en polea', phase: 'MAIN', estimatedSeconds: 300, sets: 4, reps: 12 },
-            ],
-          }),
-        });
-      }
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
     });
 
-    // The generator form is long, so the chips have to be scrolled into view
-    // before they can be clicked.
-    const split = page.getByText('Espalda + bíceps').first();
-    await split.scrollIntoViewIfNeeded();
-    await split.click();
-    const generate = page.getByText('Generar WOD').first();
-    await generate.scrollIntoViewIfNeeded();
-    await generate.click();
+    await page.getByText('Generar entrenamiento').last().click();
     await expect(page.getByText('Espalda + bíceps').last()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Jalón al pecho')).toBeVisible();
 
-    const start = page.getByText('Empezar', { exact: true }).first();
-    await start.scrollIntoViewIfNeeded();
-    await start.click();
-
-    // Pressing start must persist the generated session and open it as a
-    // guided class, instead of dropping the athlete in the builder to save it
-    // by hand.
-    await expect(page.getByText('Jalón al pecho').filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('Curl de bíceps en polea').filter({ visible: true }).first()).toBeVisible();
-    expect(calls.saved).toBe(1);
-    expect(calls.guided).toBe(1);
+    // Saving from the result must persist the session instead of dropping the
+    // athlete in the builder to save it by hand.
+    await page.getByText('Guardar', { exact: true }).click();
+    await expect.poll(() => calls.saved).toBe(1);
 
     // And the page did not reload: the SPA is still the same document.
     const boots = await page.evaluate(() => window.__e2eBoots);
     expect(boots).toBe(1);
   });
 
-  test('HYROX and DEKA are selectable and reach the coach as a goal', async ({ page }) => {    await openCross(page);
+  test('HYROX and DEKA are selectable and reach the coach as the activity type', async ({ page }) => {
+    await openCross(page);
 
     let payload = null;
     await page.route(`${API}/**`, async (route) => {
@@ -613,7 +601,7 @@ test.describe('cross section', () => {
           body: JSON.stringify({
             name: 'HYROX · Estaciones',
             description: 'Sesión HYROX',
-            activityType: 'CROSSFIT',
+            activityType: 'HYROX',
             wodType: 'HYROX',
             exercises: [{ name: 'Ski Erg 1000 m', description: 'Ritmo constante' }],
             warnings: [],
@@ -628,22 +616,20 @@ test.describe('cross section', () => {
     await expect(page.getByText('DEKA', { exact: true }).first()).toBeVisible();
 
     await page.getByText('HYROX', { exact: true }).first().click();
-    await expect(page.getByText('Cómo entrenarlo')).toBeVisible();
 
-    await page.getByText('Simulación', { exact: true }).click();
-    await page.getByText('Generar WOD').click();
+    // The AI that fills the class receives the race as its activity type, so
+    // the backend routes to the hybrid engine.
+    const generate = page.getByText('Generar clase con IA').first();
+    await generate.scrollIntoViewIfNeeded();
+    await generate.click();
 
-    await expect(page.getByText('HYROX · Estaciones')).toBeVisible({ timeout: 15_000 });
-    // The race travels as the goal so the backend routes to the hybrid engine,
-    // and the shape travels as the format.
-    expect(payload?.goal).toContain('hyrox');
-    expect(payload?.format).toBe('SIMULATION');
+    await expect.poll(() => payload?.activityType).toBe('HYROX');
   });
 
   test('a HYROX session can be built phase by phase and edited', async ({ page }) => {
     await openCross(page);
     await openBuilder(page);
-    await page.getByText('Crear', { exact: true }).first().click();
+    await page.getByTestId('builder-tab-build').click();
 
     // The phase editor is only offered in the Cross scope.
     await expect(page.getByText('HYROX / DEKA por fases')).toBeVisible();

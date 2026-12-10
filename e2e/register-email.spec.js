@@ -1,6 +1,7 @@
 // E2E for sign-up email validation: obviously fake addresses are rejected
 // before any request is sent, and the hint explains why.
 const { test, expect } = require('@playwright/test');
+const { waitForApp } = require('./helpers');
 
 const API = 'https://fitness-backend-ly8m.onrender.com';
 
@@ -86,7 +87,7 @@ test.describe('sign-up email validation', () => {
 
     await page.getByText('Crear mi cuenta').click();
 
-    await expect(page.getByText('¿Qué harás hoy?')).toBeVisible({ timeout: 20_000 });
+    await waitForApp(page);
     expect(calls.register).toBe(1);
   });
 });

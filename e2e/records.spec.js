@@ -1,6 +1,7 @@
 // E2E for the strength log ("mis marcas"): logging a set, seeing the personal
 // best and the week-by-week progression.
 const { test, expect } = require('@playwright/test');
+const { waitForApp } = require('./helpers');
 
 const API = 'https://fitness-backend-ly8m.onrender.com';
 
@@ -65,9 +66,11 @@ async function login(page) {
     localStorage.setItem('token', 'test-token');
     localStorage.setItem('refreshToken', 'test-refresh');
     localStorage.setItem('user', JSON.stringify({ name: 'Tester' }));
+    // The location rationale is a one-off dialog; the suite is not about it.
+    localStorage.setItem('location-permission-asked', '1');
   });
   await page.goto('/');
-  await expect(page.getByText('¿Qué harás hoy?')).toBeVisible({ timeout: 20_000 });
+  await waitForApp(page);
 }
 
 test.use({ viewport: { width: 390, height: 844 } });

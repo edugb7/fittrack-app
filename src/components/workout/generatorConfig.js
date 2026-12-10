@@ -61,6 +61,7 @@ export function buildGeneratePayload({
   equipment = [],
   goal = null,
   seed,
+  sessionType = 'CLASS',
 } = {}) {
   const muscles = Array.isArray(targetMuscles) && targetMuscles.length
     ? targetMuscles
@@ -77,6 +78,9 @@ export function buildGeneratePayload({
     equipment: Array.isArray(equipment) ? equipment : [],
     goal: goal && String(goal).trim() ? String(goal).trim() : null,
     seed: seed ?? Date.now(),
+    // CLASS programmes warm-up + strength/skill + WOD; WOD programmes the
+    // metcon only. Both are available from the manual builder and from the AI.
+    sessionType,
   };
 }
 

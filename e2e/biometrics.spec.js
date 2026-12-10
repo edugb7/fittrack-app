@@ -5,6 +5,7 @@
 // offered with a reason it cannot be used, instead of a switch that silently
 // does nothing.
 const { test, expect } = require('@playwright/test');
+const { waitForApp } = require('./helpers');
 
 const API = 'https://fitness-backend-ly8m.onrender.com';
 
@@ -18,10 +19,12 @@ async function login(page) {
     localStorage.setItem('token', 'test-token');
     localStorage.setItem('refreshToken', 'test-refresh');
     localStorage.setItem('user', JSON.stringify({ name: 'Tester' }));
+    // The location rationale is a one-off dialog; the suite is not about it.
+    localStorage.setItem('location-permission-asked', '1');
   });
   await mockBackend(page);
   await page.goto('/');
-  await expect(page.getByText('¿Qué harás hoy?')).toBeVisible({ timeout: 20_000 });
+  await waitForApp(page);
 }
 
 async function openSettings(page) {
@@ -42,7 +45,8 @@ test.describe('biometric lock', () => {
 
     await login(page);
 
-    await expect(page.getByText('¿Qué harás hoy?')).toBeVisible();
+    await waitForApp(page);
+
     await expect(page.getByText('Desbloquea FitTrack')).toHaveCount(0);
   });
 

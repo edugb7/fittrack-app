@@ -5,6 +5,7 @@
 // depending on a live server. Messages are asserted on the themed dialog, not
 // on a browser alert, so the app keeps a consistent look.
 const { test, expect } = require('@playwright/test');
+const { waitForApp } = require('./helpers');
 
 const API = 'https://fitness-backend-ly8m.onrender.com';
 
@@ -139,7 +140,7 @@ test.describe('authentication security', () => {
     await page.getByPlaceholder('Contraseña').fill('Str0ngPassw0rd!');
     await page.getByText('Iniciar sesión').last().click();
 
-    await expect(page.getByText('¿Qué harás hoy?')).toBeVisible({ timeout: 20_000 });
+    await waitForApp(page);
     expect(calls.login).toBe(1);
 
     const storage = await page.evaluate(() => ({

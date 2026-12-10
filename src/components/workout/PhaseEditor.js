@@ -252,6 +252,7 @@ export default function PhaseEditor({ phases, onChange, theme, accent = '#F59E0B
         {HYROX_PHASES.map((option) => (
           <TouchableOpacity
             key={`add-${option.key}`}
+            testID={`add-phase-${option.key}`}
             style={[s.chip, { borderColor: theme.surfaceBorder, backgroundColor: theme.surfaceElevated }]}
             onPress={() => add(option.key)}
           >
