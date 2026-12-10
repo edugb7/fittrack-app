@@ -39,6 +39,7 @@ import AthleteProfileScreen from './src/screens/AthleteProfileScreen';
 
 // Stack
 import ActivityDetailScreen from './src/screens/ActivityDetailScreen';
+import ActivityFeedScreen from './src/screens/ActivityFeedScreen';
 import WorkoutBuilderScreen from './src/screens/WorkoutBuilderScreen';
 import RouteMapScreen       from './src/screens/RouteMapScreen';
 import SettingsScreen       from './src/screens/SettingsScreen';
@@ -278,6 +279,7 @@ export default function App() {
                   )}
                 </Stack.Screen>
                 <Stack.Screen name="ActivityDetail"  component={ActivityDetailScreen} />
+                <Stack.Screen name="ActivityFeed"    component={ActivityFeedScreen} />
                 <Stack.Screen name="WorkoutBuilder"  component={WorkoutBuilderScreen} />
                 <Stack.Screen name="RouteMap"        component={RouteMapScreen} />
                 <Stack.Screen name="Settings"        component={SettingsScreen} />

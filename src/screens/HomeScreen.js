@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useHomeStore } from '../store/useHomeStore';
 import CoachSheet from '../components/CoachSheet';
+import ActivityReel from '../components/ActivityReel';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useThemeStore } from '../store/useThemeStore';
@@ -265,62 +266,31 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {/* Recent Activities */}
-      {activities.length > 0 && (
-        <View style={s.recentSection}>
-          <View style={s.recentHeader}>
-            <Text style={s.sectionTitle}>Recientes</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('History')}>
-              <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '600' }}>Ver todo</Text>
-            </TouchableOpacity>
+      {/* Five reels each: the full history lives behind "Ver todo". */}
+      <ActivityReel
+        title="Recientes"
+        items={activities.slice(0, 5)}
+        kind="mine"
+        theme={theme}
+        onOpen={(activity) => navigation.navigate('ActivityDetail', { activity })}
+        onSeeAll={() => navigation.navigate('ActivityFeed', { tab: 'mine' })}
+        empty={!loading ? (
+          <View style={s.emptyState}>
+            <Ionicons name="footsteps-outline" size={54} color={theme.textMuted} />
+            <Text style={s.emptyTitle}>¡Empieza tu primera actividad!</Text>
+            <Text style={s.emptySub}>Pulsa Grabar en la barra inferior para empezar</Text>
           </View>
-          {activities.slice(0, 4).map((act, i) => {
-            const typeName = act.activityType ? (ACTIVITY_TYPE_MAP[act.activityType] || act.activityType) : 'Actividad';
-            const color = ACTIVITY_COLORS[typeName] || theme.primary;
-            const icon  = ACTIVITY_ICONS[typeName]  || 'flash';
-            return (
-              <TouchableOpacity
-                key={act.id || i}
-                style={s.recentCard}
-                onPress={() => navigation.navigate('ActivityDetail', { activity: act })}
-                activeOpacity={0.8}
-              >
-                <View style={[s.recentIcon, { backgroundColor: color + '20' }]}>
-                  <Ionicons name={icon} size={20} color={color} />
-                </View>
-                <View style={s.recentInfo}>
-                  <Text style={s.recentType}>{typeName}</Text>
-                  <Text style={s.recentDate}>{formatDateTime(act.date)}</Text>
-                </View>
-                <View style={s.recentStats}>
-                  <Text style={s.recentDist}>{formatDistance(act.distance)}</Text>
-                  <Text style={s.recentDur}>{formatDuration(act.duration)}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
+        ) : null}
+      />
 
-      {activities.length === 0 && !loading && (
-        <View style={s.emptyState}>
-          <Ionicons name="footsteps-outline" size={64} color={theme.textMuted} />
-          <Text style={s.emptyTitle}>¡Empieza tu primera actividad!</Text>
-          <Text style={s.emptySub}>Pulsa Grabar en la barra inferior para empezar</Text>
-        </View>
-      )}
-
-      {/* Comunidad: the latest sessions of the people you follow */}
-      <View style={s.recentSection}>
-        <View style={s.recentHeader}>
-          <Text style={s.sectionTitle}>Tu comunidad</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Feed')}>
-            <Text style={s.linkText}>Ver el feed</Text>
-          </TouchableOpacity>
-        </View>
-
-        {communityFeed.length === 0 ? (
+      <ActivityReel
+        title="Tu comunidad"
+        items={communityFeed.slice(0, 5)}
+        kind="community"
+        theme={theme}
+        onOpen={(activity) => navigation.navigate('ActivityDetail', { activity })}
+        onSeeAll={() => navigation.navigate('ActivityFeed', { tab: 'community' })}
+        empty={(
           <View style={s.socialEmpty}>
             <Ionicons name="people-outline" size={26} color={theme.textMuted} />
             <Text style={s.socialEmptyText}>
@@ -332,40 +302,9 @@ export default function HomeScreen() {
               </Text>
             </TouchableOpacity>
           </View>
-        ) : (
-          communityFeed.map((item, index) => {
-            const typeName = item.activityType
-              ? (ACTIVITY_TYPE_MAP[item.activityType] || item.activityType)
-              : 'Actividad';
-            const color = ACTIVITY_COLORS[typeName] || theme.primary;
-            const icon = ACTIVITY_ICONS[typeName] || 'flash';
-            const author = item.user?.name || item.user?.username || 'Atleta';
-            return (
-              <TouchableOpacity
-                key={item.id || `feed-${index}`}
-                style={s.socialCard}
-                onPress={() => navigation.navigate('ActivityDetail', { activity: item })}
-                activeOpacity={0.85}
-              >
-                <View style={[s.socialAvatar, { backgroundColor: color + '22' }]}>
-                  <Text style={[s.socialAvatarText, { color }]}>
-                    {author.slice(0, 1).toUpperCase()}
-                  </Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.socialAuthor} numberOfLines={1}>{author}</Text>
-                  <Text style={s.socialMeta} numberOfLines={1}>
-                    {typeName} · {formatDistance(item.distance)} · {formatDuration(item.duration)}
-                  </Text>
-                </View>
-                <View style={[s.socialTypeIcon, { backgroundColor: color + '18' }]}>
-                  <Ionicons name={icon} size={15} color={color} />
-                </View>
-              </TouchableOpacity>
-            );
-          })
         )}
-      </View>
+      />
+
       {/* Entrena: one grid instead of five full-width cards */}
       <Text style={[s.sectionTitle, s.sectionPad, { marginTop: 22 }]}>Entrena</Text>
       <View style={s.tileGrid}>

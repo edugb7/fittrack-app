@@ -124,7 +124,8 @@ test.describe('home page', () => {
     await expect(page.getByText('Tu comunidad')).toBeVisible();
     await expect(page.getByText('Marta Ruiz')).toBeVisible();
     await expect(page.getByText('Diego Sanz')).toBeVisible();
-    await expect(page.getByText('Ver el feed')).toBeVisible();
+    // One "Ver todo" per section: recent and community.
+    await expect(page.getByText('Ver todo')).toHaveCount(2);
   });
 
   test('my activity and my community come before the training grid', async ({ page }) => {
@@ -149,6 +150,37 @@ test.describe('home page', () => {
 
     expect(recent.y).toBeLessThan(train.y);
     expect(community.y).toBeLessThan(train.y);
+  });
+
+  test('Ver todo opens both lists with their own button', async ({ page }) => {
+    const mine = Array.from({ length: 7 }, (_, i) => ({
+      id: `own-${i}`,
+      activityType: 'RUNNING',
+      distance: 5000 + i * 1000,
+      duration: 1500 + i * 60,
+      date: new Date().toISOString(),
+      user: { id: 'me-1', name: 'Tester' },
+    }));
+    const feed = Array.from({ length: 7 }, (_, i) => ({
+      id: `feed-${i}`,
+      activityType: 'CYCLING',
+      distance: 9000 + i * 1000,
+      duration: 2000 + i * 60,
+      date: new Date().toISOString(),
+      user: { id: `u-${i}`, name: i === 6 ? 'Ana Gil' : 'Marta Ruiz' },
+    }));
+
+    await login(page, { mine, feed });
+
+    // The home only shows five reels; the seventh only exists behind "Ver todo".
+    await page.getByText('Ver todo').first().click();
+    await expect(page.getByText('Actividad', { exact: true })).toBeVisible();
+    await expect(page.getByText('11.00 km').last()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Recientes/ })).toBeVisible();
+
+    await page.getByRole('button', { name: /Tu comunidad/ }).click();
+    await expect(page.getByText('Ana Gil')).toBeVisible();
+    await expect(page.getByText('15.00 km').last()).toBeVisible();
   });
 
   test('the start button lives in the Grabar tab, not on Home', async ({ page }) => {

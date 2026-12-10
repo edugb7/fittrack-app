@@ -29,6 +29,10 @@ export function applyWebTheme(theme) {
       --ft-bg: ${theme.background};
     }
 
+    /* Vertical reels: one card per swipe, like the native snap. */
+    [data-ft-snap="y"] { scroll-snap-type: y proximity; overscroll-behavior-y: contain; }
+    [data-ft-snap="y"] > div > div { scroll-snap-align: start; }
+
     input:-webkit-autofill,
     input:-webkit-autofill:hover,
     input:-webkit-autofill:focus,
