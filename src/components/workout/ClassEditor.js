@@ -103,6 +103,8 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
 
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [draftActive, setDraftActive] = useState(false);
+  const [draftExercises, setDraftExercises] = useState([]);
   const [accessoryOpen, setAccessoryOpen] = useState(false);
   const [accessoryName, setAccessoryName] = useState('');
   const [savedWods, setSavedWods] = useState([]);
@@ -185,6 +187,13 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   const formatHint = GENERATOR_FORMATS.find((item) => item.key === format)?.hint || '';
 
   const addExercise = (item) => {
+    if (draftActive) {
+      setDraftExercises((prev) => [...prev, emptyExercise(
+        item.name, block === 'ALL' ? 'WOD' : block, item.muscle, metricOf(item),
+      )]);
+      setQuery('');
+      return;
+    }
     if (item.materialKey) {
       setMaterials((prev) => (prev.includes(item.materialKey) ? prev : [...prev, item.materialKey]));
       setQuery('');
@@ -280,7 +289,15 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
       timeCap: Number(timeCap) || 0,
       repScheme,
       block,
+      exercises: draftExercises,
     }]);
+    // Nothing stays selected: the athlete configures the next format from scratch.
+    setFormat('');
+    setRounds('0');
+    setTimeCap('0');
+    setRepScheme('');
+    setDraftExercises([]);
+    setDraftActive(false);
   };
 
   const removeFormatBlock = (uid) => {
@@ -431,7 +448,10 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
                   <TouchableOpacity
                     key={item.key}
                     style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
-                    onPress={() => setBlock(item.key)}
+                    onPress={() => {
+                      setBlock(item.key);
+                      if (item.key === 'ACCESSORY') setAccessoryOpen(true);
+                    }}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                   >
@@ -520,7 +540,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         ) : null}
       </View>
 
-      {exercises.length > 0 ? (
+      {exercises.length > 0 || programmedBlocks.length > 0 ? (
         <>
           <Text style={s.label}>Programado total ({programmedBlocks.length + exercises.length})</Text>
           {programmedBlocks.map((blk) => (
@@ -535,6 +555,11 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
                   {[blk.rounds ? `${blk.rounds} rondas` : null, blk.timeCap ? `${blk.timeCap} min` : null, blk.repScheme || null]
                     .filter(Boolean).join(' · ') || 'Sin ajustes'}
                 </Text>
+                {blk.exercises?.length ? (
+                  <Text style={s.exerciseBlock}>
+                    {blk.exercises.map((ex) => ex.name).join(' · ')}
+                  </Text>
+                ) : null}
               </View>
               <TouchableOpacity onPress={() => removeFormatBlock(blk.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${blk.format}`}>
                 <Ionicons name="trash-outline" size={16} color={theme.error} />
@@ -676,8 +701,6 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
           : 'Añade minutos a los ejercicios para ver el tiempo total programado.'}
       </Text>
 
-      {exercises.length > 0 ? (
-        <>
       <Text style={s.sectionLabel}>{isWod ? 'Configuración del WOD' : `Configuración de ${BLOCK_LABEL[block] || 'la clase'}`}</Text>
       <Text style={s.subLabel}>Formato, tiempo y material del bloque</Text>
 
@@ -689,7 +712,14 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
             <TouchableOpacity
               key={item.key}
               style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
-              onPress={() => setFormat(item.key)}
+              onPress={() => {
+                setFormat(item.key);
+                setDraftActive(true);
+                // Tabata is 20/10 × 8, not an arbitrary block.
+                if (item.key === 'TABATA') { setRounds('8'); setTimeCap('4'); }
+                if (item.key === 'EMOM') { setRounds('10'); setTimeCap('10'); }
+                if (item.key === 'AMRAP') { setRounds('0'); setTimeCap('12'); }
+              }}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
             >
@@ -700,6 +730,21 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         })}
       </View>
       <Text style={s.hint}>{formatHint}</Text>
+      <TouchableOpacity
+        style={[s.addToClassBtn, { borderColor: tint, marginTop: 8 }]}
+        onPress={addFormatBlock}
+        accessibilityRole="button"
+      >
+        <Ionicons name="add-circle" size={16} color={tint} />
+        <Text style={[s.addToClassText, { color: tint }]}>
+          {draftActive ? 'Añadir este formato al programado' : 'Añadir formato al programado'}
+        </Text>
+      </TouchableOpacity>
+      {draftActive ? (
+        <Text style={s.hint}>
+          Añadiendo ejercicios a este formato: {draftExercises.length} dentro.
+        </Text>
+      ) : null}
 
       <View style={s.rowTwo}>
         <View style={s.rowField}>
@@ -733,14 +778,18 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         </>
       ) : null}
 
-      <View style={s.materialHead}>
-        <Text style={[s.label, { marginTop: 0 }]}>Material de la clase</Text>
-        <TouchableOpacity onPress={() => setMaterialsOpen((v) => !v)} accessibilityRole="button">
-          <Text style={[s.materialToggle, { color: ACCENT }]}>
-            {materialsOpen ? 'Ocultar' : materials.length ? `${materials.length} elegidos` : 'Elegir'}
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity
+        style={[s.materialToggleRow, { borderColor: theme.surfaceBorder }]}
+        onPress={() => setMaterialsOpen((v) => !v)}
+        accessibilityRole="button"
+      >
+        <Ionicons name="barbell-outline" size={16} color={tint} />
+        <Text style={[s.materialToggleLabel, { color: theme.textPrimary }]}>Material de la clase</Text>
+        <Text style={[s.materialToggleCount, { color: theme.textSecondary }]}>
+          {materials.length > 0 ? `${materials.length} elegido${materials.length === 1 ? '' : 's'}` : 'Ninguno'}
+        </Text>
+        <Ionicons name={materialsOpen ? 'chevron-up' : 'chevron-down'} size={16} color={theme.textMuted} />
+      </TouchableOpacity>
       {materialsOpen ? (
       <View style={s.chips}>
         {allMaterials.map((option) => {
@@ -813,9 +862,6 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         multiline
         accessibilityLabel="Notas del coach"
       />
-
-        </>
-      ) : null}
 
       <Modal visible={accessoryOpen} transparent animationType="fade" onRequestClose={() => setAccessoryOpen(false)}>
         <View style={s.modalBackdrop}>
@@ -929,8 +975,13 @@ const makeStyles = (theme) => StyleSheet.create({
     backgroundColor: theme.surface,
   },
   materialChipText: { fontSize: 11, fontWeight: '700' },
-  materialHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 },
-  materialToggle: { fontSize: 11.5, fontWeight: '800' },
+  materialToggleRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingVertical: 11, paddingHorizontal: 12, borderRadius: 12,
+    borderWidth: 1, backgroundColor: theme.surfaceElevated, marginTop: 14,
+  },
+  materialToggleLabel: { flex: 1, fontSize: 12.5, fontWeight: '800' },
+  materialToggleCount: { fontSize: 11, fontWeight: '700' },
   rowTwo: { flexDirection: 'row', gap: 10, marginTop: 4 },
   rowField: { flex: 1 },
   input: {

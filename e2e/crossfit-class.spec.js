@@ -160,7 +160,7 @@ test.describe('material', () => {
     await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
 
     // The material list is collapsed by default.
-    await editor.getByRole('button', { name: 'Elegir' }).click();
+    await editor.getByRole('button', { name: /Material de la clase/ }).click();
     await expect(editor.getByRole('button', { name: /Gomas/ })).toBeVisible();
     await expect(editor.getByRole('button', { name: /Comba/ })).toBeVisible();
 
@@ -179,6 +179,21 @@ test.describe('material', () => {
     await editor.getByRole('button', { name: 'Añadir material personalizado' }).click();
 
     await expect(editor.getByRole('button', { name: 'Quitar Saco de arena' })).toBeVisible();
+  });
+});
+
+test.describe('format blocks', () => {
+  test('a format is configured, added to the programmed list and cleared', async ({ page }) => {
+    const editor = await openCross(page);
+
+    await editor.getByText('Tabata', { exact: true }).first().click();
+    await expect(editor.getByText(/Añadiendo ejercicios a este formato/)).toBeVisible();
+
+    await editor.getByRole('button', { name: /Añadir este formato al programado/ }).click();
+
+    // It lands in the programmed total and nothing stays selected.
+    await expect(editor.getByText('Programado total (1)')).toBeVisible();
+    await expect(editor.getByText(/Añadiendo ejercicios a este formato/)).toHaveCount(0);
   });
 });
 
