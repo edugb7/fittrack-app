@@ -26,6 +26,7 @@ import {
   isBiometricLockEnabled, biometricLabel, unavailableReason,
 } from '../services/biometrics';
 import { getWatchSummary } from '../services/extraService';
+import { useActivityStore } from '../store/useActivityStore';
 import { getSpotifyStatus, openSpotifyAuth, disconnectSpotify } from '../music/spotify/spotifyService';
 import { describeApiError, forceLogout } from '../services/api';
 import { logoutAllDevices } from '../services/accountService';
@@ -280,17 +281,35 @@ export default function SettingsScreen() {
     try {
       const result = await syncHealthWorkouts({ days: 30 });
       setLastSync(result);
+      if (result.error) {
+        Alert.alert('No se pudo leer Apple Salud', result.error);
+        return;
+      }
       if (!result.total) {
         Alert.alert(
           'Sin datos',
-          'No se han encontrado entrenamientos en Apple Salud de los últimos 30 días.',
+          'No se han encontrado entrenamientos en Apple Salud de los últimos 30 días. Si acabas de entrenar, abre Salud y comprueba que el entrenamiento está ahí.',
         );
         return;
       }
       const parts = [`${result.imported} importados`];
       if (result.skipped) parts.push(`${result.skipped} ya estaban`);
       if (result.failed) parts.push(`${result.failed} con error`);
-      Alert.alert('Importación completada', parts.join(' · '));
+      // The imported sessions land in Inicio → Recientes and in el historial,
+      // so the home list has to be refreshed now instead of on next launch.
+      await useActivityStore.getState().fetchActivities();
+      useActivityStore.getState().fetchStats();
+      Alert.alert(
+        'Importación completada',
+        [
+          parts.join(' · '),
+          '',
+          'Los tienes en Inicio → Recientes y en Perfil → Historial.',
+        ].join('\n'),
+        result.imported
+          ? [{ text: 'Ver historial', onPress: () => navigation.navigate('History') }]
+          : undefined,
+      );
     } catch (e) {
       Alert.alert('Error', e?.message || 'No se pudieron importar los entrenamientos');
     } finally {
@@ -420,11 +439,12 @@ export default function SettingsScreen() {
             </TouchableOpacity>
 
             {lastSync?.at ? (
-              <Text style={[s.infoText, { marginTop: 10 }]}>
+              <Text style={[s.infoText, { marginTop: 10, color: lastSync.error ? (theme.error || '#F43F5E') : undefined }]}>
                 Última importación: {new Date(lastSync.at).toLocaleString('es-ES')}
                 {'\n'}
-                {lastSync.imported} nuevos · {lastSync.skipped} ya estaban
-                {lastSync.failed ? ` · ${lastSync.failed} con error` : ''}
+                {lastSync.error
+                  ? lastSync.error
+                  : `${lastSync.imported} nuevos · ${lastSync.skipped} ya estaban${lastSync.failed ? ` · ${lastSync.failed} con error` : ''}`}
               </Text>
             ) : null}
           </>

@@ -347,6 +347,20 @@ export default function HomeScreen() {
             <Text style={[s.paceGhostText, { color: PACE_COLOR }]}>Importar mi plan</Text>
           </TouchableOpacity>
         </View>
+
+        {/* A plan sent from PaceForge lands in the planner, not in a file:
+            without this door the athlete has nowhere to look for it. */}
+        <TouchableOpacity
+          style={s.paceLink}
+          onPress={() => navigation.navigate('TrainingPlan')}
+          accessibilityRole="button"
+        >
+          <Ionicons name="calendar-outline" size={14} color={PACE_COLOR} />
+          <Text style={[s.paceLinkText, { color: PACE_COLOR }]}>
+            Ver mi planificador
+          </Text>
+          <Ionicons name="chevron-forward" size={13} color={PACE_COLOR} />
+        </TouchableOpacity>
       </View>
 
       {/* Entrena: one grid instead of five full-width cards */}
@@ -766,6 +780,11 @@ const makeStyles = (theme) => StyleSheet.create({
     paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: PACE_COLOR + '66',
   },
   paceGhostText: { fontSize: 12.5, fontWeight: '800' },
+  paceLink: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    marginTop: 10, paddingVertical: 6,
+  },
+  paceLinkText: { fontSize: 12.5, fontWeight: '800' },
 
   socialTypeIcon: {
     width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center',

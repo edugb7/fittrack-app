@@ -84,7 +84,7 @@ const saveLastSync = (result) => {
 /**
  * Imports the last {@code days} of workouts.
  *
- * @returns {{imported:number, skipped:number, failed:number, total:number, at:string}}
+ * @returns {{imported:number, skipped:number, failed:number, total:number, at:string, error?:string}}
  */
 export function syncHealthWorkouts({ days = 7 } = {}) {
   if (Platform.OS !== 'ios' || !isHealthKitAvailable() || !hasToken()) {
@@ -94,16 +94,55 @@ export function syncHealthWorkouts({ days = 7 } = {}) {
 
   running = (async () => {
     try {
-      await initHealthKit();
-      const workouts = await getRecentWorkouts(days);
+      try {
+        await initHealthKit();
+      } catch (initError) {
+        // A denied or failed authorisation used to end as "no hay
+        // entrenamientos", which sends the athlete looking for a problem that
+        // is really a permission switch.
+        const result = {
+          imported: 0,
+          skipped: 0,
+          failed: 0,
+          total: 0,
+          at: new Date().toISOString(),
+          error: initError?.message
+            || 'No se pudo acceder a Apple Salud. Revisa los permisos en Ajustes → Salud.',
+        };
+        saveLastSync(result);
+        return result;
+      }
+
+      const { workouts, error: readError } = await getRecentWorkouts(days);
+      if (readError) {
+        const result = {
+          imported: 0,
+          skipped: 0,
+          failed: 0,
+          total: 0,
+          at: new Date().toISOString(),
+          error: readError,
+        };
+        saveLastSync(result);
+        return result;
+      }
+
       let imported = 0;
       let skipped = 0;
       let failed = 0;
+      let lastError = null;
 
       for (const workout of workouts) {
-        // A workout without a stable id cannot be deduped, so it is skipped
-        // rather than risking a duplicate on every sync.
-        if (!workout.id) {
+        // The HealthKit UUID is the reliable key, but `getSamples` does not
+        // always return it. Falling back to "type + start" keeps the workout
+        // importable and still stable across syncs, instead of skipping every
+        // single one and reporting nothing was imported.
+        const key = workout.id
+          ? String(workout.id)
+          : (workout.startDate
+            ? `${workout.activityName}-${workout.startDate.toISOString()}`
+            : null);
+        if (!key) {
           skipped += 1;
           continue;
         }
@@ -117,7 +156,7 @@ export function syncHealthWorkouts({ days = 7 } = {}) {
             date: workout.startDate ? workout.startDate.toISOString() : undefined,
             isPublic: false,
             importSource: 'healthkit',
-            healthKitWorkoutId: String(workout.id),
+            healthKitWorkoutId: key,
             syncedWithHealthKit: true,
           });
           imported += 1;
@@ -127,6 +166,7 @@ export function syncHealthWorkouts({ days = 7 } = {}) {
             skipped += 1;
           } else {
             failed += 1;
+            lastError = error?.response?.data?.message || error?.message || lastError;
           }
         }
       }
@@ -137,11 +177,23 @@ export function syncHealthWorkouts({ days = 7 } = {}) {
         failed,
         total: workouts.length,
         at: new Date().toISOString(),
+        // Only a failure of every single workout is worth a red line: one
+        // rejected session should not read like the whole import broke.
+        error: failed > 0 && imported === 0 ? (lastError || 'El servidor rechazó los entrenamientos importados.') : null,
       };
       saveLastSync(result);
       return result;
-    } catch {
-      return { imported: 0, skipped: 0, failed: 0, total: 0, at: null };
+    } catch (e) {
+      const result = {
+        imported: 0,
+        skipped: 0,
+        failed: 0,
+        total: 0,
+        at: new Date().toISOString(),
+        error: e?.message || 'No se pudieron importar los entrenamientos de Apple Salud.',
+      };
+      saveLastSync(result);
+      return result;
     } finally {
       running = null;
     }

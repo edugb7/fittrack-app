@@ -178,24 +178,42 @@ const normalizeWorkout = (raw) => {
  * returned — the automatic import silently imported nothing. The sample query
  * takes a different path, works, and returns the HealthKit UUID, which is what
  * makes de-duplication reliable.</p>
+ *
+ * <p>Resolves {@code { workouts, error }} instead of a bare list: "no hay
+ * entrenamientos" and "no me has dado permiso" used to look identical to the
+ * athlete, who was told there was nothing in Salud when the query had failed.</p>
  */
 export const getRecentWorkouts = (days = 30) =>
   new Promise((resolve) => {
-    if (!isHealthKitAvailable()) return resolve([]);
+    if (!isHealthKitAvailable()) {
+      return resolve({ workouts: [], error: 'Apple Salud no está disponible en este dispositivo.' });
+    }
     const startDate = new Date(Date.now() - days * 86400_000).toISOString();
     const endDate = new Date().toISOString();
 
-    if (typeof AppleHealthKit.getSamples !== 'function') return resolve([]);
+    if (typeof AppleHealthKit.getSamples !== 'function') {
+      return resolve({
+        workouts: [],
+        error: 'La versión instalada de la librería de Salud no permite leer entrenamientos.',
+      });
+    }
 
     AppleHealthKit.getSamples(
       { startDate, endDate, type: 'Workout', ascending: false, limit: 200 },
       (err, results) => {
-        if (err || !Array.isArray(results)) return resolve([]);
-        resolve(
-          results
-            .map(normalizeWorkout)
-            .filter((w) => w.durationSeconds > 0),
-        );
+        if (err) {
+          return resolve({
+            workouts: [],
+            error: err.message || 'No se pudo leer Salud. Revisa los permisos en Ajustes → Salud.',
+          });
+        }
+        if (!Array.isArray(results)) {
+          return resolve({ workouts: [], error: null });
+        }
+        resolve({
+          workouts: results.map(normalizeWorkout).filter((w) => w.durationSeconds > 0),
+          error: null,
+        });
       },
     );
   });
