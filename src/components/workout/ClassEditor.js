@@ -108,6 +108,8 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   const [draftActive, setDraftActive] = useState(false);
   const [draftExercises, setDraftExercises] = useState([]);
   const [accessoryOpen, setAccessoryOpen] = useState(false);
+  const [editingBlock, setEditingBlock] = useState(null);
+  const [blockQuery, setBlockQuery] = useState('');
   const [accessoryName, setAccessoryName] = useState('');
   const [savedWods, setSavedWods] = useState([]);
   // Format blocks (Tabata, EMOM…) programmed with the class, in order.
@@ -350,6 +352,27 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         ...blk,
         exercises: (blk.exercises || []).map((ex) => (ex.uid === exerciseUid ? { ...ex, ...patch } : ex)),
       }
+      : blk)));
+  };
+
+  const patchBlock = (uid, patch) => {
+    setProgrammedBlocks((prev) => prev.map((blk) => (blk.uid === uid ? { ...blk, ...patch } : blk)));
+  };
+
+  const addExerciseToBlock = (blockUid, item) => {
+    setProgrammedBlocks((prev) => prev.map((blk) => (blk.uid === blockUid
+      ? {
+        ...blk,
+        exercises: [...(blk.exercises || []), emptyExercise(
+          item.name, blk.block, item.muscle, metricOf(item),
+        )],
+      }
+      : blk)));
+  };
+
+  const removeBlockExercise = (blockUid, exerciseUid) => {
+    setProgrammedBlocks((prev) => prev.map((blk) => (blk.uid === blockUid
+      ? { ...blk, exercises: (blk.exercises || []).filter((ex) => ex.uid !== exerciseUid) }
       : blk)));
   };
 
@@ -756,22 +779,78 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
                         {GENERATOR_FORMATS.find((f) => f.key === blk.format)?.label || blk.format}
                         <Text style={s.exerciseBlock}> · {BLOCK_LABEL[blk.block] || 'WOD'}</Text>
                       </Text>
-                      <Text style={s.exerciseBlock}>
-                        {[blk.rounds ? `${blk.rounds} rondas` : null, blk.timeCap ? `${blk.timeCap} min` : null, blk.repScheme || null]
-                          .filter(Boolean).join(' · ') || 'Sin ajustes'}
-                      </Text>
                     </View>
                     <TouchableOpacity onPress={() => removeFormatBlock(blk.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${blk.format}`}>
                       <Ionicons name="trash-outline" size={16} color={theme.error} />
                     </TouchableOpacity>
                   </View>
 
+                  {/* Editable in place: format, rounds and cap change without
+                      deleting the block and programming it again. */}
+                  <View style={[s.chips, { marginTop: 8 }]}>
+                    {GENERATOR_FORMATS.map((item) => {
+                      const active = blk.format === item.key;
+                      return (
+                        <TouchableOpacity
+                          key={`${blk.uid}-${item.key}`}
+                          style={[s.chip, active && { backgroundColor: tint + '22', borderColor: tint }]}
+                          onPress={() => patchBlock(blk.uid, { format: item.key })}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                        >
+                          <Text style={[s.chipText, active && { color: tint }]}>{item.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <View style={[s.rowTwo, { marginTop: 8 }]}>
+                    <View style={s.rowField}>
+                      <Text style={s.miniLabel}>Rondas</Text>
+                      <TextInput
+                        style={s.miniInput}
+                        value={String(blk.rounds ?? 0)}
+                        onChangeText={(v) => patchBlock(blk.uid, { rounds: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                        keyboardType="number-pad"
+                        accessibilityLabel={`Rondas de ${blk.format}`}
+                      />
+                    </View>
+                    <View style={s.rowField}>
+                      <Text style={s.miniLabel}>Time cap (min)</Text>
+                      <TextInput
+                        style={s.miniInput}
+                        value={String(blk.timeCap ?? 0)}
+                        onChangeText={(v) => patchBlock(blk.uid, { timeCap: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                        keyboardType="number-pad"
+                        accessibilityLabel={`Time cap de ${blk.format}`}
+                      />
+                    </View>
+                  </View>
+
                   {(blk.exercises || []).map((ex) => (
-                    <View key={ex.uid} style={{ marginTop: 8 }}>
-                      <Text style={s.exerciseName}>{ex.name}</Text>
+                    <View key={ex.uid} style={{ marginTop: 10 }}>
+                      <View style={s.blockExHead}>
+                        <Text style={[s.exerciseName, { flex: 1 }]}>{ex.name}</Text>
+                        <TouchableOpacity
+                          onPress={() => removeBlockExercise(blk.uid, ex.uid)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Quitar ${ex.name} del bloque`}
+                        >
+                          <Ionicons name="close-circle-outline" size={16} color={theme.error} />
+                        </TouchableOpacity>
+                      </View>
                       {exerciseFields(ex, (patch) => patchBlockExercise(blk.uid, ex.uid, patch))}
                     </View>
                   ))}
+
+                  <TouchableOpacity
+                    style={[s.addToClassBtn, { borderColor: tint, marginTop: 10 }]}
+                    onPress={() => { setEditingBlock(blk.uid); setBlockQuery(''); }}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="add" size={15} color={tint} />
+                    <Text style={[s.addToClassText, { color: tint }]}>Añadir ejercicio al bloque</Text>
+                  </TouchableOpacity>
                 </View>
               );
             }
@@ -993,6 +1072,45 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         accessibilityLabel="Notas del coach"
       />
 
+      <Modal visible={Boolean(editingBlock)} transparent animationType="fade" onRequestClose={() => setEditingBlock(null)}>
+        <View style={s.modalBackdrop}>
+          <View style={s.modalCard}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Añadir ejercicio al bloque</Text>
+              <TouchableOpacity onPress={() => setEditingBlock(null)} accessibilityRole="button">
+                <Ionicons name="close" size={22} color={theme.textPrimary} />
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              style={[s.searchInput, { marginTop: 8 }]}
+              value={blockQuery}
+              onChangeText={setBlockQuery}
+              placeholder="Buscar ejercicio"
+              placeholderTextColor={theme.textMuted}
+              accessibilityLabel="Buscar para el bloque"
+            />
+            <ScrollView style={{ maxHeight: 340 }}>
+              {(blockQuery.trim().length >= 2 ? searchCatalog(blockQuery) : EXERCISES).slice(0, 40).map((item) => (
+                <TouchableOpacity
+                  key={item.name}
+                  style={s.catalogRow}
+                  onPress={() => { addExerciseToBlock(editingBlock, item); setEditingBlock(null); }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Añadir ${item.name} al bloque`}
+                >
+                  <Ionicons name={item.icon || 'fitness-outline'} size={15} color={tint} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.catalogName}>{item.name}</Text>
+                    <Text style={s.catalogMeta}>{item.muscle}</Text>
+                  </View>
+                  <Ionicons name="add-circle-outline" size={17} color={theme.textMuted} />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={accessoryOpen} transparent animationType="fade" onRequestClose={() => setAccessoryOpen(false)}>
         <View style={s.modalBackdrop}>
           <View style={s.modalCard}>
@@ -1155,11 +1273,13 @@ const makeStyles = (theme) => StyleSheet.create({
     borderColor: theme.surfaceBorder,
   },
   modalTitle: { fontSize: 16, fontWeight: '900', color: theme.textPrimary },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   blockCard: {
     borderRadius: 14, borderWidth: 1, padding: 12, marginBottom: 10,
     backgroundColor: theme.surface,
   },
   blockCardHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  blockExHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   timeSummary: {
     borderRadius: 12, borderWidth: 1, borderColor: theme.surfaceBorder,
     backgroundColor: theme.surfaceElevated, padding: 12, marginTop: 12, gap: 6,

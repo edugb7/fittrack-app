@@ -257,6 +257,32 @@ test.describe('structure order and times', () => {
   });
 });
 
+test.describe('editing a programmed block', () => {
+  test('format, rounds and exercises can be changed without deleting it', async ({ page }) => {
+    const editor = await openCross(page);
+
+    // Configure the format first, then the movement goes inside it.
+    await editor.getByText('3 · WOD').click();
+    await editor.getByText('EMOM', { exact: true }).first().click();
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
+    await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+    await editor.getByRole('button', { name: /Añadir formato al WOD/ }).click();
+
+    // The rounds of the block are editable in place.
+    await editor.getByLabel('Rondas de EMOM').fill('10');
+    await expect(editor.getByLabel('Rondas de EMOM')).toHaveValue('10');
+
+    // Remove the exercise and add another one to the same block.
+    await editor.getByRole('button', { name: /Quitar Snatch del bloque/ }).click();
+    await editor.getByRole('button', { name: /Añadir ejercicio al bloque/ }).click();
+    await page.getByLabel('Buscar para el bloque').fill('wall ball');
+    await page.getByRole('button', { name: /Añadir Wall ball al bloque/ }).first().click();
+
+    await expect(editor.getByText(/Wall ball/).first()).toBeVisible();
+    await expect(editor.getByLabel('Peso de Wall ball').last()).toBeVisible();
+  });
+});
+
 test.describe('programmed formats', () => {
   test('the weights of a format can be edited in the structure', async ({ page }) => {
     const editor = await openCross(page);
