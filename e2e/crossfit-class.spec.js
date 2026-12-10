@@ -70,6 +70,8 @@ test.describe('class of the day', () => {
     const editor = await openCross(page, (body) => { payload = body; });
 
     await editor.getByRole('button', { name: /Generar clase con IA/ }).click();
+    // The generated class opens in a preview; keep editing it.
+    await page.getByRole('button', { name: /Editarla primero/ }).click();
 
     // Each block lives in its own step.
     await editor.getByText('2 · Fuerza / Técnica / Gimnasia').click();
@@ -254,6 +256,98 @@ test.describe('structure order and times', () => {
     await expect(editor.getByText('Calentamiento', { exact: true })).toBeVisible();
     await expect(editor.getByText('8 min')).toBeVisible();
     await expect(editor.getByText('12 min')).toBeVisible();
+  });
+});
+
+test.describe('saving and AI preview', () => {
+  test('a saved class appears in the saved list', async ({ page }) => {
+    const saved = [];
+    await page.addInitScript(() => {
+      localStorage.setItem('token', 'test-token');
+      localStorage.setItem('refreshToken', 'test-refresh');
+      localStorage.setItem('user', JSON.stringify({ id: 'me-1', name: 'Tester' }));
+      localStorage.setItem('location-permission-asked', '1');
+    });
+    await page.route(`${API}/**`, async (route) => {
+      const request = route.request();
+      const url = request.url();
+      if (url.includes('/workouts') && request.method() === 'POST') {
+        const body = JSON.parse(request.postData() || '{}');
+        saved.push({ id: `w-${saved.length}`, ...body });
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(saved[saved.length - 1]) });
+      }
+      if (url.includes('/workouts/me')) {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(saved) });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.goto('/');
+    await expect(page.getByText('Esta semana')).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('tab', { name: /Cross/ }).click();
+
+    const editor = page.getByTestId('class-editor');
+    await editor.getByLabel('Nombre de la clase').fill('Mi clase guardada');
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
+    await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+    await editor.getByRole('button', { name: /Guardar clase/ }).click();
+
+    await expect(page.getByText('Clase guardada', { exact: true })).toBeVisible();
+    await page.getByText('Entendido').click();
+    await expect(page.getByText('Mi clase guardada', { exact: true }).last()).toBeVisible();
+  });
+
+  test('the AI opens a preview with save or edit', async ({ page }) => {
+    const editor = await openCross(page, () => {});
+
+    await editor.getByRole('button', { name: /Generar clase con IA/ }).click();
+
+    await expect(page.getByText('Clase generada')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Guardar clase/ }).last()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Editarla primero/ })).toBeVisible();
+
+    await page.getByRole('button', { name: /Editarla primero/ }).click();
+    await expect(page.getByText('Clase generada')).toHaveCount(0);
+  });
+});
+
+test.describe('saving', () => {
+  test('the class needs a name before it is saved', async ({ page }) => {
+    const editor = await openCross(page);
+
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
+    await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+    await editor.getByRole('button', { name: /Guardar clase/ }).click();
+
+    await expect(page.getByText('Falta el nombre')).toBeVisible();
+    await page.getByText('Entendido').click();
+
+    await editor.getByLabel('Nombre de la clase').fill('Mi clase de fuerza');
+    await editor.getByRole('button', { name: /Guardar clase/ }).click();
+    await expect(page.getByText('Clase guardada')).toBeVisible();
+  });
+});
+
+test.describe('ladder and notes', () => {
+  test('the ladder reps are editable', async ({ page }) => {
+    const editor = await openCross(page);
+
+    await editor.getByText('Escalera', { exact: true }).first().click();
+    const ladder = editor.getByLabel('Repeticiones de la escalera');
+    await expect(ladder).toBeVisible();
+    await ladder.fill('15-12-9-6');
+    await expect(editor.getByText(/4 escalones/)).toBeVisible();
+  });
+
+  test('a hold can carry a weight and a note', async ({ page }) => {
+    const editor = await openCross(page);
+
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('overhead hold');
+    await editor.getByRole('button', { name: 'Añadir Overhead hold', exact: true }).click();
+
+    await expect(editor.getByLabel('Peso de Overhead hold')).toBeVisible();
+    await editor.getByLabel('Peso de Overhead hold').fill('15');
+    await editor.getByLabel('Nota de Overhead hold').fill('Empezar ligero hasta 15 kg máximo');
+    await expect(editor.getByLabel('Nota de Overhead hold')).toHaveValue('Empezar ligero hasta 15 kg máximo');
   });
 });
 

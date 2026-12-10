@@ -75,7 +75,7 @@ const emptyExercise = (name, block, muscle, metric = 'load') => ({
  * organised by block, plus AI generation and a free-text exercise for anything
  * the catalogue does not have.</p>
  */
-export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent, testID }) {
+export default function ClassEditor({ theme, onStart, onSaved, variant = 'CLASS', accent, testID }) {
   const tint = accent || ACCENT;
   const isWod = variant === 'WOD';
   const availableBlocks = isWod
@@ -89,6 +89,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   const [rounds, setRounds] = useState('0');
   const [timeCap, setTimeCap] = useState('0');
   const [repScheme, setRepScheme] = useState('');
+  const [ladder, setLadder] = useState('21-15-9');
   const [notes, setNotes] = useState('');
 
   const [sessionKind, setSessionKind] = useState(isWod ? 'WOD' : 'CLASS');
@@ -109,6 +110,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   const [draftExercises, setDraftExercises] = useState([]);
   const [accessoryOpen, setAccessoryOpen] = useState(false);
   const [editingBlock, setEditingBlock] = useState(null);
+  const [aiPreview, setAiPreview] = useState(null);
   const [blockQuery, setBlockQuery] = useState('');
   const [accessoryName, setAccessoryName] = useState('');
   const [savedWods, setSavedWods] = useState([]);
@@ -270,16 +272,33 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
     if (generating) return;
     setGenerating(true);
     try {
+      // The AI must respect what the athlete already programmed.
+      const planned = [
+        ...programmedBlocks.map((blk) => {
+          const label = GENERATOR_FORMATS.find((f) => f.key === blk.format)?.label || blk.format;
+          const names = (blk.exercises || []).map((ex) => ex.name).join(', ');
+          return `${label} en ${BLOCK_LABEL[blk.block] || blk.block}${names ? `: ${names}` : ''}`;
+        }),
+        ...exercises.map((ex) => `${ex.name} en ${BLOCK_LABEL[ex.phase] || ex.phase}`),
+      ].join('; ');
+
+      const totalMinutes = Math.max(
+        1,
+        minutesFor(['WARMUP', 'STRENGTH', 'SKILL', 'GYMNASTICS', 'WOD', 'ACCESSORY']) || Number(timeCap) || 20,
+      );
+
       const data = await generateWorkout(buildGeneratePayload({
         activityType: sessionType,
         format,
-        durationMinutes: Math.max(1, Number(timeCap) || 20),
+        durationMinutes: totalMinutes,
         difficulty,
         targetMuscles: [],
         equipment: materials,
+        goal: planned ? `Respeta esta estructura ya programada: ${planned}` : null,
         sessionType: 'CLASS',
       }));
       setName(data?.name || 'Clase generada');
+      setAiPreview(data || null);
       setRepScheme(data?.repScheme || '');
       setNotes(data?.coachNotes || '');
       setExercises((data?.exercises || []).map((ex, index) => ({
@@ -381,14 +400,18 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   };
 
   const save = async () => {
-    if (!exercises.length) {
-      Alert.alert('Clase vacía', 'Añade al menos un ejercicio.');
+    if (!name.trim()) {
+      Alert.alert('Falta el nombre', 'Ponle un nombre a la clase antes de guardarla.');
+      return null;
+    }
+    if (!exercises.length && !programmedBlocks.length) {
+      Alert.alert('Clase vacía', 'Añade al menos un ejercicio o un bloque.');
       return null;
     }
     setSaving(true);
     try {
       const payload = {
-        name: name.trim() || `Clase ${new Date().toLocaleDateString('es-ES')}`,
+        name: name.trim(),
         description: notes.trim() || null,
         activityType: sessionType,
         difficulty,
@@ -417,6 +440,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
               reps: ex.reps || 0,
               weight: ex.weight || null,
               durationSeconds: ex.minutes ? Number(ex.minutes) * 60 : null,
+              cue: ex.note || null,
               muscleGroup: ex.muscleGroup,
               phase: blk.block || 'WOD',
               orderIndex: index * 100 + i + 1,
@@ -429,6 +453,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
           weight: item.weight,
           restSeconds: item.restSeconds,
           durationSeconds: item.minutes ? Number(item.minutes) * 60 : null,
+          cue: item.note || null,
           description: [
             item.meters ? `${item.meters} m` : null,
             item.km ? `${item.km} km` : null,
@@ -441,6 +466,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         ],
       };
       const created = await createWorkout(payload);
+      onSaved?.();
       Alert.alert(isWod ? 'WOD guardado' : 'Clase guardada', `"${payload.name}" está listo para entrenar.`);
       return created;
     } catch (e) {
@@ -539,6 +565,19 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         </>
       ) : null}
 
+      {item.metric === 'time' ? (
+        <View style={s.miniField}>
+          <Text style={s.miniLabel}>Kg</Text>
+          <TextInput
+            style={s.miniInput}
+            value={String(item.weight ?? 0)}
+            onChangeText={(v) => patch({ weight: Number(v.replace(/[^0-9.,]/g, '').replace(',', '.')) || 0 })}
+            keyboardType="decimal-pad"
+            accessibilityLabel={`Peso de ${item.name}`}
+          />
+        </View>
+      ) : null}
+
       <View style={s.miniField}>
         <Text style={s.miniLabel}>Min</Text>
         <TextInput
@@ -562,6 +601,15 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
           />
         </View>
       ) : null}
+
+      <TextInput
+        style={[s.miniNote, { color: theme.textPrimary, borderColor: theme.surfaceBorder }]}
+        value={item.note || ''}
+        onChangeText={(v) => patch({ note: v })}
+        placeholder="Nota: progresión de peso, máximo 15 kg…"
+        placeholderTextColor={theme.textMuted}
+        accessibilityLabel={`Nota de ${item.name}`}
+      />
     </View>
   );
 
@@ -923,6 +971,30 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
           );
         })}
       </View>
+
+          {format === 'LADDER' ? (
+        <>
+          <Text style={s.label}>Repeticiones de la escalera</Text>
+          <TextInput
+            style={[s.searchInput, { marginTop: 0 }]}
+            value={ladder}
+            onChangeText={(value) => {
+              setLadder(value);
+              const steps = value.split(/[^0-9]+/).filter(Boolean);
+              setRepScheme(steps.join('-'));
+              setRounds(String(steps.length || 0));
+            }}
+            placeholder="21-15-9"
+            placeholderTextColor={theme.textMuted}
+            accessibilityLabel="Repeticiones de la escalera"
+          />
+          <Text style={s.hint}>
+            {ladder.split(/[^0-9]+/).filter(Boolean).length || 0} escalones · se guardan como{' '}
+            {ladder.split(/[^0-9]+/).filter(Boolean).join('-') || '—'}.
+          </Text>
+        </>
+      ) : null}
+
       <Text style={s.hint}>{formatHint}</Text>
       <TouchableOpacity
         style={[s.addToClassBtn, { borderColor: tint, marginTop: 8 }]}
@@ -982,7 +1054,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
 
       {block === 'WOD' || exercises.some((item) => item.phase === 'WOD') ? (
         <>
-          <Text style={s.label}>Esquema de reps</Text>
+      <Text style={s.label}>Esquema de reps</Text>
           <RepSchemePicker value={repScheme} onChange={setRepScheme} theme={theme} accent={tint} />
         </>
       ) : null}
@@ -1071,6 +1143,44 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         multiline
         accessibilityLabel="Notas del coach"
       />
+
+      <Modal visible={Boolean(aiPreview)} transparent animationType="fade" onRequestClose={() => setAiPreview(null)}>
+        <View style={s.modalBackdrop}>
+          <View style={s.modalCard}>
+            <Text style={s.modalTitle}>Clase generada</Text>
+            <Text style={[s.hint, { marginTop: 4 }]}>
+              {aiPreview?.name || 'Clase del coach'} · {(aiPreview?.exercises || []).length} ejercicios
+            </Text>
+            <ScrollView style={{ maxHeight: 220, marginTop: 10 }}>
+              {(aiPreview?.exercises || []).map((ex, index) => (
+                <View key={`${ex.name}-${index}`} style={s.previewRow}>
+                  <Text style={s.previewName} numberOfLines={1}>{ex.name}</Text>
+                  <Text style={s.previewMeta}>
+                    {ex.sets ? `${ex.sets}×` : ''}{ex.reps ? `${ex.reps}` : ''}
+                    {ex.durationSeconds ? `${Math.round(ex.durationSeconds / 60)} min` : ''}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+            <TouchableOpacity
+              style={[s.primaryBtn, { backgroundColor: tint, marginTop: 14 }]}
+              onPress={() => { setAiPreview(null); save(); }}
+              accessibilityRole="button"
+            >
+              <Ionicons name="save-outline" size={17} color="#08101A" />
+              <Text style={s.primaryText}>Guardar clase</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[s.secondaryBtn, { marginTop: 8 }]}
+              onPress={() => setAiPreview(null)}
+              accessibilityRole="button"
+            >
+              <Ionicons name="create-outline" size={16} color={theme.textPrimary} />
+              <Text style={s.secondaryText}>Editarla primero</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={Boolean(editingBlock)} transparent animationType="fade" onRequestClose={() => setEditingBlock(null)}>
         <View style={s.modalBackdrop}>
@@ -1215,10 +1325,10 @@ const makeStyles = (theme) => StyleSheet.create({
   chipText: { fontSize: 11.5, fontWeight: '700', color: theme.textSecondary },
   hint: { fontSize: 11, color: theme.textSecondary, marginTop: 6 },
 
-  customMaterialRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  customMaterialRow: { flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'stretch' },
   customMaterialInput: {
     flex: 1, borderWidth: 1, borderColor: theme.surfaceBorder, borderRadius: 10,
-    paddingHorizontal: 10, paddingVertical: 8, fontSize: 12.5,
+    paddingHorizontal: 12, paddingVertical: 9, fontSize: 12.5, height: 38,
     color: theme.textPrimary, backgroundColor: theme.surfaceElevated,
   },
   materialSelected: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
@@ -1242,7 +1352,17 @@ const makeStyles = (theme) => StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, fontWeight: '800',
     color: theme.textPrimary, backgroundColor: theme.surfaceElevated, textAlign: 'center',
   },
-  notesInput: { textAlign: 'left', minHeight: 64, textAlignVertical: 'top', fontWeight: '600', fontSize: 13 },
+  notesInput: {
+    textAlign: 'left',
+    minHeight: 84,
+    maxHeight: 160,
+    paddingTop: 10,
+    paddingBottom: 10,
+    textAlignVertical: 'top',
+    fontWeight: '600',
+    fontSize: 13,
+    lineHeight: 18,
+  },
 
   searchInput: {
     borderWidth: 1, borderColor: theme.surfaceBorder, borderRadius: 11,
@@ -1274,6 +1394,12 @@ const makeStyles = (theme) => StyleSheet.create({
   },
   modalTitle: { fontSize: 16, fontWeight: '900', color: theme.textPrimary },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  previewRow: {
+    flexDirection: 'row', justifyContent: 'space-between', gap: 10,
+    paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: theme.surfaceBorder,
+  },
+  previewName: { flex: 1, fontSize: 12.5, fontWeight: '700', color: theme.textPrimary },
+  previewMeta: { fontSize: 11.5, color: theme.textSecondary, fontWeight: '700' },
   blockCard: {
     borderRadius: 14, borderWidth: 1, padding: 12, marginBottom: 10,
     backgroundColor: theme.surface,
@@ -1308,8 +1434,13 @@ const makeStyles = (theme) => StyleSheet.create({
   blockDot: { width: 6, height: 34, borderRadius: 3 },
   exerciseName: { fontSize: 13.5, fontWeight: '800', color: theme.textPrimary },
   exerciseBlock: { fontSize: 10.5, fontWeight: '600', color: theme.textMuted },
-  exerciseInputs: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  exerciseInputs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
   miniField: { flex: 1 },
+  miniNote: {
+    flexBasis: '100%', borderWidth: 1, borderRadius: 8,
+    paddingHorizontal: 8, paddingVertical: 6, fontSize: 11.5,
+    backgroundColor: theme.surfaceElevated, marginTop: 6,
+  },
   miniLabel: { fontSize: 9, fontWeight: '700', color: theme.textMuted, textTransform: 'uppercase' },
   miniInput: {
     borderWidth: 1, borderColor: theme.surfaceBorder, borderRadius: 8,

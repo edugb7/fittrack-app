@@ -527,6 +527,7 @@ export default function CrossScreen() {
         </View>
         <ClassEditor
           theme={theme}
+          onSaved={loadSaved}
           onStart={(created) => navigation.navigate('GuidedClass', {
             workoutId: created.id,
             workoutName: created.name,
