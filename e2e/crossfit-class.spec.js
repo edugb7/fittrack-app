@@ -205,6 +205,25 @@ test.describe('format blocks', () => {
   });
 });
 
+test.describe('programmed formats', () => {
+  test('the weights of a format can be edited in the structure', async ({ page }) => {
+    const editor = await openCross(page);
+
+    // Fuerza step, a strength movement inside an EMOM.
+    await editor.getByText('2 · Fuerza / Técnica / Gimnasia').click();
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('press banca');
+    await editor.getByRole('button', { name: 'Añadir Press banca', exact: true }).click();
+    await editor.getByText('EMOM', { exact: true }).first().click();
+    await editor.getByRole('button', { name: /Añadir formato a fuerza/ }).click();
+
+    // The block is in the structure and its exercise keeps editable fields.
+    const weight = editor.getByLabel('Peso de Press banca').last();
+    await expect(weight).toBeVisible();
+    await weight.fill('40');
+    await expect(weight).toHaveValue('40');
+  });
+});
+
 test.describe('units', () => {
   test('a run asks for metres, not for rest', async ({ page }) => {
     const editor = await openCross(page);

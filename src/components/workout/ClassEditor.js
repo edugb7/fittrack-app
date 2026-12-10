@@ -324,6 +324,15 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
     setDraftActive(false);
   };
 
+  const patchBlockExercise = (blockUid, exerciseUid, patch) => {
+    setProgrammedBlocks((prev) => prev.map((blk) => (blk.uid === blockUid
+      ? {
+        ...blk,
+        exercises: (blk.exercises || []).map((ex) => (ex.uid === exerciseUid ? { ...ex, ...patch } : ex)),
+      }
+      : blk)));
+  };
+
   const removeFormatBlock = (uid) => {
     setProgrammedBlocks((prev) => prev.filter((item) => item.uid !== uid));
   };
@@ -348,16 +357,28 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         coachNotes: notes.trim() || null,
         equipment: materials.join(', ') || null,
         exercises: [
-          ...programmedBlocks.map((blk, index) => ({
-            name: `${GENERATOR_FORMATS.find((f) => f.key === blk.format)?.label || blk.format}${blk.rounds ? ` · ${blk.rounds} rondas` : ''}${blk.timeCap ? ` · ${blk.timeCap} min` : ''}`,
-            sets: blk.rounds || 0,
-            reps: 0,
-            durationSeconds: blk.timeCap ? blk.timeCap * 60 : null,
-            muscleGroup: BLOCK_LABEL[blk.block] || 'WOD',
-            phase: blk.block || 'WOD',
-            orderIndex: index,
-            description: blk.repScheme || null,
-          })),
+          ...programmedBlocks.flatMap((blk, index) => [
+            {
+              name: `${GENERATOR_FORMATS.find((f) => f.key === blk.format)?.label || blk.format}${blk.rounds ? ` · ${blk.rounds} rondas` : ''}${blk.timeCap ? ` · ${blk.timeCap} min` : ''}`,
+              sets: blk.rounds || 0,
+              reps: 0,
+              durationSeconds: blk.timeCap ? blk.timeCap * 60 : null,
+              muscleGroup: BLOCK_LABEL[blk.block] || 'WOD',
+              phase: blk.block || 'WOD',
+              orderIndex: index,
+              description: blk.repScheme || null,
+            },
+            ...(blk.exercises || []).map((ex, i) => ({
+              name: ex.name,
+              sets: ex.sets || 0,
+              reps: ex.reps || 0,
+              weight: ex.weight || null,
+              durationSeconds: ex.minutes ? Number(ex.minutes) * 60 : null,
+              muscleGroup: ex.muscleGroup,
+              phase: blk.block || 'WOD',
+              orderIndex: index * 100 + i + 1,
+            })),
+          ]),
           ...exercises.map((item, index) => ({
           name: item.name,
           sets: item.sets,
@@ -386,6 +407,120 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
       setSaving(false);
     }
   };
+
+  /** The numbers a movement needs, reused by loose and programmed exercises. */
+  const exerciseFields = (item, patch) => (
+    <View style={s.exerciseInputs}>
+      {item.metric === 'load' ? (
+        <>
+          <View style={s.miniField}>
+            <Text style={s.miniLabel}>Series</Text>
+            <TextInput
+              style={s.miniInput}
+              value={String(item.sets ?? 0)}
+              onChangeText={(v) => patch({ sets: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+              keyboardType="number-pad"
+              accessibilityLabel={`Series de ${item.name}`}
+            />
+          </View>
+          <View style={s.miniField}>
+            <Text style={s.miniLabel}>Reps</Text>
+            <TextInput
+              style={s.miniInput}
+              value={String(item.reps ?? 0)}
+              onChangeText={(v) => patch({ reps: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+              keyboardType="number-pad"
+              accessibilityLabel={`Reps de ${item.name}`}
+            />
+          </View>
+          <View style={s.miniField}>
+            <Text style={s.miniLabel}>Kg</Text>
+            <TextInput
+              style={s.miniInput}
+              value={String(item.weight ?? 0)}
+              onChangeText={(v) => patch({ weight: Number(v.replace(/[^0-9.,]/g, '').replace(',', '.')) || 0 })}
+              keyboardType="decimal-pad"
+              accessibilityLabel={`Peso de ${item.name}`}
+            />
+          </View>
+        </>
+      ) : null}
+
+      {item.metric === 'distance' ? (
+        <>
+          <View style={s.miniField}>
+            <Text style={s.miniLabel}>Metros</Text>
+            <TextInput
+              style={s.miniInput}
+              value={String(item.meters ?? 0)}
+              onChangeText={(v) => patch({ meters: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+              keyboardType="number-pad"
+              accessibilityLabel={`Metros de ${item.name}`}
+            />
+          </View>
+          <View style={s.miniField}>
+            <Text style={s.miniLabel}>Km</Text>
+            <TextInput
+              style={s.miniInput}
+              value={String(item.km ?? 0)}
+              onChangeText={(v) => patch({ km: Number(v.replace(/[^0-9.,]/g, '').replace(',', '.')) || 0 })}
+              keyboardType="decimal-pad"
+              accessibilityLabel={`Km de ${item.name}`}
+            />
+          </View>
+        </>
+      ) : null}
+
+      {item.metric === 'machine' ? (
+        <>
+          <View style={s.miniField}>
+            <Text style={s.miniLabel}>Metros</Text>
+            <TextInput
+              style={s.miniInput}
+              value={String(item.meters ?? 0)}
+              onChangeText={(v) => patch({ meters: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+              keyboardType="number-pad"
+              accessibilityLabel={`Metros de ${item.name}`}
+            />
+          </View>
+          <View style={s.miniField}>
+            <Text style={s.miniLabel}>Cal</Text>
+            <TextInput
+              style={s.miniInput}
+              value={String(item.calories ?? 0)}
+              onChangeText={(v) => patch({ calories: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+              keyboardType="number-pad"
+              accessibilityLabel={`Calorías de ${item.name}`}
+            />
+          </View>
+        </>
+      ) : null}
+
+      <View style={s.miniField}>
+        <Text style={s.miniLabel}>Min</Text>
+        <TextInput
+          style={s.miniInput}
+          value={String(item.minutes ?? 0)}
+          onChangeText={(v) => patch({ minutes: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+          keyboardType="number-pad"
+          accessibilityLabel={`Minutos de ${item.name}`}
+        />
+      </View>
+
+      {item.metric !== 'distance' ? (
+        <View style={s.miniField}>
+          <Text style={s.miniLabel}>Desc.</Text>
+          <TextInput
+            style={s.miniInput}
+            value={String(item.restSeconds ?? 0)}
+            onChangeText={(v) => patch({ restSeconds: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+            keyboardType="number-pad"
+            accessibilityLabel={`Descanso de ${item.name}`}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
 
   return (
     <View style={s.card} testID={testID || (isWod ? 'wod-editor' : 'class-editor')}>
@@ -590,26 +725,30 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
             Estructura de la clase ({programmedBlocks.length + exercises.length})
           </Text>
           {programmedBlocks.map((blk) => (
-            <View key={blk.uid} style={[s.exerciseRow, { alignItems: 'center' }]}>
-              <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[blk.block] || tint }]} />
-              <View style={{ flex: 1 }}>
-                <Text style={s.exerciseName}>
-                  {GENERATOR_FORMATS.find((f) => f.key === blk.format)?.label || blk.format}
-                  <Text style={s.exerciseBlock}> · {BLOCK_LABEL[blk.block] || 'WOD'}</Text>
-                </Text>
-                <Text style={s.exerciseBlock}>
-                  {[blk.rounds ? `${blk.rounds} rondas` : null, blk.timeCap ? `${blk.timeCap} min` : null, blk.repScheme || null]
-                    .filter(Boolean).join(' · ') || 'Sin ajustes'}
-                </Text>
-                {blk.exercises?.length ? (
-                  <Text style={s.exerciseBlock}>
-                    {blk.exercises.map((ex) => ex.name).join(' · ')}
+            <View key={blk.uid} style={[s.blockCard, { borderColor: (BLOCK_COLOR[blk.block] || tint) + '55' }]}>
+              <View style={s.blockCardHead}>
+                <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[blk.block] || tint }]} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.exerciseName}>
+                    {GENERATOR_FORMATS.find((f) => f.key === blk.format)?.label || blk.format}
+                    <Text style={s.exerciseBlock}> · {BLOCK_LABEL[blk.block] || 'WOD'}</Text>
                   </Text>
-                ) : null}
+                  <Text style={s.exerciseBlock}>
+                    {[blk.rounds ? `${blk.rounds} rondas` : null, blk.timeCap ? `${blk.timeCap} min` : null, blk.repScheme || null]
+                      .filter(Boolean).join(' · ') || 'Sin ajustes'}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => removeFormatBlock(blk.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${blk.format}`}>
+                  <Ionicons name="trash-outline" size={16} color={theme.error} />
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity onPress={() => removeFormatBlock(blk.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${blk.format}`}>
-                <Ionicons name="trash-outline" size={16} color={theme.error} />
-              </TouchableOpacity>
+
+              {(blk.exercises || []).map((ex) => (
+                <View key={ex.uid} style={{ marginTop: 8 }}>
+                  <Text style={s.exerciseName}>{ex.name}</Text>
+                  {exerciseFields(ex, (patch) => patchBlockExercise(blk.uid, ex.uid, patch))}
+                </View>
+              ))}
             </View>
           ))}
           {[...exercises]
@@ -623,115 +762,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
                   {item.name}
                   <Text style={s.exerciseBlock}> · {BLOCK_LABEL[item.phase] || item.phase}</Text>
                 </Text>
-                <View style={s.exerciseInputs}>
-                  {item.metric === 'load' ? (
-                    <>
-                      <View style={s.miniField}>
-                        <Text style={s.miniLabel}>Series</Text>
-                        <TextInput
-                          style={s.miniInput}
-                          value={String(item.sets ?? 0)}
-                          onChangeText={(v) => patchExercise(item.uid, { sets: Number(v.replace(/[^0-9]/g, '')) || 0 })}
-                          keyboardType="number-pad"
-                          accessibilityLabel={`Series de ${item.name}`}
-                        />
-                      </View>
-                      <View style={s.miniField}>
-                        <Text style={s.miniLabel}>Reps</Text>
-                        <TextInput
-                          style={s.miniInput}
-                          value={String(item.reps ?? 0)}
-                          onChangeText={(v) => patchExercise(item.uid, { reps: Number(v.replace(/[^0-9]/g, '')) || 0 })}
-                          keyboardType="number-pad"
-                          accessibilityLabel={`Reps de ${item.name}`}
-                        />
-                      </View>
-                      <View style={s.miniField}>
-                        <Text style={s.miniLabel}>Kg</Text>
-                        <TextInput
-                          style={s.miniInput}
-                          value={String(item.weight ?? 0)}
-                          onChangeText={(v) => patchExercise(item.uid, { weight: Number(v.replace(/[^0-9.,]/g, '').replace(',', '.')) || 0 })}
-                          keyboardType="decimal-pad"
-                          accessibilityLabel={`Peso de ${item.name}`}
-                        />
-                      </View>
-                    </>
-                  ) : null}
-
-                  {item.metric === 'distance' ? (
-                    <>
-                      <View style={s.miniField}>
-                        <Text style={s.miniLabel}>Metros</Text>
-                        <TextInput
-                          style={s.miniInput}
-                          value={String(item.meters ?? 0)}
-                          onChangeText={(v) => patchExercise(item.uid, { meters: Number(v.replace(/[^0-9]/g, '')) || 0 })}
-                          keyboardType="number-pad"
-                          accessibilityLabel={`Metros de ${item.name}`}
-                        />
-                      </View>
-                      <View style={s.miniField}>
-                        <Text style={s.miniLabel}>Km</Text>
-                        <TextInput
-                          style={s.miniInput}
-                          value={String(item.km ?? 0)}
-                          onChangeText={(v) => patchExercise(item.uid, { km: Number(v.replace(/[^0-9.,]/g, '').replace(',', '.')) || 0 })}
-                          keyboardType="decimal-pad"
-                          accessibilityLabel={`Km de ${item.name}`}
-                        />
-                      </View>
-                    </>
-                  ) : null}
-
-                  {item.metric === 'machine' ? (
-                    <>
-                      <View style={s.miniField}>
-                        <Text style={s.miniLabel}>Metros</Text>
-                        <TextInput
-                          style={s.miniInput}
-                          value={String(item.meters ?? 0)}
-                          onChangeText={(v) => patchExercise(item.uid, { meters: Number(v.replace(/[^0-9]/g, '')) || 0 })}
-                          keyboardType="number-pad"
-                          accessibilityLabel={`Metros de ${item.name}`}
-                        />
-                      </View>
-                      <View style={s.miniField}>
-                        <Text style={s.miniLabel}>Cal</Text>
-                        <TextInput
-                          style={s.miniInput}
-                          value={String(item.calories ?? 0)}
-                          onChangeText={(v) => patchExercise(item.uid, { calories: Number(v.replace(/[^0-9]/g, '')) || 0 })}
-                          keyboardType="number-pad"
-                          accessibilityLabel={`Calorías de ${item.name}`}
-                        />
-                      </View>
-                    </>
-                  ) : null}
-
-                  <View style={s.miniField}>
-                    <Text style={s.miniLabel}>Min</Text>
-                    <TextInput
-                      style={s.miniInput}
-                      value={String(item.minutes ?? 0)}
-                      onChangeText={(v) => patchExercise(item.uid, { minutes: Number(v.replace(/[^0-9]/g, '')) || 0 })}
-                      keyboardType="number-pad"
-                      accessibilityLabel={`Minutos de ${item.name}`}
-                    />
-                  </View>
-                  {item.metric !== 'distance' ? (
-                    <View style={s.miniField}>
-                      <Text style={s.miniLabel}>Desc.</Text>
-                      <TextInput
-                        style={s.miniInput}
-                        value={String(item.restSeconds ?? 0)}
-                        onChangeText={(v) => patchExercise(item.uid, { restSeconds: Number(v.replace(/[^0-9]/g, '')) || 0 })}
-                        keyboardType="number-pad"
-                        accessibilityLabel={`Descanso de ${item.name}`}
-                      />
-                    </View>
-                  ) : null}
-                </View>
+                {exerciseFields(item, (patch) => patchExercise(item.uid, patch))}
               </View>
               <TouchableOpacity onPress={() => removeExercise(item.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${item.name}`}>
                 <Ionicons name="trash-outline" size={16} color={theme.error} />
@@ -1064,6 +1095,11 @@ const makeStyles = (theme) => StyleSheet.create({
   },
   catalogName: { fontSize: 13, fontWeight: '700', color: theme.textPrimary },
   catalogMeta: { fontSize: 10.5, color: theme.textSecondary, marginTop: 1 },
+  blockCard: {
+    borderRadius: 14, borderWidth: 1, padding: 12, marginBottom: 10,
+    backgroundColor: theme.surface,
+  },
+  blockCardHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   draftBox: {
     borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.surfaceBorder,
     padding: 10, marginTop: 8, backgroundColor: theme.surface,
