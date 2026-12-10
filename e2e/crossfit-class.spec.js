@@ -205,6 +205,20 @@ test.describe('format blocks', () => {
   });
 });
 
+test.describe('accessory destination', () => {
+  test('a WOD-only session adds the accessory to the WOD', async ({ page }) => {
+    const editor = await openCross(page);
+
+    await editor.getByText('Solo WOD').click();
+    await editor.getByText('Accesorios', { exact: true }).click();
+
+    await page.getByLabel('Nombre del accesorio').fill('Práctica de pino');
+    await page.getByRole('button', { name: /Añadir accesorio/ }).last().click();
+
+    await expect(editor.getByText(/Práctica de pino/).first()).toBeVisible();
+  });
+});
+
 test.describe('programmed formats', () => {
   test('the weights of a format can be edited in the structure', async ({ page }) => {
     const editor = await openCross(page);

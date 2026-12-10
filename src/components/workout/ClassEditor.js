@@ -194,7 +194,10 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
    * selector, and a WOD-only session skips straight to the last step.
    */
   const SECTIONS = sessionKind === 'WOD'
-    ? [{ key: 'WOD', label: 'WOD', blocks: ['WOD'] }]
+    ? [
+      { key: 'WOD', label: 'WOD', blocks: ['WOD'] },
+      { key: 'ACCESSORY', label: 'Accesorios', blocks: ['ACCESSORY'] },
+    ]
     : [
       { key: 'WARMUP', label: '1 · Calentamiento', blocks: ['WARMUP'] },
       { key: 'MIDDLE', label: '2 · Fuerza / Técnica / Gimnasia', blocks: ['STRENGTH', 'SKILL', 'GYMNASTICS'] },
@@ -974,7 +977,12 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
               onPress={() => {
                 const value = accessoryName.trim();
                 if (!value) return;
-                setExercises((prev) => [...prev, emptyExercise(value, 'ACCESSORY', 'Accesorio', 'time')]);
+                setExercises((prev) => [...prev, emptyExercise(
+                  value,
+                  sessionKind === 'WOD' ? 'WOD' : 'ACCESSORY',
+                  'Accesorio',
+                  'time',
+                )]);
                 setAccessoryName('');
                 setAccessoryOpen(false);
               }}
@@ -1095,6 +1103,23 @@ const makeStyles = (theme) => StyleSheet.create({
   },
   catalogName: { fontSize: 13, fontWeight: '700', color: theme.textPrimary },
   catalogMeta: { fontSize: 10.5, color: theme.textSecondary, marginTop: 1 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(4, 8, 14, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: 18,
+    padding: 18,
+    backgroundColor: theme.surface,
+    borderWidth: 1,
+    borderColor: theme.surfaceBorder,
+  },
+  modalTitle: { fontSize: 16, fontWeight: '900', color: theme.textPrimary },
   blockCard: {
     borderRadius: 14, borderWidth: 1, padding: 12, marginBottom: 10,
     backgroundColor: theme.surface,
