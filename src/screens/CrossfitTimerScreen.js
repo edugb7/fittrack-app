@@ -10,6 +10,8 @@ import { useThemeStore } from '../store/useThemeStore';
 import { useStopwatch } from '../coach/useStopwatch';
 import { useCountdown } from '../coach/useCountdown';
 import { useTabataTimer } from '../coach/useTabataTimer';
+import { createWorkout } from '../services/dataService';
+import { Alert } from '../utils/alert';
 
 const ACCENT = '#EC4899';
 
@@ -77,6 +79,8 @@ export default function CrossfitTimerScreen() {
   const [capMinutes, setCapMinutes] = useState('20');
 
   const stopwatch = useStopwatch();
+  const [saving, setSaving] = useState(false);
+  const [stopwatchDone, setStopwatchDone] = useState(false);
 
   const customSeconds = Math.max(1, toInt(minutes, 0) * 60 + toInt(seconds, 0));
   const capSeconds = Math.max(1, toInt(capMinutes, 20) * 60);
@@ -159,7 +163,7 @@ export default function CrossfitTimerScreen() {
   };
 
   const secondary = () => {
-    if (isStopwatch) { stopwatch.reset(); return; }
+    if (isStopwatch) { stopwatch.reset(); setStopwatchDone(false); return; }
     if (isCountdown) { countdown.reset(customSeconds); return; }
     if (isCap) { cap.reset(capSeconds); return; }
     timer.reset();
@@ -204,6 +208,66 @@ export default function CrossfitTimerScreen() {
       : isCap
         ? cap.progress
         : timer.progress;
+
+  const sessionFinished = isStopwatch
+    ? stopwatchDone
+    : isCountdown
+      ? countdown.finished
+      : isCap
+        ? cap.finished
+        : timer.phase === 'done';
+
+  /**
+   * Saves the session as a workout, like a hero WOD or a generated class.
+   *
+   * <p>A Tabata done with the clock used to leave no trace: the athlete
+   * trained, the timer beeped, and nothing appeared in "Mis WODs".</p>
+   */
+  const saveSession = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const workSeconds = intervalConfig.workSeconds;
+      const restSeconds = intervalConfig.restSeconds;
+      const roundsCount = intervalConfig.rounds;
+      const totalSeconds = isStopwatch
+        ? Math.max(1, Math.round(stopwatch.elapsedMs / 1000))
+        : isCountdown
+          ? customSeconds
+          : isCap
+            ? capSeconds
+            : roundsCount * workSeconds + Math.max(0, roundsCount - 1) * restSeconds;
+
+      const name = isStopwatch
+        ? `Cronómetro ${clock(totalSeconds)}`
+        : isCountdown
+          ? `WOD ${clock(customSeconds)}`
+          : isCap
+            ? `WOD con tope ${clock(capSeconds)}`
+            : `${mode === 'EMOM' ? 'EMOM' : mode === 'TABATA' ? 'Tabata' : 'Intervalos'} ${workSeconds}/${restSeconds} × ${roundsCount}`;
+
+      const description = isStopwatch || isCountdown || isCap
+        ? `Sesión cronometrada · ${clock(totalSeconds)}`
+        : `${workSeconds}s trabajo / ${restSeconds}s descanso · ${roundsCount} ${mode === 'EMOM' ? 'minutos' : 'rondas'}`;
+
+      await createWorkout({
+        name,
+        description,
+        activityType: 'CROSSFIT',
+        difficulty: 'INTERMEDIATE',
+        estimatedDuration: totalSeconds,
+        wodType: mode === 'EMOM' ? 'EMOM' : mode === 'TABATA' ? 'TABATA' : 'FOR_TIME',
+        rounds: isStopwatch || isCountdown || isCap ? null : roundsCount,
+        timeCapSeconds: isCap ? capSeconds : null,
+        exercises: [],
+      });
+      Alert.alert('Sesión guardada', `"${name}" ya está en Mis WODs y clases guardadas.`);
+    } catch (e) {
+      Alert.alert('No se pudo guardar', e?.response?.data?.message || 'Inténtalo de nuevo.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const s = makeStyles(theme);
 
@@ -396,13 +460,36 @@ export default function CrossfitTimerScreen() {
               </TouchableOpacity>
             ) : null}
 
-            {isStopwatch ? (
+            {isStopwatch && stopwatch.running ? (
               <TouchableOpacity style={s.secondaryBtn} onPress={stopwatch.lap} accessibilityRole="button">
                 <Ionicons name="flag-outline" size={18} color={theme.textSecondary} />
                 <Text style={s.secondaryText}>Vuelta</Text>
               </TouchableOpacity>
             ) : null}
+
+            {isStopwatch && !stopwatch.running && stopwatch.elapsedMs > 0 ? (
+              <TouchableOpacity
+                style={s.secondaryBtn}
+                onPress={() => { stopwatch.finish(); setStopwatchDone(true); }}
+                accessibilityRole="button"
+              >
+                <Ionicons name="checkmark-done-outline" size={18} color={theme.textSecondary} />
+                <Text style={s.secondaryText}>Terminar</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
+
+          {sessionFinished ? (
+            <TouchableOpacity
+              style={[s.saveBtn, { backgroundColor: '#22C55E' }]}
+              onPress={saveSession}
+              disabled={saving}
+              accessibilityRole="button"
+            >
+              <Ionicons name={saving ? 'hourglass-outline' : 'save-outline'} size={17} color="#08101A" />
+              <Text style={s.saveText}>{saving ? 'Guardando…' : 'Guardar en mis WODs'}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {isStopwatch && stopwatch.laps.length > 0 ? (
@@ -489,6 +576,11 @@ const makeStyles = (theme) => StyleSheet.create({
   },
   secondaryText: { fontSize: 12.5, fontWeight: '800', color: theme.textSecondary },
 
+  saveBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    alignSelf: 'stretch', marginTop: 14, paddingVertical: 14, borderRadius: 13,
+  },
+  saveText: { fontSize: 13.5, fontWeight: '900', color: '#08101A' },
   lapRow: {
     flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8,
     borderBottomWidth: 1, borderBottomColor: theme.surfaceBorder,

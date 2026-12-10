@@ -1,0 +1,655 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+
+import {
+  BLOCKS, BLOCK_COLOR, BLOCK_LABEL, EXERCISES, byBlock, search as searchCatalog,
+} from './exerciseCatalog';
+import RepSchemePicker from './RepSchemePicker';
+import {
+  CATALOG_SOURCES, HYROX_MOVEMENTS, MACHINE_MOVEMENTS, MATERIAL_MOVEMENTS,
+} from './equipmentCatalog';
+import { buildGeneratePayload, GENERATOR_FORMATS } from './generatorConfig';
+import { createWorkout, getMyWorkouts } from '../../services/dataService';
+import { generateWorkout, getGeneratorEquipment } from '../../services/extraService';
+import { Alert } from '../../utils/alert';
+
+const ACCENT = '#EC4899';
+
+const SESSION_TYPES = [
+  { key: 'CROSSFIT', label: 'Cross' },
+  { key: 'HYROX', label: 'HYROX' },
+  { key: 'DEKA', label: 'DEKA' },
+];
+
+const DIFFICULTIES = [
+  { key: 'BEGINNER', label: 'Principiante' },
+  { key: 'INTERMEDIATE', label: 'Intermedio' },
+  { key: 'ADVANCED', label: 'Avanzado' },
+];
+
+const emptyExercise = (name, block, muscle) => ({
+  uid: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  name,
+  phase: block,
+  muscleGroup: muscle || 'Cuerpo completo',
+  sets: 3,
+  reps: 10,
+  weight: null,
+  restSeconds: 60,
+});
+
+/**
+ * Class configuration, with the same fields the builder offers.
+ *
+ * <p>The Cross tab used to hide this behind a button to another screen, so the
+ * athlete configured the session somewhere else. It now mirrors the builder:
+ * format, rounds, time cap, material, coach notes and the exercise catalogue,
+ * organised by block, plus AI generation and a free-text exercise for anything
+ * the catalogue does not have.</p>
+ */
+export default function ClassEditor({ theme, onStart, variant = 'CLASS' }) {
+  const isWod = variant === 'WOD';
+  const availableBlocks = isWod
+    ? BLOCKS.filter((item) => ['STRENGTH', 'SKILL', 'GYMNASTICS', 'WOD'].includes(item.key))
+    : BLOCKS;
+  const [name, setName] = useState('');
+  const [sessionType, setSessionType] = useState('CROSSFIT');
+  const [difficulty, setDifficulty] = useState('INTERMEDIATE');
+
+  const [format, setFormat] = useState('FOR_TIME');
+  const [rounds, setRounds] = useState('5');
+  const [timeCap, setTimeCap] = useState('20');
+  const [repScheme, setRepScheme] = useState('');
+  const [notes, setNotes] = useState('');
+
+  const [block, setBlock] = useState(isWod ? 'WOD' : 'WARMUP');
+  const [catalogSource, setCatalogSource] = useState('BLOCKS');
+  const [query, setQuery] = useState('');
+  const [exercises, setExercises] = useState([]);
+  const [materials, setMaterials] = useState([]);
+  const [materialsOpen, setMaterialsOpen] = useState(false);
+  const [materialOptions, setMaterialOptions] = useState([]);
+
+  const [saving, setSaving] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [savedWods, setSavedWods] = useState([]);
+
+  const s = makeStyles(theme);
+
+  useEffect(() => {
+    getGeneratorEquipment()
+      .then((data) => setMaterialOptions(Array.isArray(data) ? data : []))
+      .catch(() => setMaterialOptions([]));
+    getMyWorkouts()
+      .then((data) => setSavedWods(Array.isArray(data) ? data : []))
+      .catch(() => setSavedWods([]));
+  }, []);
+
+  const catalog = useMemo(() => {
+    if (catalogSource === 'SAVED') {
+      const text = query.trim().toLowerCase();
+      return savedWods
+        .filter((wod) => !text || String(wod.name || '').toLowerCase().includes(text))
+        .map((wod) => ({
+          name: wod.name || 'WOD guardado',
+          muscle: `${(wod.exercises || []).length} ejercicios`,
+          icon: 'bookmark-outline',
+          workout: wod,
+        }));
+    }
+    if (query.trim().length >= 2) {
+      const extra = [
+        ...MACHINE_MOVEMENTS, ...MATERIAL_MOVEMENTS, ...HYROX_MOVEMENTS,
+      ].filter((movement) => movement.name.toLowerCase().includes(query.trim().toLowerCase()));
+      return [...extra, ...searchCatalog(query)];
+    }
+    if (catalogSource === 'MACHINES') return MACHINE_MOVEMENTS;
+    if (catalogSource === 'MATERIAL') return MATERIAL_MOVEMENTS;
+    if (catalogSource === 'HYROX') return HYROX_MOVEMENTS;
+    return block === 'ALL' ? EXERCISES : byBlock(block);
+  }, [query, block, catalogSource, savedWods]);
+
+  // HYROX stations are the point of a HYROX session: show them by default.
+  useEffect(() => {
+    if (sessionType === 'HYROX') setCatalogSource('HYROX');
+    else setCatalogSource((prev) => (prev === 'HYROX' ? 'BLOCKS' : prev));
+  }, [sessionType]);
+
+  const formatHint = GENERATOR_FORMATS.find((item) => item.key === format)?.hint || '';
+
+  const addExercise = (item) => {
+    if (item.workout) {
+      // Reusing a saved WOD: its exercises keep their block, sets, reps and load.
+      const added = (item.workout.exercises || []).map((ex, index) => ({
+        uid: `saved-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 5)}`,
+        name: ex.name,
+        phase: ex.phase || 'WOD',
+        muscleGroup: ex.muscleGroup || 'Cuerpo completo',
+        sets: ex.sets ?? 3,
+        reps: ex.reps ?? 10,
+        weight: ex.weight ?? null,
+        restSeconds: ex.restSeconds ?? 60,
+      }));
+      setExercises((prev) => [...prev, ...added]);
+      if (!repScheme && item.workout.repScheme) setRepScheme(item.workout.repScheme);
+      return;
+    }
+    const phase = catalogSource === 'BLOCKS' && block !== 'ALL' ? block : 'WOD';
+    setExercises((prev) => [...prev, emptyExercise(item.name, phase, item.muscle)]);
+  };
+
+  const addCustom = () => {
+    const value = query.trim();
+    if (!value) return;
+    setExercises((prev) => [...prev, emptyExercise(value, block === 'ALL' ? 'WOD' : block, 'Cuerpo completo')]);
+    setQuery('');
+  };
+
+  const patchExercise = (uid, patch) => {
+    setExercises((prev) => prev.map((item) => (item.uid === uid ? { ...item, ...patch } : item)));
+  };
+
+  const removeExercise = (uid) => {
+    setExercises((prev) => prev.filter((item) => item.uid !== uid));
+  };
+
+  const toggleMaterial = (key) => {
+    setMaterials((prev) => (prev.includes(key) ? prev.filter((m) => m !== key) : [...prev, key]));
+  };
+
+  const generateWithAi = async () => {
+    if (generating) return;
+    setGenerating(true);
+    try {
+      const data = await generateWorkout(buildGeneratePayload({
+        activityType: sessionType,
+        format,
+        durationMinutes: Math.max(1, Number(timeCap) || 20),
+        difficulty,
+        targetMuscles: [],
+        equipment: materials,
+        sessionType: 'CLASS',
+      }));
+      setName(data?.name || 'Clase generada');
+      setRepScheme(data?.repScheme || '');
+      setNotes(data?.coachNotes || '');
+      setExercises((data?.exercises || []).map((ex, index) => ({
+        uid: `ai-${index}-${Math.random().toString(36).slice(2, 6)}`,
+        name: ex.name,
+        phase: ex.phase || 'WOD',
+        muscleGroup: ex.muscleGroup || 'Cuerpo completo',
+        sets: ex.sets ?? 3,
+        reps: ex.reps ?? 10,
+        weight: ex.weight ?? null,
+        restSeconds: ex.restSeconds ?? 60,
+      })));
+    } catch (e) {
+      Alert.alert('No se pudo generar', e?.response?.data?.message || 'Inténtalo de nuevo.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const save = async () => {
+    if (!exercises.length) {
+      Alert.alert('Clase vacía', 'Añade al menos un ejercicio.');
+      return null;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        name: name.trim() || `Clase ${new Date().toLocaleDateString('es-ES')}`,
+        description: notes.trim() || null,
+        activityType: sessionType,
+        difficulty,
+        estimatedDuration: (Number(timeCap) || 20) * 60,
+        wodType: format,
+        rounds: Number(rounds) || null,
+        timeCapSeconds: (Number(timeCap) || 0) * 60 || null,
+        repScheme: repScheme || null,
+        coachNotes: notes.trim() || null,
+        equipment: materials.join(', ') || null,
+        exercises: exercises.map((item, index) => ({
+          name: item.name,
+          sets: item.sets,
+          reps: item.reps,
+          weight: item.weight,
+          restSeconds: item.restSeconds,
+          muscleGroup: item.muscleGroup,
+          phase: item.phase,
+          orderIndex: index,
+        })),
+      };
+      const created = await createWorkout(payload);
+      Alert.alert(isWod ? 'WOD guardado' : 'Clase guardada', `"${payload.name}" está listo para entrenar.`);
+      return created;
+    } catch (e) {
+      Alert.alert('No se pudo guardar', e?.response?.data?.message || 'Inténtalo de nuevo.');
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={s.card}>
+      <TextInput
+        style={s.nameInput}
+        placeholder={isWod ? 'Nombre del WOD' : 'Nombre de la clase'}
+        placeholderTextColor={theme.textMuted}
+        value={name}
+        onChangeText={setName}
+        accessibilityLabel={isWod ? 'Nombre del WOD' : 'Nombre de la clase'}
+      />
+
+      {!isWod ? (
+        <>
+          <Text style={s.label}>Tipo de actividad</Text>
+          <View style={s.chips}>
+            {SESSION_TYPES.map((item) => {
+              const active = sessionType === item.key;
+              return (
+                <View key={item.key}>
+                  <TouchableOpacity
+                    style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
+                    onPress={() => setSessionType(item.key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[s.chipText, active && { color: ACCENT }]}>{item.label}</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
+
+      <Text style={s.label}>Dificultad</Text>
+      <View style={s.chips}>
+        {DIFFICULTIES.map((item) => {
+          const active = difficulty === item.key;
+          return (
+            <TouchableOpacity
+              key={item.key}
+              style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
+              onPress={() => setDifficulty(item.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text style={[s.chipText, active && { color: ACCENT }]}>{item.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <Text style={s.sectionLabel}>{isWod ? 'Configuración del WOD' : 'Configuración de clase'}</Text>
+      <Text style={s.subLabel}>Formato, tiempo y material del WOD</Text>
+
+      <Text style={s.label}>Formato</Text>
+      <View style={s.chips}>
+        {GENERATOR_FORMATS.map((item) => {
+          const active = format === item.key;
+          return (
+            <TouchableOpacity
+              key={item.key}
+              style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
+              onPress={() => setFormat(item.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Ionicons name={item.icon} size={12} color={active ? ACCENT : theme.textMuted} />
+              <Text style={[s.chipText, active && { color: ACCENT }]}>{item.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      <Text style={s.hint}>{formatHint}</Text>
+
+      <View style={s.rowTwo}>
+        <View style={s.rowField}>
+          <Text style={s.label}>Rondas</Text>
+          <TextInput
+            style={s.input}
+            value={rounds}
+            onChangeText={(v) => setRounds(v.replace(/[^0-9]/g, ''))}
+            keyboardType="number-pad"
+            accessibilityLabel="Rondas"
+            placeholderTextColor={theme.textMuted}
+          />
+        </View>
+        <View style={s.rowField}>
+          <Text style={s.label}>Time cap (min)</Text>
+          <TextInput
+            style={s.input}
+            value={timeCap}
+            onChangeText={(v) => setTimeCap(v.replace(/[^0-9]/g, ''))}
+            keyboardType="number-pad"
+            accessibilityLabel="Time cap"
+            placeholderTextColor={theme.textMuted}
+          />
+        </View>
+      </View>
+
+      <Text style={s.label}>Esquema de reps</Text>
+      <RepSchemePicker value={repScheme} onChange={setRepScheme} theme={theme} />
+
+      <View style={s.materialHead}>
+        <Text style={[s.label, { marginTop: 0 }]}>Material de la clase</Text>
+        <TouchableOpacity onPress={() => setMaterialsOpen((v) => !v)} accessibilityRole="button">
+          <Text style={[s.materialToggle, { color: ACCENT }]}>
+            {materialsOpen ? 'Ocultar' : materials.length ? `${materials.length} elegidos` : 'Elegir'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+      {materialsOpen ? (
+      <View style={s.chips}>
+        {materialOptions.map((option) => {
+          const active = materials.includes(option.key);
+          return (
+            <TouchableOpacity
+              key={option.key}
+              style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
+              onPress={() => toggleMaterial(option.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Ionicons name={option.icon || 'barbell-outline'} size={12} color={active ? ACCENT : theme.textMuted} />
+              <Text style={[s.chipText, active && { color: ACCENT }]}>{option.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+        {materialOptions.length === 0 ? <Text style={s.hint}>Cargando material…</Text> : null}
+      </View>
+      ) : null}
+
+      <Text style={s.label}>Notas del coach</Text>
+      <TextInput
+        style={[s.input, s.notesInput]}
+        value={notes}
+        onChangeText={setNotes}
+        placeholder="Escalado, pesos, notas para la clase"
+        placeholderTextColor={theme.textMuted}
+        multiline
+        accessibilityLabel="Notas del coach"
+      />
+
+      <Text style={s.sectionLabel}>Qué vas a programar</Text>
+      <Text style={s.label}>Tipo</Text>
+      <View style={s.chips}>
+        {[...CATALOG_SOURCES, ...(savedWods.length ? [{ key: 'SAVED', label: 'WODs guardados', icon: 'bookmark-outline' }] : [])]
+          .filter((source) => source.key !== 'HYROX' || sessionType === 'HYROX')
+          .map((source) => {
+          const active = catalogSource === source.key;
+          return (
+            <TouchableOpacity
+              key={source.key}
+              style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
+              onPress={() => setCatalogSource(source.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Ionicons name={source.icon} size={12} color={active ? ACCENT : theme.textMuted} />
+              <Text style={[s.chipText, active && { color: ACCENT }]}>{source.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {catalogSource === 'BLOCKS' ? (
+        <>
+          <Text style={s.label}>Añadir a</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+            <View style={s.chips}>
+              {availableBlocks.map((item) => {
+                const active = block === item.key;
+                return (
+                  <TouchableOpacity
+                    key={item.key}
+                    style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
+                    onPress={() => setBlock(item.key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Ionicons name={item.icon} size={12} color={active ? ACCENT : theme.textMuted} />
+                    <Text style={[s.chipText, active && { color: ACCENT }]}>{item.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </ScrollView>
+        </>
+      ) : null}
+
+      <TextInput
+        style={s.searchInput}
+        placeholder="Buscar ejercicio (snatch, toes to bar…)"
+        placeholderTextColor={theme.textMuted}
+        value={query}
+        onChangeText={setQuery}
+        accessibilityLabel="Buscar ejercicio"
+      />
+
+      <View style={s.catalog}>
+        {catalog.slice(0, 8).map((item) => (
+          <TouchableOpacity
+            key={item.name}
+            style={s.catalogRow}
+            onPress={() => addExercise(item)}
+            accessibilityRole="button"
+            accessibilityLabel={`Añadir ${item.name}`}
+          >
+            <Ionicons name={item.icon || 'fitness-outline'} size={15} color={ACCENT} />
+            <View style={{ flex: 1 }}>
+              <Text style={s.catalogName}>{item.name}</Text>
+              <Text style={s.catalogMeta}>{item.muscle}</Text>
+            </View>
+            <Ionicons name="add-circle-outline" size={17} color={theme.textMuted} />
+          </TouchableOpacity>
+        ))}
+        {query.trim().length > 0 && catalog.length === 0 ? (
+          <TouchableOpacity style={s.customRow} onPress={addCustom} accessibilityRole="button">
+            <Ionicons name="add-circle" size={17} color={ACCENT} />
+            <Text style={[s.customText, { color: ACCENT }]}>Añadir «{query.trim()}» como ejercicio libre</Text>
+          </TouchableOpacity>
+        ) : null}
+        {catalog.length > 8 ? (
+          <Text style={s.hint}>Afina la búsqueda para ver más ejercicios.</Text>
+        ) : null}
+      </View>
+
+      {exercises.length > 0 ? (
+        <>
+          <Text style={s.label}>Programado ({exercises.length})</Text>
+          {exercises.map((item) => (
+            <View key={item.uid} style={s.exerciseRow}>
+              <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[item.phase] || ACCENT }]} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.exerciseName} numberOfLines={1}>
+                  {item.name}
+                  <Text style={s.exerciseBlock}> · {BLOCK_LABEL[item.phase] || item.phase}</Text>
+                </Text>
+                <View style={s.exerciseInputs}>
+                  <View style={s.miniField}>
+                    <Text style={s.miniLabel}>Series</Text>
+                    <TextInput
+                      style={s.miniInput}
+                      value={String(item.sets ?? '')}
+                      onChangeText={(v) => patchExercise(item.uid, { sets: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                      keyboardType="number-pad"
+                      accessibilityLabel={`Series de ${item.name}`}
+                    />
+                  </View>
+                  <View style={s.miniField}>
+                    <Text style={s.miniLabel}>Reps</Text>
+                    <TextInput
+                      style={s.miniInput}
+                      value={String(item.reps ?? '')}
+                      onChangeText={(v) => patchExercise(item.uid, { reps: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                      keyboardType="number-pad"
+                      accessibilityLabel={`Reps de ${item.name}`}
+                    />
+                  </View>
+                  <View style={s.miniField}>
+                    <Text style={s.miniLabel}>Kg</Text>
+                    <TextInput
+                      style={s.miniInput}
+                      value={item.weight == null ? '' : String(item.weight)}
+                      onChangeText={(v) => patchExercise(item.uid, {
+                        weight: v.trim() ? Number(v.replace(/[^0-9.,]/g, '').replace(',', '.')) || 0 : null,
+                      })}
+                      keyboardType="decimal-pad"
+                      placeholder="—"
+                      placeholderTextColor={theme.textMuted}
+                      accessibilityLabel={`Peso de ${item.name}`}
+                    />
+                  </View>
+                  <View style={s.miniField}>
+                    <Text style={s.miniLabel}>Desc.</Text>
+                    <TextInput
+                      style={s.miniInput}
+                      value={String(item.restSeconds ?? '')}
+                      onChangeText={(v) => patchExercise(item.uid, { restSeconds: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                      keyboardType="number-pad"
+                      accessibilityLabel={`Descanso de ${item.name}`}
+                    />
+                  </View>
+                </View>
+              </View>
+              <TouchableOpacity onPress={() => removeExercise(item.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${item.name}`}>
+                <Ionicons name="trash-outline" size={16} color={theme.error} />
+              </TouchableOpacity>
+            </View>
+          ))}
+        </>
+      ) : null}
+
+      <TouchableOpacity
+        style={s.generateBtn}
+        onPress={generateWithAi}
+        disabled={generating}
+        accessibilityRole="button"
+      >
+        <Ionicons name={generating ? 'hourglass-outline' : 'sparkles-outline'} size={17} color={ACCENT} />
+        <Text style={[s.generateText, { color: ACCENT }]}>
+          {generating ? 'Generando…' : isWod ? 'Generar WOD con IA' : 'Generar clase con IA'}
+        </Text>
+      </TouchableOpacity>
+
+      <View style={s.actions}>
+        <TouchableOpacity style={[s.primaryBtn, { backgroundColor: ACCENT }]} onPress={save} disabled={saving} accessibilityRole="button">
+          {saving ? <ActivityIndicator color="#08101A" /> : (
+            <>
+              <Ionicons name="save-outline" size={17} color="#08101A" />
+              <Text style={s.primaryText}>{isWod ? 'Guardar WOD' : 'Guardar clase'}</Text>
+            </>
+          )}
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={s.secondaryBtn}
+          onPress={async () => {
+            const created = await save();
+            if (created?.id) onStart?.(created);
+          }}
+          accessibilityRole="button"
+        >
+          <Ionicons name="play" size={16} color={theme.textPrimary} />
+          <Text style={s.secondaryText}>Empezar</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+const makeStyles = (theme) => StyleSheet.create({
+  card: {
+    borderRadius: 18, padding: 16,
+    backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  nameInput: {
+    borderWidth: 1, borderColor: theme.surfaceBorder, borderRadius: 12,
+    paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, fontWeight: '800',
+    color: theme.textPrimary, backgroundColor: theme.surfaceElevated,
+  },
+  sectionLabel: {
+    fontSize: 14, fontWeight: '900', color: theme.textPrimary, marginTop: 20,
+  },
+  subLabel: { fontSize: 11.5, color: theme.textSecondary, marginTop: 2, marginBottom: 4 },
+  label: {
+    fontSize: 10.5, fontWeight: '800', color: theme.textSecondary,
+    textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 14, marginBottom: 8,
+  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 11, paddingVertical: 7, borderRadius: 20,
+    borderWidth: 1, borderColor: theme.surfaceBorder, backgroundColor: theme.surfaceElevated,
+  },
+  chipText: { fontSize: 11.5, fontWeight: '700', color: theme.textSecondary },
+  hint: { fontSize: 11, color: theme.textSecondary, marginTop: 6 },
+
+  materialHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 },
+  materialToggle: { fontSize: 11.5, fontWeight: '800' },
+  rowTwo: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  rowField: { flex: 1 },
+  input: {
+    borderWidth: 1, borderColor: theme.surfaceBorder, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, fontWeight: '800',
+    color: theme.textPrimary, backgroundColor: theme.surfaceElevated, textAlign: 'center',
+  },
+  notesInput: { textAlign: 'left', minHeight: 64, textAlignVertical: 'top', fontWeight: '600', fontSize: 13 },
+
+  searchInput: {
+    borderWidth: 1, borderColor: theme.surfaceBorder, borderRadius: 11,
+    paddingHorizontal: 12, paddingVertical: 9, fontSize: 13,
+    color: theme.textPrimary, backgroundColor: theme.surfaceElevated, marginBottom: 8,
+  },
+  catalog: { borderRadius: 12, overflow: 'hidden' },
+  catalogRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9,
+    borderBottomWidth: 1, borderBottomColor: theme.surfaceBorder,
+  },
+  catalogName: { fontSize: 13, fontWeight: '700', color: theme.textPrimary },
+  catalogMeta: { fontSize: 10.5, color: theme.textSecondary, marginTop: 1 },
+  customRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 },
+  customText: { fontSize: 12.5, fontWeight: '800' },
+
+  exerciseRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10,
+    borderBottomWidth: 1, borderBottomColor: theme.surfaceBorder,
+  },
+  blockDot: { width: 6, height: 34, borderRadius: 3 },
+  exerciseName: { fontSize: 13.5, fontWeight: '800', color: theme.textPrimary },
+  exerciseBlock: { fontSize: 10.5, fontWeight: '600', color: theme.textMuted },
+  exerciseInputs: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  miniField: { flex: 1 },
+  miniLabel: { fontSize: 9, fontWeight: '700', color: theme.textMuted, textTransform: 'uppercase' },
+  miniInput: {
+    borderWidth: 1, borderColor: theme.surfaceBorder, borderRadius: 8,
+    paddingVertical: 5, paddingHorizontal: 6, marginTop: 3,
+    fontSize: 13, fontWeight: '800', color: theme.textPrimary,
+    backgroundColor: theme.surfaceElevated, textAlign: 'center',
+  },
+
+  generateBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginTop: 18, paddingVertical: 12, borderRadius: 12,
+    borderWidth: 1, borderStyle: 'dashed', borderColor: ACCENT + '88',
+  },
+  generateText: { fontSize: 13, fontWeight: '900' },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  primaryBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    paddingVertical: 13, borderRadius: 13,
+  },
+  primaryText: { fontSize: 13.5, fontWeight: '900', color: '#08101A' },
+  secondaryBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    paddingVertical: 13, borderRadius: 13,
+    backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.surfaceBorder,
+  },
+  secondaryText: { fontSize: 13, fontWeight: '800', color: theme.textPrimary },
+});

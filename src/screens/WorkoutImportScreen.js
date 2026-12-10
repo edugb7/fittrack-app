@@ -11,6 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useThemeStore } from '../store/useThemeStore';
@@ -20,8 +21,13 @@ import { isYouTubeUrl } from '../utils/validation';
 
 const SOURCES = [
   { key: 'NOTE', label: 'Nota', icon: 'document-text-outline', hint: 'Escribe o pega tu rutina' },
+  { key: 'FILE', label: 'Documento', icon: 'document-attach-outline', hint: 'Sube un .txt, .md, .csv o .json con el WOD' },
   { key: 'VIDEO', label: 'Vídeo', icon: 'logo-youtube', hint: 'Pega el enlace de YouTube' },
   { key: 'INTERNET', label: 'Internet', icon: 'globe-outline', hint: 'Pega el texto de una web' },
+];
+
+const FILE_TYPES = [
+  'text/plain', 'text/markdown', 'text/csv', 'application/json', 'application/rtf',
 ];
 
 const EXAMPLE = `- 4x10 sentadillas 80kg
@@ -44,6 +50,37 @@ export default function WorkoutImportScreen() {
   const current = SOURCES.find((x) => x.key === source);
 
   /**
+   * Reads a text-based document so the AI can turn it into a WOD.
+   *
+   * <p>PDFs and photos are not parsed on the device: without OCR the app would
+   * silently send an empty string. The athlete is told to paste the text
+   * instead, which is honest and works today.</p>
+   */
+  const pickDocument = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: FILE_TYPES,
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled) return;
+      const file = result.assets?.[0] || result;
+      const content = await fetch(file.uri).then((r) => r.text());
+      if (!content.trim()) {
+        Alert.alert('Documento vacío', 'El archivo no tiene texto que analizar.');
+        return;
+      }
+      setText(content.slice(0, 20000));
+      setPreview([]);
+    } catch {
+      Alert.alert(
+        'No se pudo leer el documento',
+        'Sube un archivo de texto (.txt, .md, .csv o .json) o pega el contenido.',
+      );
+    }
+  };
+
+  /**
    * Validates the source before calling the AI.
    *
    * @returns {string|null} the problem, or null when the form is usable
@@ -56,7 +93,11 @@ export default function WorkoutImportScreen() {
       if (!isYouTubeUrl(url)) return 'El enlace no parece un vídeo de YouTube válido';
       return null;
     }
-    if (!text.trim()) return 'Escribe o pega la rutina';
+    if (!text.trim()) {
+      return source === 'FILE'
+        ? 'Sube un documento o pega su contenido'
+        : 'Escribe o pega la rutina';
+    }
     return null;
   };
 
@@ -152,6 +193,13 @@ export default function WorkoutImportScreen() {
         </View>
 
         <Text style={s.label}>{current.hint}</Text>
+
+        {source === 'FILE' && (
+          <TouchableOpacity style={s.fileBtn} onPress={pickDocument}>
+            <Ionicons name="cloud-upload-outline" size={18} color={theme.primary} />
+            <Text style={[s.fileText, { color: theme.primary }]}>Elegir documento</Text>
+          </TouchableOpacity>
+        )}
 
         {source === 'VIDEO' && (
           <TextInput
@@ -260,6 +308,12 @@ const makeStyles = (theme) => StyleSheet.create({
   textArea: { minHeight: 130 },
   exampleBtn: { marginHorizontal: 16, paddingVertical: 4 },
   exampleText: { fontSize: 13, fontWeight: '700' },
+  fileBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    paddingVertical: 12, borderRadius: 12, borderWidth: 1,
+    borderStyle: 'dashed', borderColor: theme.primary + '88', marginBottom: 12,
+  },
+  fileText: { fontSize: 13, fontWeight: '800' },
   previewBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     marginHorizontal: 16, marginTop: 16, paddingVertical: 13, borderRadius: 12,

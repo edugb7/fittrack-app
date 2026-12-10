@@ -14,10 +14,15 @@ import {
   generateAndSaveWorkout, generateWorkout, getCrossfitHeroes, getGeneratorEquipment,
   getGeneratorMuscles,
 } from '../services/extraService';
-import { getMyWorkouts } from '../services/dataService';
+import { getMyWorkouts, updateWorkout } from '../services/dataService';
 import {
   buildGeneratePayload, describeRequest, GENERATOR_FORMATS,
 } from '../components/workout/generatorConfig';
+import {
+  MOVEMENT_GROUPS, applyMovementsToWorkout, movementsByGroup,
+} from '../components/workout/crossfitMovements';
+import RepSchemePicker from '../components/workout/RepSchemePicker';
+import ClassEditor from '../components/workout/ClassEditor';
 import { Alert } from '../utils/alert';
 
 const ACCENT = '#EC4899';
@@ -177,6 +182,10 @@ export default function CrossScreen() {
   const [minutes, setMinutes] = useState(20);
   const [level, setLevel] = useState('INTERMEDIATE');
   const [generating, setGenerating] = useState(false);
+  // Movements the athlete wants in the metcon, and the rep ladder.
+  const [movements, setMovements] = useState([]);
+  const [movementGroup, setMovementGroup] = useState('WEIGHTLIFTING');
+  const [repScheme, setRepScheme] = useState('');
   const [wod, setWod] = useState(null);
   const [saved, setSaved] = useState([]);
 
@@ -281,7 +290,9 @@ export default function CrossScreen() {
         equipment,
       });
       const data = await generateWorkout(payload);
-      setWod(data);
+      // The generator programmes the session; the chosen movements and ladder
+      // are what the athlete actually wants to do, so they win.
+      setWod(applyMovementsToWorkout(data, movements, repScheme));
     } catch (e) {
       Alert.alert('No se pudo generar', e?.response?.data?.message || 'Inténtalo de nuevo.');
     } finally {
@@ -328,6 +339,28 @@ export default function CrossScreen() {
         equipment,
       }));
 
+      if (saved?.id && (movements.length || repScheme)) {
+        const merged = applyMovementsToWorkout(wod, movements, repScheme);
+        // Best effort: the session is already saved, so a failed update must
+        // not keep the athlete from starting it.
+        try {
+          await updateWorkout(saved.id, {
+            name: merged.name,
+            description: merged.description,
+            activityType: 'CROSSFIT',
+            estimatedDuration: merged.estimatedDuration,
+            wodType: merged.wodType,
+            rounds: merged.rounds,
+            timeCapSeconds: merged.timeCapSeconds,
+            repScheme: merged.repScheme,
+            coachNotes: merged.coachNotes,
+            exercises: merged.exercises,
+          });
+        } catch {
+          // The generated session still opens.
+        }
+      }
+
       navigation.navigate('GuidedClass', {
         workoutId: saved?.id,
         workoutName: saved?.name || wod.name,
@@ -346,6 +379,15 @@ export default function CrossScreen() {
   };
 
   /** Sends the athlete to the recorder with Cross preselected. */
+  /** Edits one exercise of the generated WOD (reps, sets, weight). */
+  const patchWodExercise = (index, patch) => {
+    setWod((prev) => {
+      if (!prev) return prev;
+      const exercises = (prev.exercises || []).map((ex, i) => (i === index ? { ...ex, ...patch } : ex));
+      return { ...prev, exercises };
+    });
+  };
+
   const openRecorder = () => {
     const cross = { name: 'Cross', backendType: 'CROSSFIT' };
     setSport(cross);
@@ -384,6 +426,125 @@ export default function CrossScreen() {
             <Text style={s.heroSub}>Fuerza, funcional y WODs con coach</Text>
           </View>
         </View>
+
+        {/* ── Interval clock ─────────────────────────────────────────── */}
+        <View style={s.sectionHeader}>
+          <View style={s.sectionAccent} />
+          <Text style={s.sectionTitle}>Cronómetro</Text>
+        </View>
+        <View style={s.clockCard}>
+          <Text style={[s.phase, { color: phaseColor }]}>{phaseLabel}</Text>
+          <Text style={[s.clock, { color: phaseColor }]}>{clock(timer.remaining)}</Text>
+
+          {timer.phase === 'prepare' ? (
+            <Text style={s.roundText}>Prepárate: empieza en {timer.remaining} s</Text>
+          ) : timer.phase === 'work' || timer.phase === 'rest' ? (
+            <Text style={s.roundText}>
+              {timer.phase === 'work' ? 'Intervalo' : 'Descanso'} {timer.round} / {timer.config.rounds}
+            </Text>
+          ) : (
+            <Text style={s.roundText}>
+              {timer.config.workSeconds}s trabajo · {timer.config.restSeconds}s descanso · {timer.config.rounds} rondas
+            </Text>
+          )}
+
+          <View style={s.progressTrack}>
+            <View style={[s.progressFill, {
+              width: `${Math.round(timer.progress * 100)}%`,
+              backgroundColor: phaseColor,
+            }]}
+            />
+          </View>
+
+          {/* Protocol first, actions last: with the presets under the buttons
+              the four of them read as one messy block of look-alike chips. */}
+          <View style={s.clockProtocol}>
+            <Text style={s.clockProtocolLabel}>Protocolo</Text>
+            <View style={s.chips}>
+              {INTERVAL_PRESETS.map((preset) => {
+                const active = protocol === preset.key;
+                return (
+                  <TouchableOpacity
+                    key={preset.key}
+                    style={[s.chip, active && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
+                    onPress={() => {
+                      setProtocol(preset.key);
+                      timer.setConfig(preset.config);
+                      timer.reset();
+                    }}
+                  >
+                    <Text style={[s.chipText, active && { color: ACCENT }]}>{preset.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={s.hint}>
+              {INTERVAL_PRESETS.find((p) => p.key === protocol)?.hint}
+            </Text>
+          </View>
+
+          <View style={s.clockDivider} />
+
+          <View style={s.clockPrimary}>
+            {timer.running ? (
+              <TouchableOpacity style={[s.clockBtn, s.clockBtnGhost]} onPress={timer.pause}>
+                <Ionicons name="pause" size={20} color={theme.textPrimary} />
+                <Text style={[s.clockBtnText, { color: theme.textPrimary }]}>Pausar</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity style={[s.clockBtn, { backgroundColor: ACCENT }]} onPress={timer.start}>
+                <Ionicons name="play" size={20} color="#fff" />
+                <Text style={[s.clockBtnText, { color: '#fff' }]}>Iniciar</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <View style={s.clockSecondary}>
+            <TouchableOpacity style={[s.clockBtn, s.clockBtnGhost]} onPress={timer.reset}>
+              <Ionicons name="refresh" size={18} color={theme.textSecondary} />
+              <Text style={[s.clockBtnText, { color: theme.textSecondary }]}>Reiniciar</Text>
+            </TouchableOpacity>
+            {timer.phase === 'work' || timer.phase === 'rest' ? (
+              <TouchableOpacity style={[s.clockBtn, s.clockBtnGhost]} onPress={timer.skip}>
+                <Ionicons name="play-skip-forward" size={18} color={theme.textSecondary} />
+                <Text style={[s.clockBtnText, { color: theme.textSecondary }]}>Saltar</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          <TouchableOpacity
+            style={s.clockLink}
+            onPress={() => navigation.navigate('CrossfitTimer')}
+          >
+            <Ionicons name="stopwatch-outline" size={16} color={ACCENT} />
+            <Text style={[s.clockLinkText, { color: ACCENT }]}>Abrir cronómetro completo</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* ── The class of the day: full manual configuration ─────────── */}
+        <View style={s.sectionHeader}>
+          <View style={s.sectionAccent} />
+          <Text style={s.sectionTitle}>La clase del día</Text>
+        </View>
+        <ClassEditor
+          theme={theme}
+          onStart={(created) => navigation.navigate('GuidedClass', {
+            workoutId: created.id,
+            workoutName: created.name,
+          })}
+        />
+        {/* Templates and the AI tab still live in the builder; this is a door
+            for them, not the way to configure a class. */}
+        <TouchableOpacity
+          style={s.builderLink}
+          onPress={() => navigation.navigate('WorkoutBuilder', { scope: 'cross', initialTab: 'templates' })}
+          accessibilityRole="button"
+        >
+          <Ionicons name="albums-outline" size={15} color={theme.textSecondary} />
+          <Text style={[s.builderLinkText, { color: theme.textSecondary }]}>
+            Plantillas e IA del editor
+          </Text>
+          <Ionicons name="chevron-forward" size={14} color={theme.textMuted} />
+        </TouchableOpacity>
 
         {/* ── Active Hero WOD ─────────────────────────────────────────── */}
         {activeHero ? (
@@ -429,132 +590,6 @@ export default function CrossScreen() {
             </View>
           </>
         ) : null}
-
-        {/* ── Hero WODs ───────────────────────────────────────────────── */}
-        {heroes.length > 0 ? (
-          <>
-            <View style={s.sectionHeader}>
-              <View style={s.sectionAccent} />
-              <Text style={s.sectionTitle}>Héroes</Text>
-            </View>
-            <Text style={s.sectionHint}>
-              WODs con nombre propio, tal y como se programan en el box. Toca uno para verlo y empezar.
-            </Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 12, paddingRight: 10, paddingTop: 6 }}
-            >
-              {heroes.map((hero) => (
-                <TouchableOpacity
-                  key={hero.key}
-                  style={[s.heroTile, { borderColor: ACCENT + '44' }]}
-                  onPress={() => setSelectedHero(hero)}
-                  activeOpacity={0.85}
-                >
-                  <View style={s.heroTileTop}>
-                    <Ionicons name="medal-outline" size={16} color={ACCENT} />
-                    <Text style={[s.heroTileType, { color: ACCENT }]}>
-                      {hero.wodType?.replace('_', ' ')}
-                    </Text>
-                  </View>
-                  <Text style={s.heroTileName} numberOfLines={1}>{hero.name}</Text>
-                  <Text style={s.heroTileDedication} numberOfLines={2}>{hero.dedication}</Text>
-                  <Text style={s.heroTileStructure} numberOfLines={2}>{hero.structure}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </>
-        ) : null}
-
-        {/* ── Interval clock ─────────────────────────────────────────── */}
-        <View style={s.sectionHeader}>
-          <View style={s.sectionAccent} />
-          <Text style={s.sectionTitle}>Cronómetro</Text>
-        </View>
-        <View style={s.clockCard}>
-          <Text style={[s.phase, { color: phaseColor }]}>{phaseLabel}</Text>
-          <Text style={[s.clock, { color: phaseColor }]}>{clock(timer.remaining)}</Text>
-
-          {timer.phase === 'prepare' ? (
-            <Text style={s.roundText}>Prepárate: empieza en {timer.remaining} s</Text>
-          ) : timer.phase === 'work' || timer.phase === 'rest' ? (
-            <Text style={s.roundText}>
-              {timer.phase === 'work' ? 'Intervalo' : 'Descanso'} {timer.round} / {timer.config.rounds}
-            </Text>
-          ) : (
-            <Text style={s.roundText}>
-              {timer.config.workSeconds}s trabajo · {timer.config.restSeconds}s descanso · {timer.config.rounds} rondas
-            </Text>
-          )}
-
-          <View style={s.progressTrack}>
-            <View style={[s.progressFill, {
-              width: `${Math.round(timer.progress * 100)}%`,
-              backgroundColor: phaseColor,
-            }]}
-            />
-          </View>
-
-          {/* One action per row: three text buttons side by side collided on
-              a 390 px screen. */}
-          <View style={s.clockPrimary}>
-            {timer.running ? (
-              <TouchableOpacity style={[s.clockBtn, s.clockBtnGhost]} onPress={timer.pause}>
-                <Ionicons name="pause" size={20} color={theme.textPrimary} />
-                <Text style={[s.clockBtnText, { color: theme.textPrimary }]}>Pausar</Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity style={[s.clockBtn, { backgroundColor: ACCENT }]} onPress={timer.start}>
-                <Ionicons name="play" size={20} color="#fff" />
-                <Text style={[s.clockBtnText, { color: '#fff' }]}>Iniciar</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-          <View style={s.clockSecondary}>
-            <TouchableOpacity style={[s.clockBtn, s.clockBtnGhost]} onPress={timer.reset}>
-              <Ionicons name="refresh" size={18} color={theme.textSecondary} />
-              <Text style={[s.clockBtnText, { color: theme.textSecondary }]}>Reiniciar</Text>
-            </TouchableOpacity>
-            {timer.phase === 'work' || timer.phase === 'rest' ? (
-              <TouchableOpacity style={[s.clockBtn, s.clockBtnGhost]} onPress={timer.skip}>
-                <Ionicons name="play-skip-forward" size={18} color={theme.textSecondary} />
-                <Text style={[s.clockBtnText, { color: theme.textSecondary }]}>Saltar</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-
-          {/* Protocol presets */}
-          <View style={s.chips}>
-            {INTERVAL_PRESETS.map((preset) => {
-              const active = protocol === preset.key;
-              return (
-                <TouchableOpacity
-                  key={preset.key}
-                  style={[s.chip, active && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
-                  onPress={() => {
-                    setProtocol(preset.key);
-                    timer.setConfig(preset.config);
-                    timer.reset();
-                  }}
-                >
-                  <Text style={[s.chipText, active && { color: ACCENT }]}>{preset.label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-          <Text style={s.hint}>
-            {INTERVAL_PRESETS.find((p) => p.key === protocol)?.hint}
-          </Text>
-
-          <TouchableOpacity
-            style={[s.clockBtn, s.clockBtnGhost, { marginTop: 12 }]}
-            onPress={() => navigation.navigate('CrossfitTimer')}
-          >
-            <Ionicons name="stopwatch-outline" size={18} color={ACCENT} />
-            <Text style={[s.clockBtnText, { color: ACCENT }]}>Cronómetro completo</Text>
-          </TouchableOpacity>
-        </View>
 
         {/* ── Coach WOD generator ─────────────────────────────────────── */}
         <View style={s.sectionHeader}>
@@ -793,6 +828,61 @@ export default function CrossScreen() {
             </Text>
           </View>
 
+          <View style={s.labelRow}>
+            <Text style={[s.label, { marginTop: 0 }]}>Movimientos</Text>
+            {movements.length > 0 ? (
+              <TouchableOpacity onPress={() => setMovements([])}>
+                <Text style={s.labelAction}>Limpiar</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+            <View style={s.chips}>
+              {MOVEMENT_GROUPS.map((group) => {
+                const active = movementGroup === group.key;
+                return (
+                  <TouchableOpacity
+                    key={group.key}
+                    style={[s.chipSmall, active && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
+                    onPress={() => setMovementGroup(group.key)}
+                  >
+                    <Ionicons name={group.icon} size={12} color={active ? ACCENT : theme.textMuted} />
+                    <Text style={[s.chipText, active && { color: ACCENT }]}>{group.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </ScrollView>
+          <View style={s.chips}>
+            {movementsByGroup(movementGroup).map((movement) => {
+              const active = movements.includes(movement.name);
+              return (
+                <TouchableOpacity
+                  key={movement.name}
+                  style={[s.chip, active && { backgroundColor: ACCENT_SOFT, borderColor: ACCENT }]}
+                  onPress={() => setMovements((prev) => (prev.includes(movement.name)
+                    ? prev.filter((name) => name !== movement.name)
+                    : [...prev, movement.name]))}
+                >
+                  <Text style={[s.chipText, active && { color: ACCENT }]}>{movement.name}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={s.hint}>
+            {movements.length === 0
+              ? 'Sin movimientos: el coach elige el metcon según músculos y material.'
+              : `${movements.length} movimiento${movements.length === 1 ? '' : 's'} en el metcon: ${movements.join(', ')}.`}
+          </Text>
+
+          <Text style={s.label}>Esquema de reps</Text>
+          <RepSchemePicker value={repScheme} onChange={setRepScheme} theme={theme} />
+          <Text style={s.hint}>
+            {repScheme
+              ? `El metcon se guardará como ${repScheme}.`
+              : 'Opcional: 21-15-9, 30-20-10, 5×10…'}
+          </Text>
+
           <View style={s.rowTwo}>
             <View style={{ flex: 1 }}>
               <Text style={s.label}>Duración</Text>
@@ -878,10 +968,34 @@ export default function CrossScreen() {
                   <View style={s.wodRow}>
                     <Text style={s.wodNum}>{i + 1}</Text>
                     <Text style={s.wodExName} numberOfLines={1}>{ex.name}</Text>
-                    <Text style={s.wodExMeta}>
-                      {ex.durationSeconds ? `${ex.durationSeconds}s` : `${ex.reps ?? ''} reps`}
-                      {ex.sets > 1 ? ` · ${ex.sets}×` : ''}
-                    </Text>
+                    <View style={s.wodEditRow}>
+                      <TextInput
+                        style={s.wodMini}
+                        value={String(ex.sets ?? '')}
+                        onChangeText={(v) => patchWodExercise(i, { sets: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                        keyboardType="number-pad"
+                        accessibilityLabel={`Series de ${ex.name}`}
+                      />
+                      <Text style={s.wodTimes}>×</Text>
+                      <TextInput
+                        style={s.wodMini}
+                        value={String(ex.reps ?? '')}
+                        onChangeText={(v) => patchWodExercise(i, { reps: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                        keyboardType="number-pad"
+                        accessibilityLabel={`Reps de ${ex.name}`}
+                      />
+                      <TextInput
+                        style={s.wodMini}
+                        value={ex.weight == null ? '' : String(ex.weight)}
+                        onChangeText={(v) => patchWodExercise(i, {
+                          weight: v.trim() ? Number(v.replace(/[^0-9.,]/g, '').replace(',', '.')) || 0 : null,
+                        })}
+                        keyboardType="decimal-pad"
+                        placeholder="kg"
+                        placeholderTextColor={theme.textMuted}
+                        accessibilityLabel={`Peso de ${ex.name}`}
+                      />
+                    </View>
                   </View>
                   {ex.cue ? <Text style={s.wodCue}>Escalado: {ex.cue}</Text> : null}
                 </View>
@@ -953,14 +1067,53 @@ export default function CrossScreen() {
           </>
         ) : null}
 
-        {/* ── My Cross workouts ────────────────────────────────────────── */}
+        {/* ── Hero WODs ───────────────────────────────────────────────── */}
+        {heroes.length > 0 ? (
+          <>
+            <View style={s.sectionHeader}>
+              <View style={s.sectionAccent} />
+              <Text style={s.sectionTitle}>Héroes</Text>
+            </View>
+            <Text style={s.sectionHint}>
+              WODs con nombre propio, tal y como se programan en el box. Toca uno para verlo y empezar.
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 12, paddingRight: 10, paddingTop: 6 }}
+            >
+              {heroes.map((hero) => (
+                <TouchableOpacity
+                  key={hero.key}
+                  style={[s.heroTile, { borderColor: ACCENT + '44' }]}
+                  onPress={() => setSelectedHero(hero)}
+                  activeOpacity={0.85}
+                >
+                  <View style={s.heroTileTop}>
+                    <Ionicons name="medal-outline" size={16} color={ACCENT} />
+                    <Text style={[s.heroTileType, { color: ACCENT }]}>
+                      {hero.wodType?.replace('_', ' ')}
+                    </Text>
+                  </View>
+                  <Text style={s.heroTileName} numberOfLines={1}>{hero.name}</Text>
+                  <Text style={s.heroTileDedication} numberOfLines={2}>{hero.dedication}</Text>
+                  <Text style={s.heroTileStructure} numberOfLines={2}>{hero.structure}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+        ) : null}
+
+        {/* ── Saved classes ───────────────────────────────────────────── */}
         <View style={s.sectionHeader}>
           <View style={s.sectionAccent} />
-          <Text style={s.sectionTitle}>Mis WODs</Text>
+          <Text style={s.sectionTitle}>Mis WODs y clases guardadas</Text>
         </View>
         <View style={s.card}>
           {saved.length === 0 ? (
-            <Text style={s.emptyText}>Todavía no has guardado ningún WOD.</Text>
+            <Text style={s.emptyText}>
+              Guarda una clase o genera un WOD y aparecerá aquí.
+            </Text>
           ) : (
             saved.map((w) => (
               <TouchableOpacity
@@ -974,14 +1127,17 @@ export default function CrossScreen() {
               </TouchableOpacity>
             ))
           )}
-          <TouchableOpacity
-            style={[s.primaryBtn, { marginTop: 12 }]}
-            onPress={() => navigation.navigate('WorkoutBuilder', { scope: 'cross', initialTab: 'templates' })}
-          >
-            <Ionicons name="add" size={18} color="#fff" />
-            <Text style={s.primaryBtnText}>Crear o importar WOD</Text>
-          </TouchableOpacity>
         </View>
+
+        {/* The importer is the last step: note, document or video read by the AI. */}
+        <TouchableOpacity
+          style={[s.primaryBtn, { marginTop: 12 }]}
+          onPress={() => navigation.navigate('WorkoutImport')}
+          accessibilityRole="button"
+        >
+          <Ionicons name="sparkles-outline" size={18} color="#fff" />
+          <Text style={s.primaryBtnText}>Importar con IA</Text>
+        </TouchableOpacity>
 
         {/* ── Record a session ─────────────────────────────────────────── */}
         <TouchableOpacity style={s.recordCard} onPress={openRecorder}>
@@ -1151,7 +1307,32 @@ const makeStyles = (theme, insets) => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: 14, paddingHorizontal: 8, borderRadius: 13,
   },
-  clockPrimary: { flexDirection: 'row', marginTop: 18, alignSelf: 'stretch' },
+  builderActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  builderLink: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    marginTop: 10, paddingVertical: 8,
+  },
+  builderLinkText: { fontSize: 12, fontWeight: '700' },
+  wodEditRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  wodTimes: { fontSize: 11, color: theme.textMuted, fontWeight: '800' },
+  wodMini: {
+    width: 40, borderWidth: 1, borderColor: theme.surfaceBorder, borderRadius: 7,
+    paddingVertical: 3, paddingHorizontal: 4, textAlign: 'center',
+    fontSize: 11.5, fontWeight: '800', color: theme.textPrimary,
+    backgroundColor: theme.surfaceElevated,
+  },
+  clockProtocol: { alignSelf: 'stretch', marginTop: 16 },
+  clockProtocolLabel: {
+    fontSize: 10.5, fontWeight: '800', color: theme.textSecondary,
+    textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8,
+  },
+  clockDivider: { height: 1, backgroundColor: theme.surfaceBorder, alignSelf: 'stretch', marginTop: 14 },
+  clockLink: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    alignSelf: 'stretch', marginTop: 16, paddingVertical: 10,
+  },
+  clockLinkText: { fontSize: 12.5, fontWeight: '800' },
+  clockPrimary: { flexDirection: 'row', marginTop: 14, alignSelf: 'stretch' },
   clockSecondary: { flexDirection: 'row', gap: 10, marginTop: 10, alignSelf: 'stretch' },
   clockBtnGhost: { backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.surfaceBorder },
   clockBtnText: { fontSize: 12.5, fontWeight: '800' },
