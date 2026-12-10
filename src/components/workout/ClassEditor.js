@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -12,6 +12,7 @@ import {
   CATALOG_SOURCES, HYROX_MOVEMENTS, MACHINE_MOVEMENTS, MATERIAL_MOVEMENTS, MATERIAL_OPTIONS,
 } from './equipmentCatalog';
 import { buildGeneratePayload, GENERATOR_FORMATS } from './generatorConfig';
+import { SPORT_CATALOG } from './sportCatalog';
 import { createWorkout, getMyWorkouts } from '../../services/dataService';
 import { generateWorkout, getGeneratorEquipment } from '../../services/extraService';
 import { Alert } from '../../utils/alert';
@@ -30,15 +31,38 @@ const DIFFICULTIES = [
   { key: 'ADVANCED', label: 'Avanzado' },
 ];
 
-const emptyExercise = (name, block, muscle) => ({
+/**
+ * Which numbers a movement needs.
+ *
+ * <p>A run is measured in metres and kilometres, a machine in metres and
+ * calories, a lift in kilos and a pose in minutes. Showing "kg" for a run was
+ * meaningless, so the row adapts to the movement.</p>
+ */
+const DISTANCE_NAME = /carrera|correr|rodaje|trote|tirada|series|tempo|fartlek|progresivo|caminata|senderismo|brick|transici|bici|ciclismo|fondo|nadar|nataci|remo|skierg|ski erg/i;
+
+const metricOf = (item = {}) => {
+  const unit = String(item.unit || '').toLowerCase();
+  if (unit === 'cal') return 'machine';
+  if (unit === 'm' || unit === 'km') return 'distance';
+  // A run is measured in metres even when the session is programmed by time.
+  if (DISTANCE_NAME.test(String(item.name || ''))) return 'distance';
+  if (item.timed) return 'time';
+  return 'load';
+};
+
+const emptyExercise = (name, block, muscle, metric = 'load') => ({
   uid: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
   name,
   phase: block,
   muscleGroup: muscle || 'Cuerpo completo',
-  sets: 3,
-  reps: 10,
-  weight: null,
-  restSeconds: 60,
+  metric,
+  sets: 0,
+  reps: 0,
+  weight: 0,
+  meters: 0,
+  km: 0,
+  calories: 0,
+  restSeconds: 0,
   minutes: 0,
 });
 
@@ -61,9 +85,9 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
   const [sessionType, setSessionType] = useState('CROSSFIT');
   const [difficulty, setDifficulty] = useState('INTERMEDIATE');
 
-  const [format, setFormat] = useState('FOR_TIME');
+  const [format, setFormat] = useState('');
   const [rounds, setRounds] = useState('0');
-  const [timeCap, setTimeCap] = useState('20');
+  const [timeCap, setTimeCap] = useState('0');
   const [repScheme, setRepScheme] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -79,7 +103,11 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
 
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [accessoryOpen, setAccessoryOpen] = useState(false);
+  const [accessoryName, setAccessoryName] = useState('');
   const [savedWods, setSavedWods] = useState([]);
+  // Format blocks (Tabata, EMOM…) programmed with the class, in order.
+  const [programmedBlocks, setProgrammedBlocks] = useState([]);
 
   const s = makeStyles(theme);
 
@@ -127,8 +155,9 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
     }
     if (query.trim().length >= 2) {
       const text = query.trim().toLowerCase();
+      const sportSessions = Object.values(SPORT_CATALOG).flat();
       const extra = [
-        ...MACHINE_MOVEMENTS, ...MATERIAL_MOVEMENTS, ...HYROX_MOVEMENTS,
+        ...MACHINE_MOVEMENTS, ...MATERIAL_MOVEMENTS, ...HYROX_MOVEMENTS, ...sportSessions,
       ].filter((movement) => movement.name.toLowerCase().includes(text));
       // Material is searchable too: "gomas" or "comba" must lead somewhere.
       const materialHits = allMaterials
@@ -164,28 +193,26 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
     if (item.workout) {
       // Reusing a saved WOD: its exercises keep their block, sets, reps and load.
       const added = (item.workout.exercises || []).map((ex, index) => ({
+        ...emptyExercise(ex.name, ex.phase || 'WOD', ex.muscleGroup, ex.durationSeconds ? 'time' : 'load'),
         uid: `saved-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 5)}`,
-        name: ex.name,
-        phase: ex.phase || 'WOD',
-        muscleGroup: ex.muscleGroup || 'Cuerpo completo',
-        sets: ex.sets ?? 3,
-        reps: ex.reps ?? 10,
-        weight: ex.weight ?? null,
-        restSeconds: ex.restSeconds ?? 60,
+        sets: ex.sets ?? 0,
+        reps: ex.reps ?? 0,
+        weight: ex.weight ?? 0,
+        restSeconds: ex.restSeconds ?? 0,
       }));
       setExercises((prev) => [...prev, ...added]);
       if (!repScheme && item.workout.repScheme) setRepScheme(item.workout.repScheme);
       return;
     }
     const phase = catalogSource === 'BLOCKS' && block !== 'ALL' ? block : 'WOD';
-    setExercises((prev) => [...prev, emptyExercise(item.name, phase, item.muscle)]);
+    setExercises((prev) => [...prev, emptyExercise(item.name, phase, item.muscle, metricOf(item))]);
   };
 
   const addCustom = () => {
     const value = query.trim();
     if (!value) return;
     const phase = block === 'ALL' ? 'WOD' : block;
-    setExercises((prev) => [...prev, emptyExercise(value, phase, 'Cuerpo completo')]);
+    setExercises((prev) => [...prev, emptyExercise(value, phase, 'Cuerpo completo', 'load')]);
     setQuery('');
   };
 
@@ -220,6 +247,7 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
       setExercises((data?.exercises || []).map((ex, index) => ({
         uid: `ai-${index}-${Math.random().toString(36).slice(2, 6)}`,
         name: ex.name,
+        metric: ex.durationSeconds && !ex.reps ? 'time' : 'load',
         phase: ex.phase || 'WOD',
         muscleGroup: ex.muscleGroup || 'Cuerpo completo',
         sets: ex.sets ?? 3,
@@ -240,6 +268,25 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
     .filter((item) => Number(item.minutes) > 0)
     .reduce((sum, item) => sum + Number(item.minutes) * 60, 0);
 
+  const addFormatBlock = () => {
+    if (!format) {
+      Alert.alert('Elige un formato', 'Selecciona Tabata, EMOM, AMRAP… antes de añadirlo.');
+      return;
+    }
+    setProgrammedBlocks((prev) => [...prev, {
+      uid: `blk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      format,
+      rounds: Number(rounds) || 0,
+      timeCap: Number(timeCap) || 0,
+      repScheme,
+      block,
+    }]);
+  };
+
+  const removeFormatBlock = (uid) => {
+    setProgrammedBlocks((prev) => prev.filter((item) => item.uid !== uid));
+  };
+
   const save = async () => {
     if (!exercises.length) {
       Alert.alert('Clase vacía', 'Añade al menos un ejercicio.');
@@ -253,23 +300,40 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         activityType: sessionType,
         difficulty,
         estimatedDuration: (blockSeconds() || (Number(timeCap) || 20) * 60),
-        wodType: format,
+        wodType: format || null,
         rounds: Number(rounds) || null,
         timeCapSeconds: (Number(timeCap) || 0) * 60 || null,
         repScheme: repScheme || null,
         coachNotes: notes.trim() || null,
         equipment: materials.join(', ') || null,
-        exercises: exercises.map((item, index) => ({
+        exercises: [
+          ...programmedBlocks.map((blk, index) => ({
+            name: `${GENERATOR_FORMATS.find((f) => f.key === blk.format)?.label || blk.format}${blk.rounds ? ` · ${blk.rounds} rondas` : ''}${blk.timeCap ? ` · ${blk.timeCap} min` : ''}`,
+            sets: blk.rounds || 0,
+            reps: 0,
+            durationSeconds: blk.timeCap ? blk.timeCap * 60 : null,
+            muscleGroup: BLOCK_LABEL[blk.block] || 'WOD',
+            phase: blk.block || 'WOD',
+            orderIndex: index,
+            description: blk.repScheme || null,
+          })),
+          ...exercises.map((item, index) => ({
           name: item.name,
           sets: item.sets,
           reps: item.reps,
           weight: item.weight,
           restSeconds: item.restSeconds,
           durationSeconds: item.minutes ? Number(item.minutes) * 60 : null,
+          description: [
+            item.meters ? `${item.meters} m` : null,
+            item.km ? `${item.km} km` : null,
+            item.calories ? `${item.calories} cal` : null,
+          ].filter(Boolean).join(' · ') || null,
           muscleGroup: item.muscleGroup,
           phase: item.phase,
-          orderIndex: index,
+          orderIndex: programmedBlocks.length + index,
         })),
+        ],
       };
       const created = await createWorkout(payload);
       Alert.alert(isWod ? 'WOD guardado' : 'Clase guardada', `"${payload.name}" está listo para entrenar.`);
@@ -334,8 +398,288 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         })}
       </View>
 
-      <Text style={s.sectionLabel}>{isWod ? 'Configuración del WOD' : 'Configuración de clase'}</Text>
-      <Text style={s.subLabel}>Formato, tiempo y material del WOD</Text>
+      <Text style={s.sectionLabel}>Qué vas a programar</Text>
+      <Text style={s.label}>Tipo</Text>
+      <View style={[s.chips, { marginBottom: 12 }]}>
+        {[...CATALOG_SOURCES, ...(savedWods.length ? [{ key: 'SAVED', label: 'WODs guardados', icon: 'bookmark-outline' }] : [])]
+          .filter((source) => source.key !== 'HYROX' || sessionType === 'HYROX')
+          .map((source) => {
+          const active = catalogSource === source.key;
+          return (
+            <TouchableOpacity
+              key={source.key}
+              style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
+              onPress={() => setCatalogSource(source.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Ionicons name={source.icon} size={12} color={active ? ACCENT : theme.textMuted} />
+              <Text style={[s.chipText, active && { color: ACCENT }]}>{source.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {catalogSource === 'BLOCKS' ? (
+        <>
+          <Text style={s.label}>Añadir a</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10, maxHeight: 44 }}>
+            <View style={s.chips}>
+              {availableBlocks.map((item) => {
+                const active = block === item.key;
+                return (
+                  <TouchableOpacity
+                    key={item.key}
+                    style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
+                    onPress={() => setBlock(item.key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Ionicons name={item.icon} size={12} color={active ? ACCENT : theme.textMuted} />
+                    <Text style={[s.chipText, active && { color: ACCENT }]}>{item.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </ScrollView>
+
+          <TouchableOpacity
+            style={[s.addToClassBtn, { borderColor: tint }]}
+            onPress={addFormatBlock}
+            accessibilityRole="button"
+          >
+            <Ionicons name="add-circle" size={16} color={tint} />
+            <Text style={[s.addToClassText, { color: tint }]}>Añadir formato a la clase</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[s.addToClassBtn, { borderColor: tint }]}
+            onPress={() => setAccessoryOpen(true)}
+            accessibilityRole="button"
+          >
+            <Ionicons name="construct-outline" size={16} color={tint} />
+            <Text style={[s.addToClassText, { color: tint }]}>Añadir accesorio personalizado</Text>
+          </TouchableOpacity>
+        </>
+      ) : null}
+
+      <TextInput
+        style={[s.searchInput, { marginTop: 4 }]}
+        placeholder="Buscar en el catálogo (snatch, toes to bar…)"
+        placeholderTextColor={theme.textMuted}
+        value={query}
+        onChangeText={setQuery}
+        accessibilityLabel="Buscar ejercicio"
+      />
+
+      <View style={s.catalog}>
+        {catalog.slice(0, 8).map((item) => (
+          <TouchableOpacity
+            key={item.name}
+            style={s.catalogRow}
+            onPress={() => addExercise(item)}
+            accessibilityRole="button"
+            accessibilityLabel={`Añadir ${item.name}`}
+          >
+            <Ionicons name={item.icon || 'fitness-outline'} size={15} color={ACCENT} />
+            <View style={{ flex: 1 }}>
+              <Text style={s.catalogName}>{item.name}</Text>
+              <Text style={s.catalogMeta}>{item.materialKey ? 'Material de la clase' : item.muscle}</Text>
+            </View>
+            <Ionicons name="add-circle-outline" size={17} color={theme.textMuted} />
+          </TouchableOpacity>
+        ))}
+        {query.trim().length > 0 && catalog.length === 0 ? (
+          <>
+            <TouchableOpacity style={s.customRow} onPress={addCustom} accessibilityRole="button">
+              <Ionicons name="add-circle" size={17} color={tint} />
+              <Text style={[s.customText, { color: tint }]}>Añadir «{query.trim()}» como ejercicio libre</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={s.customRow}
+              onPress={() => {
+                setNewMaterial(query.trim());
+                setMaterials((prev) => {
+                  const key = `CUSTOM_${query.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
+                  setCustomMaterials((list) => (list.some((item) => item.key === key)
+                    ? list
+                    : [...list, { key, label: query.trim(), icon: 'barbell-outline' }]));
+                  return prev.includes(key) ? prev : [...prev, key];
+                });
+                setQuery('');
+              }}
+              accessibilityRole="button"
+            >
+              <Ionicons name="barbell-outline" size={17} color={tint} />
+              <Text style={[s.customText, { color: tint }]}>Añadir «{query.trim()}» como material</Text>
+            </TouchableOpacity>
+          </>
+        ) : null}
+        {catalog.length > 8 ? (
+          <Text style={s.hint}>Afina la búsqueda para ver más ejercicios.</Text>
+        ) : null}
+      </View>
+
+      {exercises.length > 0 ? (
+        <>
+          <Text style={s.label}>Programado total ({programmedBlocks.length + exercises.length})</Text>
+          {programmedBlocks.map((blk) => (
+            <View key={blk.uid} style={[s.exerciseRow, { alignItems: 'center' }]}>
+              <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[blk.block] || tint }]} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.exerciseName}>
+                  {GENERATOR_FORMATS.find((f) => f.key === blk.format)?.label || blk.format}
+                  <Text style={s.exerciseBlock}> · {BLOCK_LABEL[blk.block] || 'WOD'}</Text>
+                </Text>
+                <Text style={s.exerciseBlock}>
+                  {[blk.rounds ? `${blk.rounds} rondas` : null, blk.timeCap ? `${blk.timeCap} min` : null, blk.repScheme || null]
+                    .filter(Boolean).join(' · ') || 'Sin ajustes'}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => removeFormatBlock(blk.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${blk.format}`}>
+                <Ionicons name="trash-outline" size={16} color={theme.error} />
+              </TouchableOpacity>
+            </View>
+          ))}
+          {[...exercises]
+            .sort((a, b) => BLOCKS.findIndex((block) => block.key === a.phase)
+              - BLOCKS.findIndex((block) => block.key === b.phase))
+            .map((item) => (
+            <View key={item.uid} style={s.exerciseRow}>
+              <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[item.phase] || ACCENT }]} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.exerciseName} numberOfLines={1}>
+                  {item.name}
+                  <Text style={s.exerciseBlock}> · {BLOCK_LABEL[item.phase] || item.phase}</Text>
+                </Text>
+                <View style={s.exerciseInputs}>
+                  {item.metric === 'load' ? (
+                    <>
+                      <View style={s.miniField}>
+                        <Text style={s.miniLabel}>Series</Text>
+                        <TextInput
+                          style={s.miniInput}
+                          value={String(item.sets ?? 0)}
+                          onChangeText={(v) => patchExercise(item.uid, { sets: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                          keyboardType="number-pad"
+                          accessibilityLabel={`Series de ${item.name}`}
+                        />
+                      </View>
+                      <View style={s.miniField}>
+                        <Text style={s.miniLabel}>Reps</Text>
+                        <TextInput
+                          style={s.miniInput}
+                          value={String(item.reps ?? 0)}
+                          onChangeText={(v) => patchExercise(item.uid, { reps: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                          keyboardType="number-pad"
+                          accessibilityLabel={`Reps de ${item.name}`}
+                        />
+                      </View>
+                      <View style={s.miniField}>
+                        <Text style={s.miniLabel}>Kg</Text>
+                        <TextInput
+                          style={s.miniInput}
+                          value={String(item.weight ?? 0)}
+                          onChangeText={(v) => patchExercise(item.uid, { weight: Number(v.replace(/[^0-9.,]/g, '').replace(',', '.')) || 0 })}
+                          keyboardType="decimal-pad"
+                          accessibilityLabel={`Peso de ${item.name}`}
+                        />
+                      </View>
+                    </>
+                  ) : null}
+
+                  {item.metric === 'distance' ? (
+                    <>
+                      <View style={s.miniField}>
+                        <Text style={s.miniLabel}>Metros</Text>
+                        <TextInput
+                          style={s.miniInput}
+                          value={String(item.meters ?? 0)}
+                          onChangeText={(v) => patchExercise(item.uid, { meters: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                          keyboardType="number-pad"
+                          accessibilityLabel={`Metros de ${item.name}`}
+                        />
+                      </View>
+                      <View style={s.miniField}>
+                        <Text style={s.miniLabel}>Km</Text>
+                        <TextInput
+                          style={s.miniInput}
+                          value={String(item.km ?? 0)}
+                          onChangeText={(v) => patchExercise(item.uid, { km: Number(v.replace(/[^0-9.,]/g, '').replace(',', '.')) || 0 })}
+                          keyboardType="decimal-pad"
+                          accessibilityLabel={`Km de ${item.name}`}
+                        />
+                      </View>
+                    </>
+                  ) : null}
+
+                  {item.metric === 'machine' ? (
+                    <>
+                      <View style={s.miniField}>
+                        <Text style={s.miniLabel}>Metros</Text>
+                        <TextInput
+                          style={s.miniInput}
+                          value={String(item.meters ?? 0)}
+                          onChangeText={(v) => patchExercise(item.uid, { meters: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                          keyboardType="number-pad"
+                          accessibilityLabel={`Metros de ${item.name}`}
+                        />
+                      </View>
+                      <View style={s.miniField}>
+                        <Text style={s.miniLabel}>Cal</Text>
+                        <TextInput
+                          style={s.miniInput}
+                          value={String(item.calories ?? 0)}
+                          onChangeText={(v) => patchExercise(item.uid, { calories: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                          keyboardType="number-pad"
+                          accessibilityLabel={`Calorías de ${item.name}`}
+                        />
+                      </View>
+                    </>
+                  ) : null}
+
+                  <View style={s.miniField}>
+                    <Text style={s.miniLabel}>Min</Text>
+                    <TextInput
+                      style={s.miniInput}
+                      value={String(item.minutes ?? 0)}
+                      onChangeText={(v) => patchExercise(item.uid, { minutes: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                      keyboardType="number-pad"
+                      accessibilityLabel={`Minutos de ${item.name}`}
+                    />
+                  </View>
+                  {item.metric !== 'distance' ? (
+                    <View style={s.miniField}>
+                      <Text style={s.miniLabel}>Desc.</Text>
+                      <TextInput
+                        style={s.miniInput}
+                        value={String(item.restSeconds ?? 0)}
+                        onChangeText={(v) => patchExercise(item.uid, { restSeconds: Number(v.replace(/[^0-9]/g, '')) || 0 })}
+                        keyboardType="number-pad"
+                        accessibilityLabel={`Descanso de ${item.name}`}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+              <TouchableOpacity onPress={() => removeExercise(item.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${item.name}`}>
+                <Ionicons name="trash-outline" size={16} color={theme.error} />
+              </TouchableOpacity>
+            </View>
+          ))}
+        </>
+      ) : null}
+
+      <Text style={s.hint}>
+        {blockSeconds() > 0
+          ? `Total programado: ${Math.round(blockSeconds() / 60)} min · el WOD mantiene su time cap de ${timeCap || 0} min.`
+          : 'Añade minutos a los ejercicios para ver el tiempo total programado.'}
+      </Text>
+
+      {exercises.length > 0 ? (
+        <>
+      <Text style={s.sectionLabel}>{isWod ? 'Configuración del WOD' : `Configuración de ${BLOCK_LABEL[block] || 'la clase'}`}</Text>
+      <Text style={s.subLabel}>Formato, tiempo y material del bloque</Text>
 
       <Text style={s.label}>Formato</Text>
       <View style={s.chips}>
@@ -382,8 +726,12 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         </View>
       </View>
 
-      <Text style={s.label}>Esquema de reps</Text>
-      <RepSchemePicker value={repScheme} onChange={setRepScheme} theme={theme} accent={tint} />
+      {block === 'WOD' || exercises.some((item) => item.phase === 'WOD') ? (
+        <>
+          <Text style={s.label}>Esquema de reps</Text>
+          <RepSchemePicker value={repScheme} onChange={setRepScheme} theme={theme} accent={tint} />
+        </>
+      ) : null}
 
       <View style={s.materialHead}>
         <Text style={[s.label, { marginTop: 0 }]}>Material de la clase</Text>
@@ -466,193 +814,43 @@ export default function ClassEditor({ theme, onStart, variant = 'CLASS', accent,
         accessibilityLabel="Notas del coach"
       />
 
-      <Text style={s.sectionLabel}>Qué vas a programar</Text>
-      <Text style={s.label}>Tipo</Text>
-      <View style={[s.chips, { marginBottom: 12 }]}>
-        {[...CATALOG_SOURCES, ...(savedWods.length ? [{ key: 'SAVED', label: 'WODs guardados', icon: 'bookmark-outline' }] : [])]
-          .filter((source) => source.key !== 'HYROX' || sessionType === 'HYROX')
-          .map((source) => {
-          const active = catalogSource === source.key;
-          return (
-            <TouchableOpacity
-              key={source.key}
-              style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
-              onPress={() => setCatalogSource(source.key)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-            >
-              <Ionicons name={source.icon} size={12} color={active ? ACCENT : theme.textMuted} />
-              <Text style={[s.chipText, active && { color: ACCENT }]}>{source.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {catalogSource === 'BLOCKS' ? (
-        <>
-          <Text style={s.label}>Añadir a</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10, maxHeight: 44 }}>
-            <View style={s.chips}>
-              {availableBlocks.map((item) => {
-                const active = block === item.key;
-                return (
-                  <TouchableOpacity
-                    key={item.key}
-                    style={[s.chip, active && { backgroundColor: ACCENT + '22', borderColor: ACCENT }]}
-                    onPress={() => setBlock(item.key)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                  >
-                    <Ionicons name={item.icon} size={12} color={active ? ACCENT : theme.textMuted} />
-                    <Text style={[s.chipText, active && { color: ACCENT }]}>{item.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </ScrollView>
         </>
       ) : null}
 
-      <TextInput
-        style={[s.searchInput, { marginTop: 4 }]}
-        placeholder="Buscar en el catálogo (snatch, toes to bar…)"
-        placeholderTextColor={theme.textMuted}
-        value={query}
-        onChangeText={setQuery}
-        accessibilityLabel="Buscar ejercicio"
-      />
-
-      <View style={s.catalog}>
-        {catalog.slice(0, 8).map((item) => (
-          <TouchableOpacity
-            key={item.name}
-            style={s.catalogRow}
-            onPress={() => addExercise(item)}
-            accessibilityRole="button"
-            accessibilityLabel={`Añadir ${item.name}`}
-          >
-            <Ionicons name={item.icon || 'fitness-outline'} size={15} color={ACCENT} />
-            <View style={{ flex: 1 }}>
-              <Text style={s.catalogName}>{item.name}</Text>
-              <Text style={s.catalogMeta}>{item.materialKey ? 'Material de la clase' : item.muscle}</Text>
-            </View>
-            <Ionicons name="add-circle-outline" size={17} color={theme.textMuted} />
-          </TouchableOpacity>
-        ))}
-        {query.trim().length > 0 && catalog.length === 0 ? (
-          <>
-            <TouchableOpacity style={s.customRow} onPress={addCustom} accessibilityRole="button">
-              <Ionicons name="add-circle" size={17} color={tint} />
-              <Text style={[s.customText, { color: tint }]}>Añadir «{query.trim()}» como ejercicio libre</Text>
-            </TouchableOpacity>
+      <Modal visible={accessoryOpen} transparent animationType="fade" onRequestClose={() => setAccessoryOpen(false)}>
+        <View style={s.modalBackdrop}>
+          <View style={s.modalCard}>
+            <Text style={s.modalTitle}>Accesorio</Text>
+            <Text style={s.hint}>Práctica de pino, handstand push-up, movilidad de hombro…</Text>
+            <TextInput
+              style={[s.searchInput, { marginTop: 10 }]}
+              value={accessoryName}
+              onChangeText={setAccessoryName}
+              placeholder="¿Qué accesorio vas a hacer?"
+              placeholderTextColor={theme.textMuted}
+              accessibilityLabel="Nombre del accesorio"
+              autoFocus
+            />
             <TouchableOpacity
-              style={s.customRow}
+              style={[s.primaryBtn, { backgroundColor: tint, marginTop: 6 }]}
               onPress={() => {
-                setNewMaterial(query.trim());
-                setMaterials((prev) => {
-                  const key = `CUSTOM_${query.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
-                  setCustomMaterials((list) => (list.some((item) => item.key === key)
-                    ? list
-                    : [...list, { key, label: query.trim(), icon: 'barbell-outline' }]));
-                  return prev.includes(key) ? prev : [...prev, key];
-                });
-                setQuery('');
+                const value = accessoryName.trim();
+                if (!value) return;
+                setExercises((prev) => [...prev, emptyExercise(value, 'ACCESSORY', 'Accesorio', 'time')]);
+                setAccessoryName('');
+                setAccessoryOpen(false);
               }}
               accessibilityRole="button"
             >
-              <Ionicons name="barbell-outline" size={17} color={tint} />
-              <Text style={[s.customText, { color: tint }]}>Añadir «{query.trim()}» como material</Text>
+              <Ionicons name="add" size={17} color="#08101A" />
+              <Text style={s.primaryText}>Añadir accesorio</Text>
             </TouchableOpacity>
-          </>
-        ) : null}
-        {catalog.length > 8 ? (
-          <Text style={s.hint}>Afina la búsqueda para ver más ejercicios.</Text>
-        ) : null}
-      </View>
-
-      {exercises.length > 0 ? (
-        <>
-          <Text style={s.label}>Programado ({exercises.length})</Text>
-          {exercises.map((item) => (
-            <View key={item.uid} style={s.exerciseRow}>
-              <View style={[s.blockDot, { backgroundColor: BLOCK_COLOR[item.phase] || ACCENT }]} />
-              <View style={{ flex: 1 }}>
-                <Text style={s.exerciseName} numberOfLines={1}>
-                  {item.name}
-                  <Text style={s.exerciseBlock}> · {BLOCK_LABEL[item.phase] || item.phase}</Text>
-                </Text>
-                <View style={s.exerciseInputs}>
-                  <View style={s.miniField}>
-                    <Text style={s.miniLabel}>Series</Text>
-                    <TextInput
-                      style={s.miniInput}
-                      value={String(item.sets ?? '')}
-                      onChangeText={(v) => patchExercise(item.uid, { sets: Number(v.replace(/[^0-9]/g, '')) || 0 })}
-                      keyboardType="number-pad"
-                      accessibilityLabel={`Series de ${item.name}`}
-                    />
-                  </View>
-                  <View style={s.miniField}>
-                    <Text style={s.miniLabel}>Reps</Text>
-                    <TextInput
-                      style={s.miniInput}
-                      value={String(item.reps ?? '')}
-                      onChangeText={(v) => patchExercise(item.uid, { reps: Number(v.replace(/[^0-9]/g, '')) || 0 })}
-                      keyboardType="number-pad"
-                      accessibilityLabel={`Reps de ${item.name}`}
-                    />
-                  </View>
-                  <View style={s.miniField}>
-                    <Text style={s.miniLabel}>Kg</Text>
-                    <TextInput
-                      style={s.miniInput}
-                      value={item.weight == null ? '' : String(item.weight)}
-                      onChangeText={(v) => patchExercise(item.uid, {
-                        weight: v.trim() ? Number(v.replace(/[^0-9.,]/g, '').replace(',', '.')) || 0 : null,
-                      })}
-                      keyboardType="decimal-pad"
-                      placeholder="—"
-                      placeholderTextColor={theme.textMuted}
-                      accessibilityLabel={`Peso de ${item.name}`}
-                    />
-                  </View>
-                  <View style={s.miniField}>
-                    <Text style={s.miniLabel}>Min</Text>
-                    <TextInput
-                      style={s.miniInput}
-                      value={item.minutes ? String(item.minutes) : ''}
-                      onChangeText={(v) => patchExercise(item.uid, { minutes: Number(v.replace(/[^0-9]/g, '')) || 0 })}
-                      keyboardType="number-pad"
-                      placeholder="—"
-                      placeholderTextColor={theme.textMuted}
-                      accessibilityLabel={`Minutos de ${item.name}`}
-                    />
-                  </View>
-                  <View style={s.miniField}>
-                    <Text style={s.miniLabel}>Desc.</Text>
-                    <TextInput
-                      style={s.miniInput}
-                      value={String(item.restSeconds ?? '')}
-                      onChangeText={(v) => patchExercise(item.uid, { restSeconds: Number(v.replace(/[^0-9]/g, '')) || 0 })}
-                      keyboardType="number-pad"
-                      accessibilityLabel={`Descanso de ${item.name}`}
-                    />
-                  </View>
-                </View>
-              </View>
-              <TouchableOpacity onPress={() => removeExercise(item.uid)} accessibilityRole="button" accessibilityLabel={`Quitar ${item.name}`}>
-                <Ionicons name="trash-outline" size={16} color={theme.error} />
-              </TouchableOpacity>
-            </View>
-          ))}
-        </>
-      ) : null}
-
-      <Text style={s.hint}>
-        {blockSeconds() > 0
-          ? `Total programado: ${Math.round(blockSeconds() / 60)} min · el WOD mantiene su time cap de ${timeCap || 0} min.`
-          : 'Añade minutos a los ejercicios para ver el tiempo total programado.'}
-      </Text>
+            <TouchableOpacity style={[s.secondaryBtn, { marginTop: 8 }]} onPress={() => setAccessoryOpen(false)} accessibilityRole="button">
+              <Text style={s.secondaryText}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <TouchableOpacity
         style={s.generateBtn}
@@ -754,6 +952,11 @@ const makeStyles = (theme) => StyleSheet.create({
   },
   catalogName: { fontSize: 13, fontWeight: '700', color: theme.textPrimary },
   catalogMeta: { fontSize: 10.5, color: theme.textSecondary, marginTop: 1 },
+  addToClassBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 9, borderRadius: 10, borderWidth: 1, marginBottom: 10,
+  },
+  addToClassText: { fontSize: 12, fontWeight: '800' },
   customRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 },
   customText: { fontSize: 12.5, fontWeight: '800' },
 

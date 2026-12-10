@@ -105,6 +105,11 @@ test.describe('class of the day', () => {
   test('a custom rep scheme can be added and remembered', async ({ page }) => {
     const editor = await openCross(page);
 
+    // The rep scheme is WOD-only.
+    await editor.getByText('WOD', { exact: true }).first().click();
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
+    await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+
     await editor.getByRole('textbox', { name: 'Esquema personalizado' }).fill('8-6-4');
     await editor.getByRole('button', { name: 'Añadir esquema personalizado' }).click();
 
@@ -113,17 +118,23 @@ test.describe('class of the day', () => {
     await page.reload();
     await expect(page.getByText('Esta semana')).toBeVisible({ timeout: 20_000 });
     await page.getByRole('tab', { name: /Cross/ }).click();
-    await expect(page.getByTestId('class-editor').getByRole('button', { name: '8-6-4' })).toBeVisible();
+
+    // The scheme is remembered; the section needs a programmed exercise.
+    const fresh = page.getByTestId('class-editor');
+    await fresh.getByText('WOD', { exact: true }).first().click();
+    await fresh.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
+    await fresh.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+    await expect(fresh.getByRole('button', { name: '8-6-4' })).toBeVisible();
   });
 
   test('the time of each exercise is editable and rounds start at zero', async ({ page }) => {
     const editor = await openCross(page);
 
-    // No default rounds: the athlete decides.
-    await expect(editor.getByLabel('Rondas')).toHaveValue('0');
-
     await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
     await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+
+    // The configuration appears with the first exercise, and rounds start at 0.
+    await expect(editor.getByLabel('Rondas')).toHaveValue('0');
 
     // The minutes are typed on the programmed exercise, not on the block.
     await editor.getByLabel('Minutos de Snatch').fill('6');
@@ -144,6 +155,10 @@ test.describe('material', () => {
   test('gomas and comba are in the list and searchable', async ({ page }) => {
     const editor = await openCross(page);
 
+    // The configuration (and material) appears with the first exercise.
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
+    await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+
     // The material list is collapsed by default.
     await editor.getByRole('button', { name: 'Elegir' }).click();
     await expect(editor.getByRole('button', { name: /Gomas/ })).toBeVisible();
@@ -157,9 +172,57 @@ test.describe('material', () => {
   test('material that is not in any list can be typed in', async ({ page }) => {
     const editor = await openCross(page);
 
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
+    await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+
     await editor.getByRole('textbox', { name: 'Material personalizado' }).fill('Saco de arena');
     await editor.getByRole('button', { name: 'Añadir material personalizado' }).click();
 
     await expect(editor.getByRole('button', { name: 'Quitar Saco de arena' })).toBeVisible();
+  });
+});
+
+test.describe('units', () => {
+  test('a run asks for metres, not for rest', async ({ page }) => {
+    const editor = await openCross(page);
+
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('rodaje');
+    await editor.getByRole('button', { name: /Añadir Rodaje/ }).first().click();
+
+    await expect(editor.getByLabel(/Metros de Rodaje/)).toBeVisible();
+    await expect(editor.getByLabel(/Km de Rodaje/)).toBeVisible();
+    await expect(editor.getByLabel(/Descanso de Rodaje/)).toHaveCount(0);
+  });
+});
+
+test.describe('accessories and order', () => {
+  test('a custom accessory can be written in a modal', async ({ page }) => {
+    const editor = await openCross(page);
+
+    await editor.getByRole('button', { name: /Añadir accesorio personalizado/ }).click();
+    // The modal renders in a portal, outside the editor subtree.
+    await page.getByLabel('Nombre del accesorio').fill('Práctica de pino');
+    await page.getByRole('button', { name: /Añadir accesorio/ }).last().click();
+
+    await expect(editor.getByLabel('Minutos de Práctica de pino')).toBeVisible();
+    await expect(editor.getByText(/Práctica de pino/).first()).toBeVisible();
+  });
+
+  test('the programmed list follows the training order', async ({ page }) => {
+    const editor = await openCross(page);
+
+    // Add a WOD movement first, then a warm-up one.
+    await editor.getByText('WOD', { exact: true }).first().click();
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('snatch');
+    await editor.getByRole('button', { name: 'Añadir Snatch', exact: true }).click();
+
+    await editor.getByText('Calentamiento', { exact: true }).click();
+    await editor.getByRole('textbox', { name: 'Buscar ejercicio' }).fill('remo suave');
+    await editor.getByRole('button', { name: 'Añadir Remo suave', exact: true }).click();
+
+    const warm = await editor.getByLabel('Minutos de Remo suave').boundingBox();
+    const wod = await editor.getByLabel('Minutos de Snatch').boundingBox();
+
+    expect(warm.y).toBeLessThan(wod.y);
   });
 });

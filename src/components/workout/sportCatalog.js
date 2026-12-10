@@ -165,6 +165,119 @@ export const SPORT_CATALOG = {
   ],
 };
 
+/**
+ * Real material per sport.
+ *
+ * <p>The generator offered the CrossFit gear list for a swim or a ride, which
+ * is meaningless: a swimmer needs fins and a pull buoy, not a wall ball. Each
+ * sport gets its own list so the AI request is coherent.</p>
+ */
+export const SPORT_EQUIPMENT = {
+  RUNNING: [
+    { key: 'RUN_SHOES', label: 'Zapatillas de entrenamiento', icon: 'walk-outline' },
+    { key: 'RACE_SHOES', label: 'Zapatillas de competición', icon: 'flash-outline' },
+    { key: 'GPS_WATCH', label: 'Reloj GPS', icon: 'watch-outline' },
+    { key: 'TREADMILL', label: 'Cinta de correr', icon: 'speedometer-outline' },
+    { key: 'BANDS', label: 'Bandas elásticas', icon: 'git-branch-outline' },
+    { key: 'WEIGHTED_VEST', label: 'Chaleco lastrado', icon: 'shirt-outline' },
+    { key: 'POLES', label: 'Bastones', icon: 'git-commit-outline' },
+  ],
+  WALKING: [
+    { key: 'WALK_SHOES', label: 'Zapatillas', icon: 'walk-outline' },
+    { key: 'POLES', label: 'Bastones', icon: 'git-commit-outline' },
+    { key: 'BACKPACK', label: 'Mochila', icon: 'bag-handle-outline' },
+  ],
+  CYCLING: [
+    { key: 'ROAD_BIKE', label: 'Bici de carretera', icon: 'bicycle-outline' },
+    { key: 'MTB', label: 'Bici de montaña', icon: 'bicycle-outline' },
+    { key: 'TRAINER', label: 'Rodillo', icon: 'sync-outline' },
+    { key: 'POWER_METER', label: 'Potenciómetro', icon: 'speedometer-outline' },
+    { key: 'HR_STRAP', label: 'Pulsómetro', icon: 'heart-outline' },
+    { key: 'HELMET', label: 'Casco', icon: 'shield-outline' },
+  ],
+  SWIMMING: [
+    { key: 'GOGGLES', label: 'Gafas', icon: 'eye-outline' },
+    { key: 'CAP', label: 'Gorro', icon: 'ellipse-outline' },
+    { key: 'FINS', label: 'Aletas', icon: 'water-outline' },
+    { key: 'PULL_BUOY', label: 'Pull buoy', icon: 'water-outline' },
+    { key: 'KICKBOARD', label: 'Tabla', icon: 'square-outline' },
+    { key: 'PADDLES', label: 'Palas', icon: 'hand-left-outline' },
+    { key: 'WETSUIT', label: 'Neopreno', icon: 'shirt-outline' },
+  ],
+  TRIATHLON: [
+    { key: 'WETSUIT', label: 'Neopreno', icon: 'shirt-outline' },
+    { key: 'GOGGLES', label: 'Gafas de natación', icon: 'eye-outline' },
+    { key: 'ROAD_BIKE', label: 'Bici', icon: 'bicycle-outline' },
+    { key: 'HELMET', label: 'Casco', icon: 'shield-outline' },
+    { key: 'RUN_SHOES', label: 'Zapatillas', icon: 'walk-outline' },
+    { key: 'GPS_WATCH', label: 'Reloj GPS', icon: 'watch-outline' },
+    { key: 'POWER_METER', label: 'Potenciómetro', icon: 'speedometer-outline' },
+  ],
+  DUATHLON: [
+    { key: 'RUN_SHOES', label: 'Zapatillas', icon: 'walk-outline' },
+    { key: 'ROAD_BIKE', label: 'Bici', icon: 'bicycle-outline' },
+    { key: 'HELMET', label: 'Casco', icon: 'shield-outline' },
+    { key: 'GPS_WATCH', label: 'Reloj GPS', icon: 'watch-outline' },
+  ],
+  AQUATHLON: [
+    { key: 'GOGGLES', label: 'Gafas de natación', icon: 'eye-outline' },
+    { key: 'WETSUIT', label: 'Neopreno', icon: 'shirt-outline' },
+    { key: 'RUN_SHOES', label: 'Zapatillas', icon: 'walk-outline' },
+    { key: 'GPS_WATCH', label: 'Reloj GPS', icon: 'watch-outline' },
+  ],
+  MULTISPORT: [
+    { key: 'RUN_SHOES', label: 'Zapatillas', icon: 'walk-outline' },
+    { key: 'ROAD_BIKE', label: 'Bici', icon: 'bicycle-outline' },
+    { key: 'GOGGLES', label: 'Gafas de natación', icon: 'eye-outline' },
+    { key: 'HELMET', label: 'Casco', icon: 'shield-outline' },
+  ],
+  STRENGTH: [
+    { key: 'BARBELL', label: 'Barra', icon: 'barbell-outline' },
+    { key: 'DUMBBELLS', label: 'Mancuernas', icon: 'barbell-outline' },
+    { key: 'KETTLEBELL', label: 'Kettlebell', icon: 'barbell-outline' },
+    { key: 'PLATES', label: 'Discos', icon: 'disc-outline' },
+    { key: 'RACK', label: 'Rack', icon: 'grid-outline' },
+    { key: 'BENCH', label: 'Banco', icon: 'remove-outline' },
+    { key: 'BANDS', label: 'Gomas', icon: 'git-branch-outline' },
+    { key: 'PULLUP_BAR', label: 'Barra de dominadas', icon: 'barbell-outline' },
+    { key: 'TRX', label: 'TRX', icon: 'git-merge-outline' },
+  ],
+  CARDIO: [
+    { key: 'TREADMILL', label: 'Cinta', icon: 'speedometer-outline' },
+    { key: 'ELLIPTICAL', label: 'Elíptica', icon: 'fitness-outline' },
+    { key: 'ROWER', label: 'Remo', icon: 'boat-outline' },
+    { key: 'BIKE_ERG', label: 'Bici estática', icon: 'bicycle-outline' },
+    { key: 'JUMP_ROPE', label: 'Comba', icon: 'infinite-outline' },
+    { key: 'STEPPER', label: 'Escalador', icon: 'trending-up-outline' },
+  ],
+  YOGA: [
+    { key: 'MAT', label: 'Esterilla', icon: 'remove-outline' },
+    { key: 'BLOCKS', label: 'Bloques', icon: 'cube-outline' },
+    { key: 'STRAP', label: 'Correa', icon: 'git-commit-outline' },
+    { key: 'BOLSTER', label: 'Bolster', icon: 'ellipse-outline' },
+  ],
+  PILATES: [
+    { key: 'MAT', label: 'Esterilla', icon: 'remove-outline' },
+    { key: 'RING', label: 'Aro', icon: 'ellipse-outline' },
+    { key: 'BANDS', label: 'Banda elástica', icon: 'git-branch-outline' },
+    { key: 'BALL', label: 'Pelota', icon: 'ellipse-outline' },
+    { key: 'REFORMER', label: 'Reformer', icon: 'grid-outline' },
+  ],
+  HIKING: [
+    { key: 'BOOTS', label: 'Botas', icon: 'walk-outline' },
+    { key: 'BACKPACK', label: 'Mochila', icon: 'bag-handle-outline' },
+    { key: 'POLES', label: 'Bastones', icon: 'git-commit-outline' },
+  ],
+  PADEL: [
+    { key: 'RACKET', label: 'Pala', icon: 'tennisball-outline' },
+    { key: 'BALLS', label: 'Pelotas', icon: 'ellipse-outline' },
+  ],
+  TENNIS: [
+    { key: 'RACKET', label: 'Raqueta', icon: 'tennisball-outline' },
+    { key: 'BALLS', label: 'Pelotas', icon: 'ellipse-outline' },
+  ],
+};
+
 /** Sessions of a sport, filtered by text. */
 export function sportSessions(activityType, query = '') {
   const list = SPORT_CATALOG[activityType] || [];

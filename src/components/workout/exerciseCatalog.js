@@ -21,6 +21,7 @@ export const BLOCKS = [
   { key: 'STRENGTH',   label: 'Fuerza',        icon: 'barbell-outline',         color: '#EF4444' },
   { key: 'SKILL',      label: 'Técnica',       icon: 'construct-outline',       color: '#8B5CF6' },
   { key: 'GYMNASTICS', label: 'Gimnasia',      icon: 'body-outline',            color: '#06B6D4' },
+  { key: 'ACCESSORY',  label: 'Accesorios',    icon: 'construct-outline',       color: '#A3E635' },
   { key: 'MOBILITY',   label: 'Movilidad',     icon: 'leaf-outline',            color: '#22C55E' },
   { key: 'WOD',        label: 'WOD',           icon: 'flash-outline',           color: '#EC4899' },
 ];

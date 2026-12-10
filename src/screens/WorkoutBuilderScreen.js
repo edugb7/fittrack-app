@@ -32,7 +32,7 @@ import {
   buildGeneratePayload, GENERATOR_FORMATS, GENERATOR_DURATIONS,
 } from '../components/workout/generatorConfig';
 import RepSchemePicker from '../components/workout/RepSchemePicker';
-import { sportSessions } from '../components/workout/sportCatalog';
+import { SPORT_EQUIPMENT, sportSessions } from '../components/workout/sportCatalog';
 
 const WOD_TYPES = [
   { key: 'FOR_TIME',     label: 'For Time',   icon: 'stopwatch-outline' },
@@ -1117,7 +1117,11 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
               <Text style={s.fieldLabel}>Tipo de actividad</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll}
                 contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
-                {ACTIVITIES_LIST.map((a) => (
+                {ACTIVITIES_LIST
+                  .filter((a) => (scope === 'cross'
+                    ? a.backendType === 'CROSSFIT'
+                    : a.backendType !== 'CROSSFIT'))
+                  .map((a) => (
                   <TouchableOpacity key={a.backendType}
                     style={[s.chip, actType === a.backendType && { backgroundColor: a.color }]}
                     onPress={() => setActType(a.backendType)}>
@@ -1491,7 +1495,7 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
 
               {exercises.length > 0 && (
                 <Text style={[s.hintText, { textAlign: 'left', marginTop: 4 }]}>
-                  {exercises.length} ejercicio{exercises.length === 1 ? '' : 's'} en total
+                  {exercises.length} ejercicio{exercises.length === 1 ? '' : 's'} programado{exercises.length === 1 ? '' : 's'}
                 </Text>
               )}
 
@@ -1655,7 +1659,11 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
             <Text style={s.fieldLabel}>Deporte</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll}
               contentContainerStyle={s.hScrollContent}>
-              {ACTIVITIES_LIST.map((a) => (
+              {ACTIVITIES_LIST
+                .filter((a) => (scope === 'cross'
+                  ? a.backendType === 'CROSSFIT'
+                  : a.backendType !== 'CROSSFIT'))
+                .map((a) => (
                 <TouchableOpacity key={`gen-${a.backendType}`}
                   style={[s.chip, actType === a.backendType && { backgroundColor: a.color }]}
                   onPress={() => setActType(a.backendType)}>
@@ -1669,6 +1677,8 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
             </ScrollView>
 
             {/* Grupos musculares objetivo (selección múltiple) */}
+            {['CROSSFIT', 'STRENGTH', 'CARDIO'].includes(actType) ? (
+            <>
             <View style={s.labelRow}>
               <Text style={s.fieldLabel}>¿Qué quieres entrenar hoy?</Text>
               <View style={s.selectAllRow}>
@@ -1721,10 +1731,16 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
                     ? `Sesión centrada en ${(muscleOptions.find((m) => m.key === genTargetMuscles[0])?.label || '').toLowerCase()}.`
                     : `Sesión combinada de ${genTargetMuscles.map((k) => (muscleOptions.find((m) => m.key === k)?.label || k).toLowerCase()).join(' + ')}.`}
             </Text>
+            </>
+            ) : null}
 
             {/* Material */}
             <View style={s.labelRow}>
-              <Text style={s.fieldLabel}>Material disponible</Text>
+              <Text style={s.fieldLabel}>
+                {actType === 'CROSSFIT'
+                  ? 'Material disponible'
+                  : `Material de ${ACTIVITIES_LIST.find((a) => a.backendType === actType)?.name?.toLowerCase() || 'la sesión'}`}
+              </Text>
               {genEquipment.length > 0 && (
                 <TouchableOpacity onPress={() => setGenEquipment([])}>
                   <Text style={[s.clearLink, { color: theme.primary }]}>Limpiar</Text>
@@ -1732,7 +1748,10 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
               )}
             </View>
             <View style={s.gearGrid}>
-              {equipmentOptions.filter((o) => o.key !== 'BODYWEIGHT').map((o) => {
+              {(actType === 'CROSSFIT'
+                ? equipmentOptions.filter((o) => o.key !== 'BODYWEIGHT')
+                : (SPORT_EQUIPMENT[actType] || [])
+              ).map((o) => {
                 const active = genEquipment.includes(o.key);
                 return (
                   <TouchableOpacity
@@ -1747,8 +1766,11 @@ export default function WorkoutBuilderScreen({ asTab = false } = {}) {
                   </TouchableOpacity>
                 );
               })}
-              {equipmentOptions.length === 0 && (
+              {actType === 'CROSSFIT' && equipmentOptions.length === 0 && (
                 <Text style={s.aiEmpty}>Cargando material…</Text>
+              )}
+              {actType !== 'CROSSFIT' && (SPORT_EQUIPMENT[actType] || []).length === 0 && (
+                <Text style={s.aiEmpty}>Este deporte no necesita material específico.</Text>
               )}
             </View>
 
